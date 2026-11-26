@@ -1033,19 +1033,68 @@ async function apnsFetch(url: string, init: RequestInit) {
   return { response: null, attempt: 2, failures };
 }
 
+// PRIVATE_NOTIFICATION_FULL_TEXT_V1: private notification projection preserves every chat line.
+function privateRoleNotifications() {
+  return String(Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "") === "https://qvuahlqimcfgeoetosnl.supabase.co";
+}
+function roleNotificationPayload(roleId: string, roleName: string, text: string, outboxId: string, roleAvatarURL: string, directReply: Record<string, string> | null, index: number, count: number, callKind = "") {
+  return {
+    aps: {
+      alert: {title: callKind ? `${roleName || "角色"}${callKind}来电` : (roleName || "小手机"), body: text},
+      sound: "default", badge: 1, "content-available": 1, "mutable-content": 1,
+      ...(!callKind && directReply && directReply.mode !== "failure" ? {category: "SMALL_PHONE_DIRECT_REPLY_V1"} : {}),
+      "thread-id": `role-${roleId}-${outboxId}-${index}`,
+    },
+    ...(directReply?.mode === "failure" ? {directShareFailure: {roleId, ...directReply}} : {rolePush: {
+      outboxId, roleId, roleName, avatarURL: roleAvatarURL,
+      ...(directReply ? {directShare: directReply} : {}),
+      kind: callKind ? "call" : "message", callKind, messageIndex: index, messageCount: count,
+    }}),
+  };
+}
+function privateRoleNotificationFrames(roleId: string, roleName: string, body: string, outboxId: string, roleAvatarURL: string, directReply: Record<string, string> | null) {
+  const rows: {text: string; callKind: string}[] = [], encoder = new TextEncoder();
+  for (const raw of roleNotificationBody(body).split(/\r?\n+/)) {
+    const line = raw.trim(); if (!line) continue;
+    const call = line.match(/^[\[【]来电[|｜](语音|视频)[\]】]$/), callKind = call?.[1] || "";
+    const action = /^[\[【](?:(?:图片|位置|来电|送礼|一起听|放映邀请|约会|角色扮演)[|｜]|你画我猜[\]】])/.test(line);
+    const text = action ? roleNotificationPreview(line) : line.replace(/\s+/g, " ");
+    const chars = Array.from(text);
+    for (let at = 0; at < chars.length;) {
+      let low = 1, high = Math.min(chars.length - at, 4096), fitting = 0;
+      while (low <= high) {
+        const length = Math.floor((low + high) / 2), candidate = chars.slice(at, at + length).join("");
+        // Reserve count digits before the final number of frames is known.
+        const payload = roleNotificationPayload(roleId, roleName, candidate, outboxId, roleAvatarURL, directReply, rows.length, 999999999, callKind);
+        if (encoder.encode(JSON.stringify(payload)).byteLength <= 4096) { fitting = length; low = length + 1; }
+        else high = length - 1;
+      }
+      if (!fitting) throw new Error("notification-metadata-too-large");
+      rows.push({text: chars.slice(at, at + fitting).join(""), callKind}); at += fitting;
+    }
+  }
+  return rows.map((row, index) => roleNotificationPayload(roleId, roleName, row.text, outboxId, roleAvatarURL, directReply, index, rows.length, row.callKind));
+}
+
 // PRIVATE_DIRECT_SHARE_REPLY_V1: the notification action is bound to the currently enabled private rule.
 async function privateShortcutReplyBinding(client: ReturnType<typeof createClient>, target: string, roleId: string) {
+  let stage = "rule-lookup";
+  const trace = (value: string) => { if (String(Deno.env.get("SUPABASE_URL") || "").includes("qvuahlqimcfgeoetosnl.supabase.co")) console.info("private-reply-binding:" + value); };
   try {
-    const {data: rule} = await client.from("phone_shortcut_rules").select("id,config_cipher")
+    const {data: rule, error} = await client.from("phone_shortcut_rules").select("id,config_cipher")
       .eq("owner_id", target).eq("role_id", roleId).eq("enabled", true)
       .eq("preset", "[private-direct-share:v1]").order("created_at", {ascending: false}).limit(1).maybeSingle();
-    if (!rule?.config_cipher) return null;
+    if (error) { trace("rule-lookup-failed"); return null; }
+    if (!rule?.config_cipher) { trace("not-enabled"); return null; }
+    const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    if (!secret) { trace("configuration-missing"); return null; }
+    stage = "config-decrypt";
     const bytes = Uint8Array.from(atob(rule.config_cipher), x => x.charCodeAt(0));
-    const key = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", new TextEncoder().encode("phone-shortcuts:v1:" + (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""))), "AES-GCM", false, ["decrypt"]);
+    const key = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", new TextEncoder().encode("phone-shortcuts:v1:" + secret)), "AES-GCM", false, ["decrypt"]);
     const config = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: bytes.slice(0, 12)}, key, bytes.slice(12))));
-    if (config.directShare !== 1 || !/^[A-Za-z0-9:_-]{8,180}$/.test(String(config.scope || ""))) return null;
-    return {target, ruleId: String(rule.id), scope: String(config.scope)};
-  } catch (_) { return null; }
+    if (config.directShare !== 1 || !/^[A-Za-z0-9:_-]{8,180}$/.test(String(config.scope || ""))) { trace("config-invalid"); return null; }
+    trace("ready"); return {target, ruleId: String(rule.id), scope: String(config.scope)};
+  } catch (_) { trace(stage + "-failed"); return null; }
 }
 
 async function sendAPNs(
@@ -1064,6 +1113,12 @@ async function sendAPNs(
     if (String(body || "").trim()) return { status: "suppressed-metadata", error: "", diagnostic: { stage: "notification-projection" } };
     return { status: "failed-empty", error: "empty-notification" };
   }
+  const privateProject = privateRoleNotifications();
+  let frames: ReturnType<typeof roleNotificationPayload>[];
+  try {
+    frames = privateProject ? privateRoleNotificationFrames(roleId, roleName, body, outboxId, roleAvatarURL, directReply)
+      : parts.map((part, index) => roleNotificationPayload(roleId, roleName, roleNotificationPreview(part), outboxId, roleAvatarURL, directReply, index, parts.length, part.match(/^[\[【]来电[|｜](语音|视频)[\]】]$/)?.[1] || ""));
+  } catch (_) { return {status: "failed-payload-size", error: "notification-metadata-too-large", diagnostic: {stage: "notification-projection"}}; }
   const keyId = Deno.env.get("APNS_KEY_ID") || "";
   const teamId = Deno.env.get("APNS_TEAM_ID") || "";
   const privateKey = Deno.env.get("APNS_PRIVATE_KEY") || "";
@@ -1078,41 +1133,15 @@ async function sendAPNs(
   }
   const host = environment === "production" ? "https://api.push.apple.com" : "https://api.sandbox.push.apple.com";
   const acceptedIds: string[] = [];
-  for (let index = 0; index < parts.length; index += 1) {
-    const part = parts[index];
-    const call = part.match(/^[\[【]来电[|｜](语音|视频)[\]】]$/);
-    const kind = call ? "call" : "message";
+  for (let index = 0; index < frames.length; index += 1) {
     const requestId = crypto.randomUUID();
     const request = await apnsFetch(`${host}/3/device/${encodeURIComponent(deviceToken)}`, {
       method: "POST",
       headers: {
-        authorization: `bearer ${jwt}`,
-        "apns-topic": bundleId,
-        "apns-push-type": "alert",
-        "apns-priority": "10",
-        "apns-id": requestId,
-        "apns-expiration": String(Math.floor(Date.now() / 1000) + 3600),
-        "content-type": "application/json",
+        authorization: `bearer ${jwt}`, "apns-topic": bundleId, "apns-push-type": "alert", "apns-priority": "10",
+        "apns-id": requestId, "apns-expiration": String(Math.floor(Date.now() / 1000) + 3600), "content-type": "application/json",
       },
-      body: JSON.stringify({
-        aps: {
-          alert: {
-            title: call ? `${roleName || "角色"}${call[1]}来电` : (roleName || "小手机"),
-            body: roleNotificationPreview(part),
-          },
-          sound: "default",
-          badge: 1,
-          "content-available": 1,
-          "mutable-content": 1,
-          ...(!call && directReply && directReply.mode !== "failure" ? {category: "SMALL_PHONE_DIRECT_REPLY_V1"} : {}),
-          "thread-id": `role-${roleId}-${outboxId}-${index}`,
-        },
-        ...(directReply?.mode === "failure" ? {directShareFailure: {roleId, ...directReply}} : {rolePush: {
-          outboxId, roleId, roleName, avatarURL: roleAvatarURL,
-          ...(directReply ? {directShare: directReply} : {}),
-          kind, callKind: call?.[1] || "", messageIndex: index, messageCount: parts.length,
-        }}),
-      }),
+      body: JSON.stringify(frames[index]),
     });
     const response = request.response;
     if (!response) {
@@ -1137,7 +1166,7 @@ async function sendAPNs(
   return {
     status: "sent",
     error: "",
-    diagnostic: { stage: "alert", acceptedIds },
+    diagnostic: { stage: "alert", acceptedIds, ...(privateProject ? {notificationCount: frames.length, replyAvailable: frames.some(frame => frame.aps.category === "SMALL_PHONE_DIRECT_REPLY_V1")} : {}) },
   };
 }
 

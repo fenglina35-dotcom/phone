@@ -2296,3 +2296,8 @@ test('private manual sharing keeps original times, silent automatic image input 
  const root='native/private-small-phone/XcodeProject/',native=read(root+'PhoneCompanionTest/CheckInShortcuts.swift'),ui=read(root+'PhoneCompanionTest/PhoneWeb.bundle/phone-shortcuts.js'),service=read(root+'RoleNotificationService/NotificationService.swift');
  assert(ui.includes('DIRECT_SHARE_ORDERED_IMPORT_V1'));assert(native.includes('DIRECT_SHARE_SILENT_INPUT_V1'));assert(native.includes('DIRECT_SHARE_REPLY_DIAGNOSTICS_V1'));assert(service.includes('updated.categoryIdentifier = content.categoryIdentifier'));assert(service.includes('updated.userInfo = content.userInfo'));
 });
+
+
+test('private notifications preserve full text within APNs payload limits without changing public previews',()=>{
+ const s=read('supabase/functions/phone-role-push/index.ts');assert(s.includes('PRIVATE_NOTIFICATION_FULL_TEXT_V1'));assert(s.includes('function privateRoleNotificationFrames('));assert(s.includes('private-reply-binding:'));assert(s.includes('replyAvailable:'));assert(s.includes('privateProject ? privateRoleNotificationFrames('));
+});

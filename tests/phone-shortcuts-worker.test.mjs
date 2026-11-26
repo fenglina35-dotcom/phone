@@ -126,3 +126,12 @@ test('direct-share oversized management requests remain rejected before storing 
  const r=shareRuntime(),response=await r.handle({...r.manage,action:'share_save',config:{...input.config,system:'设'.repeat(220001),scope:'share_too_large'}});
  assert.equal(response.status,413);assert.equal(response.headers.get('Access-Control-Allow-Origin'),'*');assert.equal((await response.json()).error,'request-too-large');assert.equal(r.tables.phone_shortcut_rules.length,0);assert.equal(r.calls.length,0);
 });
+
+
+test('private reply-binding diagnostics contain only fixed states, never credentials or role data',async()=>{
+ const edge=fs.readFileSync('supabase/functions/phone-role-push/index.ts','utf8'),start=edge.indexOf('async function privateShortcutReplyBinding('),end=edge.indexOf('\nasync function sendAPNs(',start),events=[];
+ let result={data:{id:'fixture-rule',config_cipher:'broken'},error:null};const query={select(){return this;},eq(){return this;},order(){return this;},limit(){return this;},maybeSingle:async()=>result};
+ const bind=vm.runInNewContext('('+stripTypeScriptTypes(edge.slice(start,end))+')',{crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,atob,console:{info:value=>events.push(value)},Deno:{env:{get:key=>key==='SUPABASE_URL'?'https://qvuahlqimcfgeoetosnl.supabase.co':'fixture-service-secret'}}});
+ assert.equal(await bind({from:()=>query},'fixture-private-owner','fixture-private-role'),null);assert.deepEqual(events,['private-reply-binding:config-decrypt-failed']);
+ result={data:null,error:{message:'sensitive-fixture-detail'}};events.length=0;assert.equal(await bind({from:()=>query},'owner','role'),null);assert.deepEqual(events,['private-reply-binding:rule-lookup-failed']);
+});

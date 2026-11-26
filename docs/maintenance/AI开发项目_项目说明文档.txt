@@ -2936,3 +2936,11 @@ Release已从干净提交源码用原DerivedData及独立ManualShareRelease OBJR
 本人明确要求直接安装新版自行测试，并再次确认已保存退出、聊天与备份结束、回主屏且手机解锁。安装前系统读回1.0.599/599；600包通过非沙箱系统codesign深度严格验证后，devicectl单次覆盖安装成功。安装后iPhone系统只读实际读回1.0.600/build600，Bundle ID仍com.qianyi.PhoneCompanionTest；没有卸载、清数据、恢复旧档或重置快捷指令/凭据。
 随后仅一次系统启动请求被iPhone锁屏拒绝（Locked），不能写成启动成功；已请本人解锁后手动打开一次。新图片自动输入/无成功dialog已在编译元数据核实，真实敲背截屏、通知文字回复、已有数据和重开仍由本人上手测试，不冒充验收。提醒仅删除系统快捷指令里的旧“交给小手机”动作并重加在截屏之后，清除旧手选相册参数；保留整条快捷指令、原截图动作与背面绑定，不强迫改名。
 未推网页、未更新Mac、未改后台12/53；本轮没有新建临时文件或测试产物，既有600及全部旧签名包和证据保留。
+
+
+2026-11-26 私人通知完整显示与回复入口继续排查（后台候选，手机600保持）
+本人已明确确认600快捷指令自动分享成功，本轮不再重配截图或重做桌宠。剩余：角色消息需逐条通知、在通知里尽量看全，不进入App；单条通知长按后无回复按钮。本人600随手分享页面显示连接已就绪，但这不能证明每条实际通知已带有效category与绑定，不能据此称通知回复已验收。
+苹果官方UserNotifications文档确认：文字输入用UNTextInputNotificationAction，App注册category、APNs携带同一标识、delegate处理userText；不需要额外快捷指令。HIG要求App不要自行截断通知正文，系统按显示空间处理；普通APNs总payload上限4096字节，不等于4096汉字。参考：https://developer.apple.com/documentation/usernotifications/declaring-your-actionable-notification-types ；https://developer.apple.com/design/human-interface-guidelines/notifications ；https://developer.apple.com/documentation/usernotifications/generating-a-remote-notification 。屏幕横幅显示几行与系统分组不能承诺强制改写，可长按在系统界面展开。
+PRIVATE_NOTIFICATION_FULL_TEXT_V1：已在真实sendAPNs受控回归复现旧实现最多10段、每段160字符丢失；新增4项中3项旧实现失败，公开旧行为保护通过。定向只改变私人qvu项目的通知投影：按原聊天换行保留全部消息，普通文字不经过10段/160字摘要；过长内容按完整JSON实际UTF8字节预算拆帧，每帧<=4096，Unicode码点不切半，每帧保留对应role/outbox/回复绑定与独立thread-id。构造整组通过大小检查后才请求APNs，元数据超大明确失败、不先发半组。公开项目的原预览和上限保留；模型生成、存档、预算、账号隔离、授权不变，没有额外模型请求或自动重发。
+回复入口只补固定后台状态观测：private-reply-binding:ready/not-enabled/rule-lookup-failed/configuration-missing/config-decrypt-failed/config-invalid等，不记录角色正文、密文、token或凭据；sent诊断仅加notificationCount与replyAvailable。现有返回绑定的校验、有限token与原生Keychain路径不变，不因无按钮放宽账号/角色/规则/scope保护。无按钮的真实根因仍需下一条通知的固定状态确认，当前不能写成已修复。
+专项1397/1397通过，含原APNs环境纠错不重发、实际payload完整性/大小/通话和失败无文本回复动作、公开保护及固定诊断无敏感信息。完整回归、普通/查岗HTML门禁、私人线上差异预编译和部署后读回结果另补。iPhone已装600且本人已确认自动分享成功；App/网页不升版，不重新安装，不推网页。本轮没有触及被自动审批拒绝的备用凭据探查，没有绕过该拒绝。

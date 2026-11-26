@@ -365,6 +365,8 @@ GRUDGE_JAIL_ANNOUNCE_V1：roleJailTakeTags将关小黑屋/关禁闭/禁闭指令
 
 ## 后台角色通知的苹果环境纠错
 
+2026-11-26 私人通知完整显示候选（PRIVATE_NOTIFICATION_FULL_TEXT_V1）：只在qvu私人项目按原换行发每条消息；取消通知侧10段/160字符截断，长内容按整个JSON UTF8<=4096字节无损拆帧，每帧回复绑定和thread-id保持，整组大小校验后才发。公开预览规则/模型/原存档/预算不改。旧sendAPNs3项回归实际失败，修后1397专项通过。后台固定回复绑定阶段和sent.replyAvailable帮助定位真实无回复按钮，不记录正文或凭据；无按钮仍未验收。本人已确认600自动快捷指令分享成功，不再重配该流程。
+
 APNS_ENV_FALLBACK_V1：phone-role-push的apnsFetch先使用设备登记环境。只有HTTP400且苹果JSON原因为BadDeviceToken时，才向另一个固定官方APNs环境验证同一payload一次；仅alternate.ok替换为成功响应。已接受、网络结果不明、鉴权/限流/其他400或服务端错误不跨环境重发，两边拒绝不循环、不伪造成功。通知先保存outbox再发APNs，前台持久化后ACK仍独立；不重放已确认旧消息、不更新token或全局APNS配置。
 
 部署须只补线上该函数片段，线上可能落后本地其他功能，不得整份部署夹带。开发签名设备用Release构建仍可能持有sandbox token，不能把Release等同生产签名；本方案不依赖旧App再次打包即可纠正明确环境拒绝，token在两个环境均无效仍会保留失败。

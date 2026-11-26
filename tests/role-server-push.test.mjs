@@ -793,3 +793,34 @@ test('actual precise cloud dispatcher rechecks opt-in after generation and does 
   const request={method:'POST',json:async()=>({action:'dispatch_due'})};await handler(request);await handler(request);assert.equal(calls,1);assert.equal(sends,revoke?0:1);assert(live.automation_state.preciseTimeRuns,'attempt consumed before generation');
  }
 });
+
+
+function notificationRuntime(privateProject=true){
+ const names=['roleMessageParts','roleVisibleMessageText','roleNotificationBody','roleNotificationPreview','privateRoleNotifications','roleNotificationPayload','privateRoleNotificationFrames'];
+ const calls=[],context={TextEncoder,crypto:globalThis.crypto,Response,Deno:{env:{get:key=>key==='SUPABASE_URL'?(privateProject?'https://qvuahlqimcfgeoetosnl.supabase.co':'https://public.example.com'):'fixture-apns-value'}},apnsJWT:async()=> 'fixture-jwt',apnsFetch:async(url,options)=>{calls.push(JSON.parse(options.body));return{response:new Response('',{status:200,headers:{'apns-id':'fixture-id'}})};},pushException:()=> 'fixture-error'};
+ const functions=names.filter(name=>edge.includes('function '+name+'(')).map(edgeFunctionSource).join('\n');
+ return import('node:module').then(({stripTypeScriptTypes})=>{vm.runInNewContext(stripTypeScriptTypes(functions+'\nasync '+edgeFunctionSource('sendAPNs')+';globalThis.send=sendAPNs;'),context);return{calls,send:(body,binding=null)=>context.send('fixture-device','sandbox','fixture-role','角色',body,'fixture-outbox','https://example.com/avatar',binding)};});
+}
+test('private notifications retain every original message beyond ten lines',async()=>{
+ const r=await notificationRuntime(),lines=Array.from({length:14},(_,i)=>'第'+(i+1)+'条独立消息。');
+ const result=await r.send(lines.join('\n'));assert.equal(result.status,'sent');assert.deepEqual(r.calls.map(x=>x.aps.alert.body),lines);assert.equal(new Set(r.calls.map(x=>x.aps['thread-id'])).size,14);
+});
+test('private notification text is not cut to a 160-character preview',async()=>{
+ const r=await notificationRuntime(),body='完整原文'.repeat(90)+'结束。';await r.send(body);assert(r.calls.map(x=>x.aps.alert.body).join('')===body,'notification content must preserve the full original text');
+});
+test('private long Unicode notifications fit APNs without losing text or reply bindings',async()=>{
+ const r=await notificationRuntime(),body=('中文😀\\"完整内容').repeat(900),binding={target:'fixture-owner',ruleId:'fixture-rule',scope:'fixture-scope'};await r.send(body,binding);assert(r.calls.map(x=>x.aps.alert.body).join('')===body,'notification content must preserve the full original text');assert(r.calls.length>1);
+ r.calls.forEach((payload,index)=>{assert(Buffer.byteLength(JSON.stringify(payload),'utf8')<=4096);assert.equal(payload.aps.category,'SMALL_PHONE_DIRECT_REPLY_V1');assert.deepEqual(payload.rolePush.directShare,binding);assert.equal(payload.rolePush.messageIndex,index);assert.equal(payload.rolePush.messageCount,r.calls.length);});
+});
+test('public notification limits remain unchanged by the private full-text projection',async()=>{
+ const r=await notificationRuntime(false);await r.send(Array.from({length:14},()=> '原公开预览'.repeat(50)+'。').join('\n'));assert.equal(r.calls.length,10);assert(r.calls.every(x=>Array.from(x.aps.alert.body).length<=160));
+});
+
+
+test('oversized private notification metadata fails before any APNs request',async()=>{
+ const r=await notificationRuntime(),result=await r.send('完整的一条消息。',{target:'owner',ruleId:'rule',scope:'过大元数据'.repeat(2000)});assert.equal(result.status,'failed-payload-size');assert.equal(r.calls.length,0);
+});
+test('private notification projection keeps call and failure alerts outside text reply actions',async()=>{
+ const r=await notificationRuntime(),binding={target:'owner',ruleId:'rule',scope:'share-fixture'};await r.send('[内心|不展示。]\n[来电|语音]',binding);assert.equal(r.calls.length,1);assert.equal(r.calls[0].aps.alert.body,'语音通话邀请');assert.equal(r.calls[0].aps.category,undefined);assert.equal(r.calls[0].rolePush.kind,'call');
+ const f=await notificationRuntime();await f.send('分享未完成。',{...binding,mode:'failure'});assert.equal(f.calls[0].aps.category,undefined);assert.equal(f.calls[0].rolePush,undefined);assert.equal(f.calls[0].directShareFailure.mode,'failure');
+});
