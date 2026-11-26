@@ -142,3 +142,23 @@ RunLoop.main.run()
 `;
  const result=spawnSync('swift',['-swift-version','5','-'],{input:swift,encoding:'utf8',timeout:120000,maxBuffer:3e6});assert.equal(result.status,0,result.stderr||result.stdout);assert.match(result.stdout,/scoped-shortcut-callback-ok/);
 });
+
+
+test('native reply category replacement keeps foreign categories and removes stale actions',async()=>{
+ if(process.platform!=='darwin')return;
+ const {spawnSync}=await import('node:child_process');const native=fs.readFileSync('native/private-small-phone/XcodeProject/PhoneCompanionTest/CheckInShortcuts.swift','utf8');
+ const begin=native.indexOf('    nonisolated static func replyCategories('),end=native.indexOf('    nonisolated static func ensureReplyCategory()',begin);assert(begin>=0&&end>begin);
+ const source='import Foundation\nimport UserNotifications\nenum PrivateShortcutStore {\nstatic let replyCategory="SMALL_PHONE_DIRECT_REPLY_V1"\nstatic let replyAction="SMALL_PHONE_DIRECT_REPLY_TEXT_V1"\n'+native.slice(begin,end)+'}\n'+String.raw`
+let stale = UNNotificationCategory(identifier: PrivateShortcutStore.replyCategory, actions: [], intentIdentifiers: [], options: [])
+let other = UNNotificationCategory(identifier: "unrelated-category", actions: [], intentIdentifiers: [], options: [])
+let result = PrivateShortcutStore.replyCategories(keeping: [stale, other])
+precondition(result.count == 2)
+precondition(result.contains { $0.identifier == "unrelated-category" })
+let ours = result.first { $0.identifier == PrivateShortcutStore.replyCategory }!
+precondition(ours.actions.count == 1)
+precondition(ours.actions[0].identifier == PrivateShortcutStore.replyAction && ours.actions[0] is UNTextInputNotificationAction)
+precondition(!ours.actions[0].options.contains(.foreground))
+print("notification-reply-category-ok")
+`;
+ const result=spawnSync('swift',['-swift-version','5','-'],{input:source,encoding:'utf8',timeout:120000,maxBuffer:3e6});assert.equal(result.status,0,result.stderr||result.stdout);assert.match(result.stdout,/notification-reply-category-ok/);
+});

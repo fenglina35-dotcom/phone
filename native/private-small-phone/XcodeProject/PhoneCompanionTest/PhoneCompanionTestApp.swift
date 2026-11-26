@@ -198,11 +198,7 @@ final class CompanionPushAppDelegate: NSObject,
             forKey: PhoneNativeBridge.roleCallActiveDefaultsKey
         )
         UNUserNotificationCenter.current().delegate = self
-        let directReply = UNTextInputNotificationAction(identifier: PrivateShortcutStore.replyAction, title: "回复", options: [.authenticationRequired], textInputButtonTitle: "发送", textInputPlaceholder: "回复角色…")
-        let directCategory = UNNotificationCategory(identifier: PrivateShortcutStore.replyCategory, actions: [directReply], intentIdentifiers: [], options: [])
-        UNUserNotificationCenter.current().getNotificationCategories { existing in
-            UNUserNotificationCenter.current().setNotificationCategories(existing.union([directCategory]))
-        }
+        Task { await PrivateShortcutStore.ensureReplyCategory() }
         Task { @MainActor in
             urgentBatteryObserver = NotificationCenter.default.addObserver(
                 forName: .companionUrgentBatterySnapshotRequested,

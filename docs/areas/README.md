@@ -212,6 +212,8 @@ v1762 补查全部卡片类型：角色发出的真人店铺外卖（marketfood�
 
 ## 快捷指令查岗截屏
 
+2026-11-26 600本地候选：DIRECT_SHARE_ORDERED_IMPORT_V1用原时间插入照片/附言，避免pushMsg重置时间和再次接管；回复复用roleServerPushParts、稳定逐泡ID。旧真实HTML同时复现错误顺序/整段气泡/两次多余接管，修后通过。DIRECT_SHARE_SILENT_INPUT_V1为图片指定connectToPreviousIntentResult、成功不返回dialog。DIRECT_SHARE_REPLY_DIAGNOSTICS_V1按标识替换注册文字回复分类并保留其他分类，通知扩展显式保留category/userInfo；本机share.status只返回分类/绑定状态枚举，不读正文。通知根因、敲背自动图链及通知内回复仍待真机验收；手动选相册的测试不能算自动截屏成功。App仍599，600未安装，后台12/53未改，网页未推送。
+
 2026-11-26 随手分享Load failed定向修复（DIRECT_SHARE_CONTEXT_ERRORS_V1）：私人云端11真实日志invalid-context；旧实现长角色上下文误用60000字符上限，异步分派未await使校验拒绝越过JSON/CORS出口。随手分享在原220000字符管理请求预算内完整保留设定，旧自动化上限不变；两处分派await，不增加重试或模型请求。新增长设定保存/刷新、空设定/非法图片CORS及无计费、超预算拒绝行为回归，旧实现3项失败。未采集本人当次正文长度，后台修复不代表真实后台图片通知链路已验收。线上部署与最后检查另记。
 
 2026-11-26 私人快捷指令重排与通用工具（候选598）：PRIVATE_SHORTCUT_TOOLBOX_V1。设置入口进入三个紧凑卡片：我的工具、随手分享、原自动查岗。原长表单在shortcutCheckInSettings，设置步骤移入可随时打开的小本本，关闭保留未保存表单；不改变原每日三个计划、开场和截屏确认。情侣空间添加私人3D开关，关闭后仍有重新开启入口。外置桌宠按本人决定暂停，没有实现PiP。

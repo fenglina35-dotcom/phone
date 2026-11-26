@@ -237,9 +237,9 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1954 · 快捷指令管理与旧云端入口撤除';
+const APP_VER='v1955 · 分享静默与顺序修复、通知回复诊断';
 //@@ private
-const APP_VER='v1953 · 快捷指令管理与旧云端入口撤除';
+const APP_VER='v1954 · 分享静默与顺序修复、通知回复诊断';
 //@@ end
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;

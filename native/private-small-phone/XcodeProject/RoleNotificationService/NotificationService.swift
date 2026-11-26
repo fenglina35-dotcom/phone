@@ -120,7 +120,11 @@ final class NotificationService: UNNotificationServiceExtension {
         interaction.donate { [weak self] _ in
             guard let self else { return }
             do {
-                self.finish(with: try content.updating(from: intent))
+                // Preserve the custom reply route when adding communication styling.
+                guard let updated = try content.updating(from: intent).mutableCopy() as? UNMutableNotificationContent else { self.finish(with: content); return }
+                updated.categoryIdentifier = content.categoryIdentifier
+                updated.userInfo = content.userInfo
+                self.finish(with: updated)
             } catch {
                 self.finish(with: content)
             }

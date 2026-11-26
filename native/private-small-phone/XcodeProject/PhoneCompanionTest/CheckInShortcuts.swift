@@ -294,6 +294,18 @@ actor PrivateShortcutStore {
     static let shared = PrivateShortcutStore()
     static let replyCategory = "SMALL_PHONE_DIRECT_REPLY_V1"
     static let replyAction = "SMALL_PHONE_DIRECT_REPLY_TEXT_V1"
+    // DIRECT_SHARE_REPLY_DIAGNOSTICS_V1: replace only our category and inspect metadata, never message bodies.
+    nonisolated static func replyCategories(keeping existing: Set<UNNotificationCategory>) -> Set<UNNotificationCategory> {
+        let action = UNTextInputNotificationAction(identifier: replyAction, title: "回复", options: [.authenticationRequired], textInputButtonTitle: "发送", textInputPlaceholder: "回复角色…")
+        let category = UNNotificationCategory(identifier: replyCategory, actions: [action], intentIdentifiers: [], options: [])
+        var categories = Set(existing.filter { $0.identifier != replyCategory })
+        categories.insert(category)
+        return categories
+    }
+    nonisolated static func ensureReplyCategory() async {
+        let center = UNUserNotificationCenter.current()
+        center.setNotificationCategories(replyCategories(keeping: await center.notificationCategories()))
+    }
     private let toolsKey = "smallPhone.shortcutTools.v1"
     private let runsKey = "smallPhone.shortcutRuns.v1"
     private let credentialService = "com.qianyi.smallphone.directShare.v1"
@@ -405,7 +417,25 @@ actor PrivateShortcutStore {
         UserDefaults.standard.set(false, forKey: "smallPhone.directShare.disabled.v1")
         return try json(["configured": true, "scope": config.scope, "ruleId": config.ruleId])
     }
-    func shareStatus() throws -> Data { let config = try share(); return try json(["configured": config != nil, "scope": config?.scope ?? "", "ruleId": config?.ruleId ?? "", "cid": config?.cid ?? "", "account": config?.account ?? ""]) }
+    func shareStatus() async throws -> Data {
+        let config = try share(), center = UNUserNotificationCenter.current()
+        let categories = await center.notificationCategories()
+        let registered = categories.contains { $0.identifier == Self.replyCategory && $0.actions.contains { $0.identifier == Self.replyAction && $0 is UNTextInputNotificationAction } }
+        var latest = "none"
+        if let config {
+            let delivered = await center.deliveredNotifications()
+            if let notification = delivered.filter({ (($0.request.content.userInfo["rolePush"] as? [String: Any])?["roleId"] as? String) == config.cid }).max(by: { $0.date < $1.date }) {
+                let content = notification.request.content
+                let push = content.userInfo["rolePush"] as? [String: Any]
+                let binding = push?["directShare"] as? [String: String]
+                if content.categoryIdentifier != Self.replyCategory { latest = "missing-category" }
+                else if binding == nil { latest = "missing-binding" }
+                else if binding?["target"] != config.target || binding?["ruleId"] != config.ruleId || binding?["scope"] != config.scope { latest = "stale-binding" }
+                else { latest = "ready" }
+            }
+        }
+        return try json(["configured": config != nil, "scope": config?.scope ?? "", "ruleId": config?.ruleId ?? "", "cid": config?.cid ?? "", "account": config?.account ?? "", "replyActionRegistered": registered, "latestReplyStatus": latest])
+    }
     func clearAccess() async throws {
         let old = try? share()
         Self.revokeLocalAccessImmediately()
@@ -479,11 +509,12 @@ struct DirectShareToRoleIntent: AppIntent {
     static var title: LocalizedStringResource = "交给小手机"
     static var description = IntentDescription("把本次明确传入的图片或文字交给已选角色，在后台处理并通过通知回复，不打开小手机。")
     static let supportedModes: IntentModes = [.background]
-    @Parameter(title: "图片", supportedContentTypes: [.image]) var image: IntentFile?
+    // DIRECT_SHARE_SILENT_INPUT_V1: connect the prior image without opening the photo library.
+    @Parameter(title: "图片", supportedContentTypes: [.image], inputConnectionBehavior: .connectToPreviousIntentResult) var image: IntentFile?
     @Parameter(title: "文字") var text: String?
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         do { try await PrivateShortcutStore.shared.send(image: image?.data, text: text ?? "") }
         catch { await PrivateShortcutStore.shared.failureNotification("本次未确认送达；请回小手机查看，已暂存的内容不会自动重发。"); throw error }
-        return .result(dialog: "已交给小手机，留在当前软件等角色的通知即可。")
+        return .result()
     }
 }

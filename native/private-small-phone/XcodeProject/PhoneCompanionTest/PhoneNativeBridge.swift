@@ -131,7 +131,7 @@ enum SmallPhoneDiagnosticsStore {
     )
     private static let maximumBytes = 256 * 1_024
     private static let maximumLines = 200
-    private static let build = "1.0.599 (599)"
+    private static let build = "1.0.600 (600)"
     // Accessed only from `queue`; caching the line count avoids rereading and
     // atomically rewriting the whole bounded log for every event.
     private static var cachedLineCount: Int?
@@ -890,6 +890,7 @@ final class PhoneNativeBridge: NSObject, WKScriptMessageHandler {
                         let result = try await PrivateShortcutStore.shared.toolStatus(arguments["id"] as? String ?? "", scope: arguments["scope"] as? String ?? "")
                         self.reply(requestID: requestID, result: try JSONSerialization.jsonObject(with: result) as? [String: Any])
                     case "share.configure":
+                        if arguments["enabled"] as? Bool != false { await PrivateShortcutStore.ensureReplyCategory() }
                         let result = try await PrivateShortcutStore.shared.configureShare(encoded)
                         var value = try JSONSerialization.jsonObject(with: result) as? [String: Any] ?? [:]
                         if arguments["enabled"] as? Bool != false {
@@ -900,7 +901,9 @@ final class PhoneNativeBridge: NSObject, WKScriptMessageHandler {
                         self.reply(requestID: requestID, result: value)
                     case "share.status":
                         let result = try await PrivateShortcutStore.shared.shareStatus()
-                        self.reply(requestID: requestID, result: try JSONSerialization.jsonObject(with: result) as? [String: Any])
+                        let value = try JSONSerialization.jsonObject(with: result) as? [String: Any] ?? [:]
+                        SmallPhoneDiagnosticsStore.append("shortcut.reply-status", fields: ["registered": value["replyActionRegistered"] as? Bool ?? false, "latest": value["latestReplyStatus"] as? String ?? "unknown"])
+                        self.reply(requestID: requestID, result: value)
                     case "share.pending":
                         let result = try await PrivateShortcutStore.shared.pendingShare(scope: arguments["scope"] as? String ?? "")
                         self.reply(requestID: requestID, result: try JSONSerialization.jsonObject(with: result) as? [String: Any])

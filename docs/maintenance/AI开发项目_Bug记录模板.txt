@@ -3568,3 +3568,13 @@ DIRECT_SHARE_CONTEXT_ERRORS_V1：随手分享允许在既有220000字符管理�
 2026-11-26 随手分享后台修复实际部署
 提交679d60ce（fix: preserve direct-share role context and async error responses）完成后，将同一五处最小改动叠加私人线上11原文，只部署phone-shortcuts；HTTP201，活动版本12/ACTIVE，verify_jwt=false保持。重新下载活动ESZIP读取index/core原文，均逐字节匹配保留私人差异的候选。index.ts SHA256 79321ca5dcb845faf71986b8d7953b88f465562cdf5f6ab56664334df0238198；core.ts SHA256 c952eb986f01f33698399375c5dd4b3c567f075710c43b01666477702dcbebaa。phone-role-push未部署；未动数据库、真实角色规则/原图/存档或凭据，未调用真实收费模型。
 App599、网页本地v1954/私人v1953均不变；本轮不编译/安装/推网页。已请本人回随手分享选择角色、打开开关并报告状态；不能把后台部署和自动测试当作真实截图识图/APNs/长按回复已验收。所有本轮测试临时图已按前条清理，现有预览、固定日志与唯一签名包保留。
+
+
+2026-11-26 私人随手分享真机反馈与600本地候选
+本人明确纠正：相册照片是手动运行快捷指令、打开相册强制选图测试，不代表敲背截屏自动分享成功；正常自动传图仍未跑通。本人也确认：开启后所选角色的新系统通知长按没有回复按钮，不能归因于旧通知或未点击按钮。截图显示角色回复在照片前、多句挤成一泡。
+DIRECT_SHARE_ORDERED_IMPORT_V1：真实私人HTML在旧实现复现原时间丢失、照片/附言晚于回复、整段一泡及两次额外roleBackgroundPrepare。根因importShareInput使用pushMsg，后者强制改time=Date.now并启动普通用户消息的后台接管；回复未复用正常分条器。现用按原时间插入的导入出口，不发起新生成；复用roleServerPushParts并给每泡稳定ID，重复同步/主动删除保护保持。真实HTML320/430专项通过，pageErrors0；模型HTTP/原生边界受控，不能冒充手机自动截图链路。
+DIRECT_SHARE_SILENT_INPUT_V1：599已编译元数据的图片参数inputConnectionBehavior=0、isInput=false，成功输出带dialog（outputFlags4）。新候选显式connectToPreviousIntentResult并去掉ProvidesDialog/成功dialog；新提取元数据和手机实际敲背仍待验证。旧快捷指令的显式相册选择不会被擅自改写，更新后必要时只重加“交给小手机”动作。
+DIRECT_SHARE_REPLY_DIAGNOSTICS_V1：通知没有回复按钮的真机根因尚未确认。Mac纯虚构内容转换保留category/userInfo，不能据此断言iPhone无问题。候选按标识替换注册本App回复分类、保留其他分类，启动与开启分享时均核对；通信通知更新后显式保留category/userInfo。share.status只统计当前角色已投递通知的分类/绑定状态，不读取或记录正文；固定诊断仅registered布尔值和latest固定枚举，不上传凭据或内容。该诊断不是“已修复通知回复”的验收结论。
+专项1424/1424通过，含实际Swift类别替换保留其他类、不切前台的文字动作；完整回归、普通/查岗门禁、提交构建另记。网页候选v1955/私人v1954/iOS600，协议42不变；手机仍599，未安装600，未推网页，未改Mac。后台phone-shortcuts12与phone-role-push53均未重新部署。已有模型/账号/令牌、存档及主动删除不改，完整备份未验收。
+自动审批拒绝从定时任务命令提取备用凭据并尝试解密/鉴权的检查，说明属未经明确授权的凭据探查；操作未执行，未绕过。改走只读本机通知元数据诊断。先前使用管理接口常规服务身份的失败核验不能证明私人模型或已有账号令牌失效，不要求重连或重建凭据。
+本轮主要DOCX原有XML损坏保持，三份TXT和区域指南追加；不为本次核验重写历史。完整检查后清理本轮可重建测试图，保留旧签名包、恢复证据、此前展示预览和固定日志。

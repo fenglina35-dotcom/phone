@@ -2278,7 +2278,7 @@ test('private shortcuts retain explicit role intent, scoped native receipts and 
  const ui=read(base+'PhoneWeb.bundle/phone-shortcuts.js');for(const marker of ['PRIVATE_SHORTCUT_TOOLBOX_V1','PRIVATE_SHORTCUT_WRAP_V1','explicitRequest','sct-handbook','shortcutCheckInSettings','currentShare','_directShareEvent'])assert(ui.includes(marker));
  assert(read(PRIVATE).includes('PhoneShortcutTools.pendingRole'));assert(!read(WEB).includes('PhoneShortcutTools.pendingRole'));
  const native=read(base+'CheckInShortcuts.swift');for(const marker of ['PRIVATE_SHORTCUT_TOOLBOX_V1','receiveCallback','revokeLocalAccessImmediately','DirectShareToRoleIntent','nonce','notificationBinding'])assert(native.includes(marker));
- assert(read(base+'PhoneCompanionTestApp.swift').includes('UNTextInputNotificationAction'));
+ assert(native.includes('UNTextInputNotificationAction'));assert(read(base+'PhoneCompanionTestApp.swift').includes('PrivateShortcutStore.ensureReplyCategory()'));
  assert(read('supabase/functions/phone-shortcuts/core.ts').includes('DIRECT_SHARE_SHORTCUTS_V1'));assert(read('supabase/functions/phone-role-push/index.ts').includes('PRIVATE_DIRECT_SHARE_REPLY_V1'));
 });
 
@@ -2289,4 +2289,10 @@ test('private saved shortcuts stay visible and the old cloud-action UI cannot re
 
 test('direct-share context and asynchronous error handling remain compatible with full role settings',()=>{
  const core=read('supabase/functions/phone-shortcuts/core.ts'),worker=read('supabase/functions/phone-shortcuts/index.ts');assert(core.includes('DIRECT_SHARE_CONTEXT_ERRORS_V1'));assert(core.includes('validateConfig(value,220000)'));assert(worker.includes("return await directShareTrigger(client,input,url,key)"));assert(worker.includes("return await directShareOwner(client,input,target,clientId,key,url)"));
+});
+
+
+test('private manual sharing keeps original times, silent automatic image input and notification metadata diagnostics',()=>{
+ const root='native/private-small-phone/XcodeProject/',native=read(root+'PhoneCompanionTest/CheckInShortcuts.swift'),ui=read(root+'PhoneCompanionTest/PhoneWeb.bundle/phone-shortcuts.js'),service=read(root+'RoleNotificationService/NotificationService.swift');
+ assert(ui.includes('DIRECT_SHARE_ORDERED_IMPORT_V1'));assert(native.includes('DIRECT_SHARE_SILENT_INPUT_V1'));assert(native.includes('DIRECT_SHARE_REPLY_DIAGNOSTICS_V1'));assert(service.includes('updated.categoryIdentifier = content.categoryIdentifier'));assert(service.includes('updated.userInfo = content.userInfo'));
 });
