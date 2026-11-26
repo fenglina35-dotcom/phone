@@ -793,7 +793,7 @@ try{parent.document.body.dataset.stolen="yes"}catch(e){document.body.dataset.par
   await page.evaluate(()=>{S.calendar=[];S.calendarPreferences={main:{legacyVisible:false}};S.calendarCollections=[{id:'gate-hidden',owner:'main',name:'隐藏分类',visible:false}];go('calendar');calNewEvent(todayStr());});
   await page.getByRole('textbox',{name:'日程标题',exact:true}).fill('手动新建可见回归');
   await page.evaluate(()=>{_calEventDraft.invitees=[testId];_calEventDraft.roleParticipation={[testId]:{mode:'remind',response:'accepted',prepare:true,followup:true}};calNewRender();});
-  await page.getByRole('button',{name:/只告知/}).click();assert.equal(await page.evaluate(()=>calParticipation(_calEventDraft,testId).mode),'inform');
+  await page.getByRole('button',{name:/只告知/}).click();await page.waitForFunction(()=>calParticipation(_calEventDraft,testId).mode==='inform');assert.equal(await page.evaluate(()=>calParticipation(_calEventDraft,testId).mode),'inform');
   await page.evaluate(()=>calNewSave());await page.waitForFunction(()=>!_calSaving);assert.equal(await page.evaluate(()=>S.calendar.length),1);assert.equal(await page.evaluate(()=>calEventVisible(S.calendar[0])),true);
   assert(await page.getByText('手动新建可见回归',{exact:true}).count());
   await page.evaluate(()=>calDetailOpen(S.calendar[0].id,S.calendar[0].date));
@@ -821,7 +821,7 @@ try{parent.document.body.dataset.stolen="yes"}catch(e){document.body.dataset.par
    await page.evaluate(()=>PhoneShortcuts.open());
    // The web cannot take a screenshot check-in, so it must not show that page; it opens the cloud actions it can use.
    if(!privateApp){assert.notEqual(await page.evaluate(()=>cur().p),'shortcutSettings');assert.equal(await page.getByText('查岗截屏',{exact:true}).count(),0);assert(await page.getByText('快捷指令自动化教程',{exact:true}).isVisible());assert(await page.getByText('你还没在情侣空间连接 North',{exact:false}).first().isVisible());assert(await page.getByText('第二步：在「快捷指令」App 里建快捷指令',{exact:true}).isVisible());await page.evaluate(()=>closeModal());await page.evaluate(()=>{openSettings();});assert(await page.getByText('替你发消息、向角色报告事件',{exact:true}).isVisible());await page.evaluate(()=>{closeModal();openChat(testId);});}
-   else{assert(await page.getByText('快捷指令',{exact:true}).first().isVisible());await page.getByRole('button',{name:'管理查岗',exact:true}).click();assert(await page.getByText('快捷指令与查岗',{exact:true}).isVisible());assert(await page.getByRole('button',{name:'管理云端动作',exact:true}).isVisible());}
+   else{assert(await page.getByText('快捷指令',{exact:true}).first().isVisible());await page.getByRole('button',{name:'管理查岗',exact:true}).click();assert(await page.getByText('快捷指令与查岗',{exact:true}).isVisible());assert.equal(await page.getByRole('button',{name:'管理云端动作',exact:true}).count(),0);}
    if(privateApp){
     await page.evaluate(()=>{window.checkinOriginalFetch=fetchT;window.checkinOriginalBridge=SmallPhoneNative.request;window.checkinNativeItem=null;window.checkinNativeEvents=[];window.checkinHttp=[];
      SmallPhoneNative.request=async(action,args)=>{if(action.startsWith('checkin.')){checkinNativeEvents.push(action);if(action==='checkin.configure')return{configured:true};if(action==='checkin.take')return checkinNativeItem||{found:false};if(action==='checkin.ack'){checkinNativeItem=null;return{removed:true};}}if(action==='storage.put')return{saved:true};if(action==='storage.delete')return{deleted:true};return checkinOriginalBridge(action,args);};

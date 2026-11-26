@@ -196,7 +196,7 @@ window.PhoneScreenTimeImport=(()=>{
  'use strict';
  if(typeof window==='undefined'||!window.PhoneShortcuts||typeof window.PhoneShortcuts.identity!=='function')return;
  let editing='',draft=null,lastToolSync='',toolSync=null,status='',shareBusy=false,pulling=false,refreshAt=0,liveSignature='',guideFocus=null,activeRun=null;
- const account=()=>String(actId()),auth=()=>PhoneShortcuts.identity(),native=()=>!window.__SMALL_PHONE_MAC__&&typeof privateNativeAppOn==='function'&&privateNativeAppOn()&&window.SmallPhoneNative;
+ const account=()=>String(actId());const auth=()=>PhoneShortcuts.identity();const native=()=>!window.__SMALL_PHONE_MAC__&&typeof privateNativeAppOn==='function'&&privateNativeAppOn()&&window.SmallPhoneNative;
  function key(){return String(auth().target)+'|'+account();}
  function store(create=true){const all=S.settings.privateShortcutAccounts||(create?(S.settings.privateShortcutAccounts={}):{}),k=key();return all[k]||(create?(all[k]={epoch:uid(),rev:1,enabled:true,items:[],share:{on:false}}):{epoch:'',rev:1,enabled:false,items:[],share:{on:false}});}
  function roles(){return(S.contacts||[]).filter(c=>c&&!c.deleted&&!c.isGroup);}
