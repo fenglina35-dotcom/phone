@@ -34,12 +34,12 @@ export function modelURL(value: unknown) {
  if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash||u.port&&u.port!=='443'||!publicHost(u.hostname))throw Error('invalid-model-url');
  u.pathname=u.pathname.replace(/\/+$/,'')+'/chat/completions';return u;
 }
-export function validateConfig(value: any) {
+export function validateConfig(value: any,maxContextLength=60000) {
  if(!value||typeof value!=='object')throw Error('invalid-config');
  const route=value.route;
  if(!route||typeof route.key!=='string'||!route.key||route.key.length>2000||typeof route.model!=='string'||!route.model||route.model.length>200)throw Error('model-not-configured');
  modelURL(route.base);
- const system=String(value.system||'');if(!system||system.length>60000)throw Error('invalid-context');
+ const system=String(value.system||'');if(!system||system.length>maxContextLength)throw Error('invalid-context');
  const history=(Array.isArray(value.history)?value.history:[]).slice(-40).filter((r:any)=>r&&['user','assistant'].includes(r.role)&&typeof r.content==='string').map((r:any)=>({role:r.role,content:r.content.slice(0,3000)}));
  return {system,history,unfiltered:value.unfiltered===true,syncedAt:Date.now(),route:{base:String(route.base),key:route.key,model:route.model,temp:Math.max(0,Math.min(2,Number(route.temp)||.8)),maxTokens:Math.max(120,Math.min(4000,Number(route.maxTokens)||900))}};
 }
@@ -72,7 +72,8 @@ export function directShareInput(value: any) {
  return {kind:value.kind,text,image,replyTo};
 }
 export function directShareConfig(value: any) {
- const config=validateConfig(value),scope=String(value.scope||'');
+ // DIRECT_SHARE_CONTEXT_ERRORS_V1: retain the full role context within the existing 220k management request budget.
+ const config=validateConfig(value,220000),scope=String(value.scope||'');
  if(!/^[A-Za-z0-9:_-]{8,180}$/.test(scope))throw Error('invalid-share-scope');
  const raw=value.vision||config.route;
  const vision=validateConfig({system:'图片内容识别',route:raw}).route;

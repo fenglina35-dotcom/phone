@@ -122,7 +122,8 @@ export async function handle(request:Request){
   const raw=await request.text();if(raw.length>3300000)return reply({error:'request-too-large'},413);
   const input=JSON.parse(raw),action=String(input.action||'trigger');
   if(privateLegacyShortcutsRetired(url)&&['trigger','save','list'].includes(action))return reply({error:'legacy-shortcuts-retired'},410);
-  if(action==='share_trigger')return directShareTrigger(client,input,url,key);
+  // Await inside this try so rejected async validation keeps the normal JSON/CORS response.
+  if(action==='share_trigger')return await directShareTrigger(client,input,url,key);
   if(action==='share_disconnect'){
    const token=String(input.token||'');if(!/^[a-f0-9]{64}$/.test(token))return reply({error:'unauthorized'},401);
    must(await client.from('phone_shortcut_rules').update({enabled:false,config_cipher:'',token_hash:'revoked:'+crypto.randomUUID()}).eq('token_hash',await hash(token)).eq('preset','[private-direct-share:v1]'));return reply({ok:true});
@@ -149,7 +150,7 @@ export async function handle(request:Request){
   // This existing authenticated RPC is callable only for a real paired owner.
   const auth=must<any>(await client.rpc('phone_role_push_status',{p_target:target,p_owner_secret:secret,p_role_id:String(input.roleId||'shortcuts')}));
   if(auth?.ok!==true)return reply({error:'owner-not-linked'},403);
-  if(action.startsWith('share_'))return directShareOwner(client,input,target,clientId,key,url);
+  if(action.startsWith('share_'))return await directShareOwner(client,input,target,clientId,key,url);
   if(['screen_save','screen_pull','screen_revoke'].includes(action)){
    const roleId=String(input.roleId||'');if(!roleId||roleId.length>120)return reply({error:'invalid-role'},400);
    if(action==='screen_save'){

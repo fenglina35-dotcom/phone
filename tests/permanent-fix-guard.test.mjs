@@ -2285,3 +2285,8 @@ test('private shortcuts retain explicit role intent, scoped native receipts and 
 test('private saved shortcuts stay visible and the old cloud-action UI cannot return',()=>{
  const ui=read(PRIVATE_DIR+'phone-shortcuts.js');for(const marker of ['PRIVATE_SHORTCUT_MANAGER_V1','PRIVATE_SHORTCUT_LEGACY_RETIRED_V1','查看已连接的快捷指令','data-shortcut-id'])assert(ui.includes(marker));assert(!ui.includes('PhoneShortcuts.cloudOpen'));assert(!ui.includes('原有云端自动化动作'));assert(read('supabase/functions/phone-shortcuts/index.ts').includes('PRIVATE_SHORTCUT_LEGACY_RETIRED_V1'));
 });
+
+
+test('direct-share context and asynchronous error handling remain compatible with full role settings',()=>{
+ const core=read('supabase/functions/phone-shortcuts/core.ts'),worker=read('supabase/functions/phone-shortcuts/index.ts');assert(core.includes('DIRECT_SHARE_CONTEXT_ERRORS_V1'));assert(core.includes('validateConfig(value,220000)'));assert(worker.includes("return await directShareTrigger(client,input,url,key)"));assert(worker.includes("return await directShareOwner(client,input,target,clientId,key,url)"));
+});

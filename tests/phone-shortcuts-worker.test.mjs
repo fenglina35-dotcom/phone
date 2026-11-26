@@ -103,3 +103,26 @@ test('a queued legacy private job stops before any paid model request',async()=>
 test('private direct sharing still accepts and completes one text event after legacy retirement',async()=>{
  const r=shareRuntime('https://qvuahlqimcfgeoetosnl.supabase.co'),binding=await r.setup();const response=await r.handle({action:'share_trigger',token:binding.token,eventId:'private_share_still_works',input:{kind:'text',text:'随手分享继续工作'}});assert.equal(response.status,202);await r.flush();assert.equal(r.tables.phone_shortcut_jobs[0].status,'completed');assert.equal(r.calls.filter(x=>x.url.includes('model.example.com')).length,1);
 });
+
+// DIRECT_SHARE_CONTEXT_ERRORS_V1: full role context stays intact and async failures keep CORS.
+test('direct-share setup preserves a long role context without changing legacy context limits',async()=>{
+ const r=shareRuntime(),system='角色设定与长期约定。'.repeat(9000);
+ assert(system.length>60000);assert.throws(()=>r.ctx.validateConfig({...input.config,system}),/invalid-context/);
+ const response=await r.handle({...r.manage,action:'share_save',config:{...input.config,system,scope:'share_long_context',vision:input.config.route}});
+ assert.equal(response.status,200);const binding=await response.json(),rule=r.tables.phone_shortcut_rules[0];
+ assert.equal((await r.ctx.unseal(rule.config_cipher,'fixture-service-secret')).system,system);
+ const updated=system+'最新的角色约定。';const refreshed=await r.handle({...r.manage,action:'share_refresh',id:binding.id,config:{...input.config,system:updated,scope:'share_long_context',vision:input.config.route}});
+ assert.equal(refreshed.status,200);assert.equal((await r.ctx.unseal(rule.config_cipher,'fixture-service-secret')).system,updated);assert.equal(r.calls.length,0);
+});
+test('direct-share setup validation returns a CORS response instead of an unhandled rejection',async()=>{
+ const r=shareRuntime(),response=await r.handle({...r.manage,action:'share_save',config:{...input.config,system:'',scope:'share_invalid_context'}});
+ assert.equal(response.status,400);assert.equal(response.headers.get('Access-Control-Allow-Origin'),'*');assert.equal((await response.json()).error,'invalid-context');assert.equal(r.tables.phone_shortcut_rules.length,0);assert.equal(r.calls.length,0);
+});
+test('direct-share invalid photo input returns a CORS response without reserving or billing a job',async()=>{
+ const r=shareRuntime(),binding=await r.setup(),response=await r.handle({action:'share_trigger',token:binding.token,eventId:'invalid_photo_001',input:{kind:'image',image:'https://foreign.example/image.jpg'}});
+ assert.equal(response.status,400);assert.equal(response.headers.get('Access-Control-Allow-Origin'),'*');assert.equal((await response.json()).error,'invalid-share-image');assert.equal(r.tables.phone_shortcut_jobs.length,0);assert.equal(r.tables.phone_shortcut_rules[0].last_trigger_at,null);assert.equal(r.calls.length,0);
+});
+test('direct-share oversized management requests remain rejected before storing or billing',async()=>{
+ const r=shareRuntime(),response=await r.handle({...r.manage,action:'share_save',config:{...input.config,system:'设'.repeat(220001),scope:'share_too_large'}});
+ assert.equal(response.status,413);assert.equal(response.headers.get('Access-Control-Allow-Origin'),'*');assert.equal((await response.json()).error,'request-too-large');assert.equal(r.tables.phone_shortcut_rules.length,0);assert.equal(r.calls.length,0);
+});
