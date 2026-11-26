@@ -2275,7 +2275,7 @@ test('manual web update, targeted regeneration and delivered pursuit remain avai
 
 test('private shortcuts retain explicit role intent, scoped native receipts and a compact notebook',()=>{
  const base='native/private-small-phone/XcodeProject/PhoneCompanionTest/';
- const ui=read(base+'PhoneWeb.bundle/phone-shortcuts.js');for(const marker of ['PRIVATE_SHORTCUT_TOOLBOX_V1','explicitRequest','sct-handbook','shortcutCheckInSettings','currentShare','_directShareEvent'])assert(ui.includes(marker));
+ const ui=read(base+'PhoneWeb.bundle/phone-shortcuts.js');for(const marker of ['PRIVATE_SHORTCUT_TOOLBOX_V1','PRIVATE_SHORTCUT_WRAP_V1','explicitRequest','sct-handbook','shortcutCheckInSettings','currentShare','_directShareEvent'])assert(ui.includes(marker));
  assert(read(PRIVATE).includes('PhoneShortcutTools.pendingRole'));assert(!read(WEB).includes('PhoneShortcutTools.pendingRole'));
  const native=read(base+'CheckInShortcuts.swift');for(const marker of ['PRIVATE_SHORTCUT_TOOLBOX_V1','receiveCallback','revokeLocalAccessImmediately','DirectShareToRoleIntent','nonce','notificationBinding'])assert(native.includes(marker));
  assert(read(base+'PhoneCompanionTestApp.swift').includes('UNTextInputNotificationAction'));
