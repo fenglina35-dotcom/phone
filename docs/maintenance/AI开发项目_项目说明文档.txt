@@ -2930,3 +2930,9 @@ DIRECT_SHARE_REPLY_DIAGNOSTICS_V1：通知没有回复按钮的真机根因尚�
 Release已从干净提交源码用原DerivedData及独立ManualShareRelease OBJROOT编译，产品=/Users/zoushijie/Downloads/mac/extracted/claude-work/DerivedData/Build/Products/ManualShare-iphoneos/PhoneCompanionTest.app。最后增量构建已纳入准确错误提示和教程。codesign深度严格验证通过；1917项PhoneWeb资源逐字节匹配4e41f742；主App和四扩展版本600、签名权限字典与599逐项一致。真实提取元数据：图片inputConnectionBehavior2/isInputtrue，outputFlags0/openAppWhenRunfalse/supportedModes1；不是只凭源码猜已打包。保留599等所有旧签名包，本轮未覆盖手机或Mac。
 本人最新06:08截图为敲背触发旧599后“分享暂未完成”；旧通知通用文案仍在，不等于600已安装后失败。自动接图只在本地600候选；旧快捷指令显式相册选择若仍存在，实际更新后需要只重加发送动作并核对图片栏。当前正常自动传图、后台识图/APNs/通知文字回复都仍须手机实测；通知无回复按钮根因未确认，不将诊断/注册加固写成已验收修复。既有后台phone-shortcuts12和phone-role-push53未改，网页未推送，Mac未更新，完整备份仍未验收。
 清理本轮完整回归四张可重建同步/商城PNG及空eight-chat目录；保留八张此前展示预览、固定eight-unit.log、唯一600测试包与全部旧包/恢复证据/配置。本轮没有创建新源码副本或工作树。下一步需本人同意以600作为测试/诊断包继续，并确认当前已保存退出、手机解锁后再安装，不能沿用先前599准备状态。
+
+
+2026-11-26 iPhone600实际覆盖安装
+本人明确要求直接安装新版自行测试，并再次确认已保存退出、聊天与备份结束、回主屏且手机解锁。安装前系统读回1.0.599/599；600包通过非沙箱系统codesign深度严格验证后，devicectl单次覆盖安装成功。安装后iPhone系统只读实际读回1.0.600/build600，Bundle ID仍com.qianyi.PhoneCompanionTest；没有卸载、清数据、恢复旧档或重置快捷指令/凭据。
+随后仅一次系统启动请求被iPhone锁屏拒绝（Locked），不能写成启动成功；已请本人解锁后手动打开一次。新图片自动输入/无成功dialog已在编译元数据核实，真实敲背截屏、通知文字回复、已有数据和重开仍由本人上手测试，不冒充验收。提醒仅删除系统快捷指令里的旧“交给小手机”动作并重加在截屏之后，清除旧手选相册参数；保留整条快捷指令、原截图动作与背面绑定，不强迫改名。
+未推网页、未更新Mac、未改后台12/53；本轮没有新建临时文件或测试产物，既有600及全部旧签名包和证据保留。
