@@ -514,7 +514,11 @@ struct DirectShareToRoleIntent: AppIntent {
     @Parameter(title: "文字") var text: String?
     func perform() async throws -> some IntentResult {
         do { try await PrivateShortcutStore.shared.send(image: image?.data, text: text ?? "") }
-        catch { await PrivateShortcutStore.shared.failureNotification("本次未确认送达；请回小手机查看，已暂存的内容不会自动重发。"); throw error }
+        catch {
+            let message = (error as? CheckInError)?.message ?? "本次分享未确认送达，请回小手机核对；不会自动重发。"
+            await PrivateShortcutStore.shared.failureNotification(message)
+            throw error
+        }
         return .result()
     }
 }
