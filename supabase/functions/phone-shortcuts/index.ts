@@ -18,6 +18,8 @@ async function safeModelURL(base:string){
 }
 // Only explicitly created direct-share rules can use this transport; ordinary shortcuts keep their old limits.
 const directPrefix='private-share:v1:';
+// PRIVATE_SHORTCUT_LEGACY_RETIRED_V1: server-owned private identity retires only the old cloud-action channel.
+function privateLegacyShortcutsRetired(url:string){return /^https:\/\/qvuahlqimcfgeoetosnl\.supabase\.co\/?$/.test(url);}
 async function directShareDecode(value:string,key:string){if(!value.startsWith(directPrefix))throw Error('invalid-share-envelope');return await unseal(value.slice(directPrefix.length),key);}
 async function directShareVision(config:any,event:any){
  const route=config.vision,endpoint=await safeModelURL(route.base),native=config.visionProtocol==='anthropic';
@@ -92,7 +94,9 @@ async function work(client:any,url:string,key:string,id?:string){
  const job=must<any>(await client.rpc('phone_shortcut_claim',id?{p_id:id}:{}));if(!job)return;
  let body='',error:string|null=null;
  try{
-  const config=await unseal(job.config_cipher,key),endpoint=await safeModelURL(config.route.base);
+  const config=await unseal(job.config_cipher,key);
+  if(privateLegacyShortcutsRetired(url)&&config.directShare!==1)throw Error('legacy-shortcuts-retired');
+  const endpoint=await safeModelURL(config.route.base);
   let messages=modelMessages(config,job);
   if(config.directShare===1){
    const event=await directShareDecode(job.input_text,key);
@@ -103,7 +107,7 @@ async function work(client:any,url:string,key:string,id?:string){
   const response=await fetch(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(65000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.route.key},body:JSON.stringify({model:config.route.model,messages,temperature:config.route.temp,max_tokens:config.route.maxTokens,stream:false})});
   if(!response.ok)throw Error('model-http-'+response.status);
   const data=await response.json();body=(config.directShare===1?directShareReply:visibleReply)(data?.choices?.[0]?.message?.content,config.unfiltered);
- }catch(e){const m=String(e?.message||'');error=/^(empty-model-reply|english-only-output|model-refusal|model-http-\d+|vision-http-\d+|empty-vision-reply|unsupported-share-action|invalid-share-reply|unsafe-model-host)$/.test(m)?m:'model-request-failed';}
+ }catch(e){const m=String(e?.message||'');error=/^(empty-model-reply|english-only-output|model-refusal|model-http-\d+|vision-http-\d+|empty-vision-reply|unsupported-share-action|legacy-shortcuts-retired|invalid-share-reply|unsafe-model-host)$/.test(m)?m:'model-request-failed';}
  must(await client.rpc('phone_shortcut_finish',{p_id:job.id,p_claim:job.claim_token,p_reply:body,p_error:error}));
  // Delivery uses the existing outbox/APNs code, never a second model call.
  if(error&&String(job.input_text||'').startsWith(directPrefix))await fetch(url+'/functions/v1/phone-role-push',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({action:'shortcut_failed',jobId:job.id}),signal:AbortSignal.timeout(15000)}).catch(()=>{});
@@ -117,6 +121,7 @@ export async function handle(request:Request){
  try{
   const raw=await request.text();if(raw.length>3300000)return reply({error:'request-too-large'},413);
   const input=JSON.parse(raw),action=String(input.action||'trigger');
+  if(privateLegacyShortcutsRetired(url)&&['trigger','save','list'].includes(action))return reply({error:'legacy-shortcuts-retired'},410);
   if(action==='share_trigger')return directShareTrigger(client,input,url,key);
   if(action==='share_disconnect'){
    const token=String(input.token||'');if(!/^[a-f0-9]{64}$/.test(token))return reply({error:'unauthorized'},401);

@@ -2281,3 +2281,7 @@ test('private shortcuts retain explicit role intent, scoped native receipts and 
  assert(read(base+'PhoneCompanionTestApp.swift').includes('UNTextInputNotificationAction'));
  assert(read('supabase/functions/phone-shortcuts/core.ts').includes('DIRECT_SHARE_SHORTCUTS_V1'));assert(read('supabase/functions/phone-role-push/index.ts').includes('PRIVATE_DIRECT_SHARE_REPLY_V1'));
 });
+
+test('private saved shortcuts stay visible and the old cloud-action UI cannot return',()=>{
+ const ui=read(PRIVATE_DIR+'phone-shortcuts.js');for(const marker of ['PRIVATE_SHORTCUT_MANAGER_V1','PRIVATE_SHORTCUT_LEGACY_RETIRED_V1','查看已连接的快捷指令','data-shortcut-id'])assert(ui.includes(marker));assert(!ui.includes('PhoneShortcuts.cloudOpen'));assert(!ui.includes('原有云端自动化动作'));assert(read('supabase/functions/phone-shortcuts/index.ts').includes('PRIVATE_SHORTCUT_LEGACY_RETIRED_V1'));
+});
