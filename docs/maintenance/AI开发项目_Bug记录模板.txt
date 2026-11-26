@@ -3544,3 +3544,7 @@ DIRECT_SHARE_SHORTCUTS_V1 / PRIVATE_DIRECT_SHARE_REPLY_V1：独立AppIntent“�
 
 599发布门禁补记：查岗实际HTML检查仍要求已删除的“管理云端动作”，按新行为更新为不存在，保留完整图片/模型/聊天验证。跨包门禁同时发现auth/pullCore在逗号声明第二变量中，先前依赖旧模块首声明才被扫描器识别；现拆成真实独立const声明，保持捕获值与执行顺序，不加空壳helper、不放宽KNOWN。
 复核：仅逐项拆分泛用回调名又触发反向同名命中，改为私人闭包独有的privateNorthRolePullBase/privateNorthBackgroundBase，并核对全部实际调用；双向跨包3项通过，KNOWN保持空。查岗门禁曾在日程“只告知”点击后立即读值，仍读到remind；改为等待实际mode到inform后继续，未改日历业务、未延长超时或绕过点击。
+
+2026-11-26 候选599最终交付准备：业务a30179e1、门禁依赖修正b2438252。首轮全量5587项中5586通过/1项跨包命名扫描失败，已使用真实独立声明与私人局部捕获名修正，不扩大KNOWN。最后完整tests/*.test.mjs显式并发2：5587/5587通过、0失败/0跳过、420.323秒；普通/查岗真实HTML双端均退出0，pageErrors0，原buildSystem/myActivity保持；管理器真实HTML320/430、保存直达、取消移除与移除、手册与原生回执隔离通过。已从b2438252编译并严格签名599，1917资源逐字节匹配，全部扩展599，原权限与598相同，598/597/596签名包保留。
+私人phone-shortcuts10→11已正式部署，源文读回hash：index 430d319d877a361891f1fda6d14a63415aa0f8bfb10621fde294eba2bf148d87；core保持8967ef5270e759b0aac558f3cbdd722814184c2d422d15952ac4635d8db72542。只叠加4组退役补丁，未复制网页屏幕时长旧入口。真实旧trigger/save/list均410/legacy-shortcuts-retired，新share_trigger无效令牌仍401/share-not-connected，未创建付费任务。旧规则只读核对0条，无数据删除；phone-role-push保持53不重新部署。当前手机仍598，已请本人保存退出并保持解锁亮屏后再覆盖599；尚未写599安装成功。本轮未更新Mac或推送网页，随手分享仍等本人配置。
+已清理本轮全量4张可重建测试图与空eight-chat；保留8张已展示/历史预览和最终eight-unit.log、全部签名包与私人数据证据。没有新工作树、源码副本或按版本脚本。
