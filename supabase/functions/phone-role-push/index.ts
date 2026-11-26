@@ -1106,6 +1106,7 @@ async function sendAPNs(
   outboxId: string,
   roleAvatarURL: string,
   directReply: Record<string, string> | null = null,
+  paceBanners = true,
 ) {
   const parts = roleMessageParts(roleNotificationBody(body), 10);
   if (!parts.length) {
@@ -1133,7 +1134,19 @@ async function sendAPNs(
   }
   const host = environment === "production" ? "https://api.push.apple.com" : "https://api.sandbox.push.apple.com";
   const acceptedIds: string[] = [];
+  // PRIVATE_NOTIFICATION_BANNER_PACING_V1: preserve reading time between ordinary
+  // private messages. Bound added waiting to one minute for unusually long replies;
+  // no text is dropped and calls/failure alerts keep their immediate path.
+  const readingGap = privateProject && paceBanners && frames.length > 1
+    && frames.every(frame => frame.rolePush?.kind === "message")
+    ? Math.min(6000, 60000 / (frames.length - 1)) : 0;
+  let previousStartedAt = 0;
   for (let index = 0; index < frames.length; index += 1) {
+    if (index > 0 && readingGap > 0) {
+      const wait = Math.max(0, readingGap - (Date.now() - previousStartedAt));
+      if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+    }
+    previousStartedAt = Date.now();
     const requestId = crypto.randomUUID();
     const request = await apnsFetch(`${host}/3/device/${encodeURIComponent(deviceToken)}`, {
       method: "POST",
@@ -1668,7 +1681,7 @@ async function persistAndPush(
   if (row.push_status === "sent") return true;
   if (row.push_status === "suppressed-metadata") return true;
   const link = (await client.from("phone_companion_links").select("apns_device_token,apns_environment").eq("target", profile.target).maybeSingle()).data;
-  const push = await sendAPNs(String(link?.apns_device_token || ""), String(link?.apns_environment || "sandbox"), String(profile.role_id || ""), String(profile.role_name || "Role"), body, String(row.id), avatarURL(url, String(row.id), String(row.avatar_token || "")), await privateShortcutReplyBinding(client, String(profile.target || ""), String(profile.role_id || "")));
+  const push = await sendAPNs(String(link?.apns_device_token || ""), String(link?.apns_environment || "sandbox"), String(profile.role_id || ""), String(profile.role_name || "Role"), body, String(row.id), avatarURL(url, String(row.id), String(row.avatar_token || "")), await privateShortcutReplyBinding(client, String(profile.target || ""), String(profile.role_id || "")), triggerKind !== "reply_handoff");
   await client.from("phone_role_push_outbox").update({
     push_status: push.status,
     push_error: push.error || null,
@@ -1900,14 +1913,23 @@ Deno.serve(async (request) => {
       if(!job?.reply_text)return reply({error:"job-not-completed"},404);
       const rule=(await client.from("phone_shortcut_rules").select("enabled,revision").eq("id",job.rule_id).maybeSingle()).data;
       if(!rule?.enabled||rule.revision!==job.revision)return reply({error:"rule-revoked"},409);
-      const sent=await persistAndPush(client,url,{target:job.owner_id,role_id:job.role_id,role_name:job.role_name},job.reply_text,"shortcut",`shortcut:${job.id}`);
-      // A direct-share job is imported through its image/text ledger, not the ordinary outbox.
-      // The app may acknowledge while APNs is still returning; retire that projection after delivery too.
-      if (String(job.input_text || "").startsWith("private-share:v1:")) {
-        const fresh = (await client.from("phone_shortcut_jobs").select("consumed_at").eq("id", job.id).maybeSingle()).data;
-        if (fresh?.consumed_at) await client.from("phone_role_push_outbox").update({consumed_at: fresh.consumed_at}).eq("target", job.owner_id).eq("dedupe_key", `shortcut:${job.id}`).is("consumed_at", null);
+      const deliver = async () => {
+        const sent=await persistAndPush(client,url,{target:job.owner_id,role_id:job.role_id,role_name:job.role_name},job.reply_text,"shortcut",`shortcut:${job.id}`);
+        // A direct-share job is imported through its image/text ledger, not the ordinary outbox.
+        // The app may acknowledge while APNs is still returning; retire that projection after delivery too.
+        if (String(job.input_text || "").startsWith("private-share:v1:")) {
+          const fresh = (await client.from("phone_shortcut_jobs").select("consumed_at").eq("id", job.id).maybeSingle()).data;
+          if (fresh?.consumed_at) await client.from("phone_role_push_outbox").update({consumed_at: fresh.consumed_at}).eq("target", job.owner_id).eq("dedupe_key", `shortcut:${job.id}`).is("consumed_at", null);
+        }
+        return sent;
+      };
+      // The existing shortcut worker waits only 15s. Keep paced APNs in the
+      // supported background lifetime; accepted is not a delivered receipt.
+      if (privateRoleNotifications() && typeof EdgeRuntime !== "undefined") {
+        EdgeRuntime.waitUntil(deliver().catch(() => { console.info("private-notification-delivery:failed"); }));
+        return reply({ok:true,notificationQueued:true},202);
       }
-      return reply({ok:true,notificationSent:sent});
+      return reply({ok:true,notificationSent:await deliver()});
     }
     if (input?.action === "task_status") return backgroundTaskStatus(client, input);
     if (input?.action === "empathy_doll_probe" || input?.action === "empathy_doll_event") {

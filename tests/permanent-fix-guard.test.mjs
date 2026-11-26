@@ -2301,3 +2301,7 @@ test('private manual sharing keeps original times, silent automatic image input 
 test('private notifications preserve full text within APNs payload limits without changing public previews',()=>{
  const s=read('supabase/functions/phone-role-push/index.ts');assert(s.includes('PRIVATE_NOTIFICATION_FULL_TEXT_V1'));assert(s.includes('function privateRoleNotificationFrames('));assert(s.includes('private-reply-binding:'));assert(s.includes('replyAvailable:'));assert(s.includes('privateProject ? privateRoleNotificationFrames('));
 });
+
+test('private notification banner pacing preserves the foreground handoff speed and async shortcut receipt',()=>{
+ const s=read('supabase/functions/phone-role-push/index.ts');assert(s.includes('PRIVATE_NOTIFICATION_BANNER_PACING_V1'));assert(s.includes('triggerKind !== "reply_handoff"'));assert(s.includes('notificationQueued:true'));
+});

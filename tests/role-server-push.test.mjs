@@ -795,11 +795,11 @@ test('actual precise cloud dispatcher rechecks opt-in after generation and does 
 });
 
 
-function notificationRuntime(privateProject=true){
+function notificationRuntime(privateProject=true,networkMs=0){
  const names=['roleMessageParts','roleVisibleMessageText','roleNotificationBody','roleNotificationPreview','privateRoleNotifications','roleNotificationPayload','privateRoleNotificationFrames'];
- const calls=[],context={TextEncoder,crypto:globalThis.crypto,Response,Deno:{env:{get:key=>key==='SUPABASE_URL'?(privateProject?'https://qvuahlqimcfgeoetosnl.supabase.co':'https://public.example.com'):'fixture-apns-value'}},apnsJWT:async()=> 'fixture-jwt',apnsFetch:async(url,options)=>{calls.push(JSON.parse(options.body));return{response:new Response('',{status:200,headers:{'apns-id':'fixture-id'}})};},pushException:()=> 'fixture-error'};
+ let clock=1000000;const calls=[],times=[],waits=[],context={Date:class extends Date{static now(){return clock;}},setTimeout:(fn,ms)=>{waits.push(ms);clock+=ms;fn();},TextEncoder,crypto:globalThis.crypto,Response,Deno:{env:{get:key=>key==='SUPABASE_URL'?(privateProject?'https://qvuahlqimcfgeoetosnl.supabase.co':'https://public.example.com'):'fixture-apns-value'}},apnsJWT:async()=> 'fixture-jwt',apnsFetch:async(url,options)=>{times.push(clock);clock+=networkMs;calls.push(JSON.parse(options.body));return{response:new Response('',{status:200,headers:{'apns-id':'fixture-id'}})};},pushException:()=> 'fixture-error'};
  const functions=names.filter(name=>edge.includes('function '+name+'(')).map(edgeFunctionSource).join('\n');
- return import('node:module').then(({stripTypeScriptTypes})=>{vm.runInNewContext(stripTypeScriptTypes(functions+'\nasync '+edgeFunctionSource('sendAPNs')+';globalThis.send=sendAPNs;'),context);return{calls,send:(body,binding=null)=>context.send('fixture-device','sandbox','fixture-role','角色',body,'fixture-outbox','https://example.com/avatar',binding)};});
+ return import('node:module').then(({stripTypeScriptTypes})=>{vm.runInNewContext(stripTypeScriptTypes(functions+'\nasync '+edgeFunctionSource('sendAPNs')+';globalThis.send=sendAPNs;'),context);return{calls,times,waits,send:(body,binding=null,paceBanners=true)=>context.send('fixture-device','sandbox','fixture-role','角色',body,'fixture-outbox','https://example.com/avatar',binding,paceBanners)};});
 }
 test('private notifications retain every original message beyond ten lines',async()=>{
  const r=await notificationRuntime(),lines=Array.from({length:14},(_,i)=>'第'+(i+1)+'条独立消息。');
@@ -823,4 +823,53 @@ test('oversized private notification metadata fails before any APNs request',asy
 test('private notification projection keeps call and failure alerts outside text reply actions',async()=>{
  const r=await notificationRuntime(),binding={target:'owner',ruleId:'rule',scope:'share-fixture'};await r.send('[内心|不展示。]\n[来电|语音]',binding);assert.equal(r.calls.length,1);assert.equal(r.calls[0].aps.alert.body,'语音通话邀请');assert.equal(r.calls[0].aps.category,undefined);assert.equal(r.calls[0].rolePush.kind,'call');
  const f=await notificationRuntime();await f.send('分享未完成。',{...binding,mode:'failure'});assert.equal(f.calls[0].aps.category,undefined);assert.equal(f.calls[0].rolePush,undefined);assert.equal(f.calls[0].directShareFailure.mode,'failure');
+});
+
+
+test('private ordinary notification banners are paced instead of sent in one burst',async()=>{
+ const r=await notificationRuntime(),lines=Array.from({length:7},(_,i)=>'第'+(i+1)+'句原文。');
+ await r.send(lines.join('\n'),{target:'owner',ruleId:'rule',scope:'share-fixture'});
+ assert.deepEqual(r.calls.map(x=>x.aps.alert.body),lines);assert.equal(r.times[0],1000000,'first banner stays immediate');
+ for(let i=1;i<r.times.length;i++)assert(r.times[i]-r.times[i-1]>=6000,'private banners need reading time between APNs requests');
+ assert.equal(r.waits.reduce((a,b)=>a+b,0),36000);
+});
+test('notification pacing accounts for slow APNs and bounds extra waiting without dropping long replies',async()=>{
+ const slow=await notificationRuntime(true,7000);await slow.send('第一句。\n第二句。\n第三句。');assert.equal(slow.waits.length,0,'slow delivery already provides the interval');
+ const many=await notificationRuntime(),lines=Array.from({length:100},(_,i)=>'第'+i+'句。');await many.send(lines.join('\n'));
+ assert.equal(many.calls.length,100);assert.deepEqual(many.calls.map(x=>x.aps.alert.body),lines);assert(many.waits.reduce((a,b)=>a+b,0)<=60000.001,'extra wait budget must stay bounded');assert(many.waits.length>0);
+});
+test('public, call and failure notifications do not acquire private reading delays',async()=>{
+ for(const [privateProject,body,binding] of [[false,'第一句。\n第二句。',null],[true,'先接电话。\n[来电|语音]',null],[true,'第一条。\n第二条。',{mode:'failure'}]]){
+  const r=await notificationRuntime(privateProject);await r.send(body,binding);assert.equal(r.waits.length,0);
+ }
+});
+
+
+async function shortcutDeliveryRuntime(privateProject=true,{authorized=true,revoked=false}={}){
+ const {stripTypeScriptTypes}=await import('node:module');let handler,finish,sends=0;const tasks=[];
+ const pending=new Promise(resolve=>finish=resolve),job={id:'job',owner_id:'owner',role_id:'role',role_name:'角色',reply_text:'第一句。\n第二句。',rule_id:'rule',revision:1,input_text:'private-share:v1:fixture'};
+ const client={from:table=>{const q={select:()=>q,eq:()=>q,is:()=>q,update:()=>q,maybeSingle:async()=>({data:table==='phone_shortcut_jobs'?job:{enabled:!revoked,revision:1}}),then:resolve=>Promise.resolve({error:null}).then(resolve)};return q;}};
+ const context={Deno:{env:{get:key=>key==='SUPABASE_URL'?(privateProject?'https://qvuahlqimcfgeoetosnl.supabase.co':'https://public.example.com'):'fixture-secret'},serve:fn=>handler=fn},EdgeRuntime:{waitUntil:p=>tasks.push(p)},console:{info:()=>{},error:()=>{}},supabaseAdmin:()=>({url:'https://fixture',client}),persistAndPush:async()=>{sends++;await pending;return true;},reply:(value,status=200)=>new Response(JSON.stringify(value),{status})};
+ vm.runInNewContext(stripTypeScriptTypes(edgeFunctionSource('privateRoleNotifications')+'\n'+edge.slice(edge.indexOf('Deno.serve(async (request) =>'))),context);
+ const response=handler(new Request('https://fixture',{method:'POST',headers:{authorization:authorized?'Bearer fixture-secret':'Bearer wrong'},body:JSON.stringify({action:'shortcut_deliver',jobId:'job'})}));
+ return {tasks,response,finish,get sends(){return sends;}};
+}
+test('private paced shortcut delivery returns accepted before its original 15-second caller deadline',async()=>{
+ const r=await shortcutDeliveryRuntime();try{
+  const state=await Promise.race([r.response.then(value=>value),new Promise(resolve=>setImmediate(()=>resolve(null)))]);
+  assert(state,'private dispatch must not hold the short-lived caller open while pacing notifications');assert.equal(state.status,202);const value=await state.json();assert.equal(value.notificationQueued,true);assert.equal(value.notificationSent,undefined);assert.equal(r.tasks.length,1);assert.equal(r.sends,1);
+ }finally{r.finish();await r.response;await Promise.all(r.tasks);}
+});
+test('paced shortcut dispatch retains authorization, revision checks and public synchronous completion',async()=>{
+ for(const options of [{authorized:false},{revoked:true}]){const r=await shortcutDeliveryRuntime(true,options);const response=await r.response;assert([401,409].includes(response.status));assert.equal(r.sends,0);assert.equal(r.tasks.length,0);r.finish();}
+ const r=await shortcutDeliveryRuntime(false);assert.equal(r.tasks.length,0);r.finish();const response=await r.response;assert.equal(response.status,200);assert.equal((await response.json()).notificationSent,true);assert.equal(r.sends,1);
+});
+
+test('foreground reply handoff bypasses banner pacing without losing notification contents',async()=>{
+ const r=await notificationRuntime();await r.send('第一句。\n第二句。',null,false);assert.equal(r.calls.length,2);assert.equal(r.waits.length,0);
+ const {stripTypeScriptTypes}=await import('node:module');for(const kind of ['reply_handoff','shortcut']){
+  let args;const client={from:table=>{const q={upsert:()=>q,select:()=>q,eq:()=>q,update:()=>q,maybeSingle:async()=>({data:table==='phone_companion_links'?{apns_device_token:'fixture'}:{id:'outbox'}}),then:r=>Promise.resolve({error:null}).then(r)};return q;}};
+  const ctx={sendAPNs:async(...value)=>{args=value;return{status:'sent',error:''};},avatarURL:()=>'',privateShortcutReplyBinding:async()=>null};vm.runInNewContext(stripTypeScriptTypes('async '+edgeFunctionSource('persistAndPush')+';globalThis.run=persistAndPush;'),ctx);
+  assert.equal(await ctx.run(client,'https://fixture',{target:'owner',role_id:'role'},'第一句。\n第二句。',kind,'dedupe'),true);assert.equal(args[8],kind!=='reply_handoff');
+ }
 });
