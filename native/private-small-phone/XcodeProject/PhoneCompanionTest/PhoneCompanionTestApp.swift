@@ -11,6 +11,9 @@ struct PhoneCompanionTestApp: App {
     var body: some Scene {
         WindowGroup {
             SmallPhonePrivateRootView()
+                .onOpenURL { url in
+                    Task { _ = try? await PrivateShortcutStore.shared.receiveCallback(url) }
+                }
         }
     }
 }
@@ -195,6 +198,11 @@ final class CompanionPushAppDelegate: NSObject,
             forKey: PhoneNativeBridge.roleCallActiveDefaultsKey
         )
         UNUserNotificationCenter.current().delegate = self
+        let directReply = UNTextInputNotificationAction(identifier: PrivateShortcutStore.replyAction, title: "回复", options: [.authenticationRequired], textInputButtonTitle: "发送", textInputPlaceholder: "回复角色…")
+        let directCategory = UNNotificationCategory(identifier: PrivateShortcutStore.replyCategory, actions: [directReply], intentIdentifiers: [], options: [])
+        UNUserNotificationCenter.current().getNotificationCategories { existing in
+            UNUserNotificationCenter.current().setNotificationCategories(existing.union([directCategory]))
+        }
         Task { @MainActor in
             urgentBatteryObserver = NotificationCenter.default.addObserver(
                 forName: .companionUrgentBatterySnapshotRequested,
@@ -377,6 +385,16 @@ final class CompanionPushAppDelegate: NSObject,
         didReceive response: UNNotificationResponse
     ) async {
         await clearAppBadge()
+        if response.actionIdentifier == PrivateShortcutStore.replyAction {
+            guard let textResponse = response as? UNTextInputNotificationResponse,
+                  let rolePush = response.notification.request.content.userInfo["rolePush"] as? [String: Any],
+                  var binding = rolePush["directShare"] as? [String: String],
+                  let roleID = rolePush["roleId"] as? String else { return }
+            binding["roleId"] = roleID
+            do { try await PrivateShortcutStore.shared.send(image: nil, text: textResponse.userText, replyTo: rolePush["outboxId"] as? String ?? "", notificationBinding: binding) }
+            catch { await PrivateShortcutStore.shared.failureNotification(error.localizedDescription) }
+            return
+        }
         if #available(iOS 26.0, *),
            let alarm = response.notification.request.content
             .userInfo["smallPhoneAlarm"] as? [String: Any] {

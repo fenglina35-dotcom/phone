@@ -88,4 +88,57 @@ for(const prefix of ['', 'native/private-small-phone/XcodeProject/PhoneCompanion
 }
 test('web: no screenshot check-in page; opening goes to the cloud actions, which carry a full guide',()=>{const r=checkinRuntime('');r.c.privateNativeAppOn=()=>false;r.api.open();assert(r.calls.some(x=>x[0]==='cloud'),'opens the cloud actions');assert.notEqual(r.c.cur().p,'shortcutSettings');const web=fs.readFileSync('phone-shortcuts.js','utf8');assert(web.includes("if(!bound()){guide(true);return;}"));assert(web.includes('<h3>快捷指令自动化教程</h3>'));assert.equal(web.split('onclick="PhoneShortcuts.guide()">详细教程</button>').length-1,2);assert(web.includes("'替你发消息、向角色报告事件'"));const priv=fs.readFileSync('native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/phone-shortcuts.js','utf8');assert(!priv.includes('快捷指令自动化教程'),'the private app keeps its own page');});
 
-test('native checkin is in the synchronized app target; confirmation, ownership and bounded temp files stay explicit',()=>{const swift=fs.readFileSync('native/private-small-phone/XcodeProject/PhoneCompanionTest/CheckInShortcuts.swift','utf8'),bridge=fs.readFileSync('native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneNativeBridge.swift','utf8'),pbx=fs.readFileSync('native/private-small-phone/XcodeProject/PhoneCompanionTest.xcodeproj/project.pbxproj','utf8');assert(swift.includes('actor CheckInStore'));assert(swift.indexOf('requestConfirmation(')<swift.indexOf('try await CheckInStore.shared.approve'));assert(swift.includes('permitted.scope == config.scope'));assert(swift.includes('Date().timeIntervalSince(permitted.at) <= 120'));assert(swift.includes('item.account == config.account'));assert(swift.includes('isExcludedFromBackup = true'));assert(swift.includes('20 * 1_024 * 1_024'));assert(swift.includes('files.count - 6'));assert(!swift.includes('别动，让我看看你在干嘛'));assert(!swift.includes('URLSession'));assert(bridge.includes('await CheckInStore.shared.oldest(scope: scope)'));assert(bridge.includes('account: String(account)'));assert(bridge.includes('scope: String(scope)'));assert(pbx.includes('PBXFileSystemSynchronizedRootGroup'));assert(swift.includes('func roleWantsNow('),'role decides each trigger');assert(swift.includes('if config.mode == "always" { return true }'));assert(swift.includes('now.timeIntervalSince(last) < 45 * 60'));assert(swift.includes('>= 5 { return false }'));assert(swift.includes('guard let opening = try await CheckInStore.shared.prepareOpening() else { return .result(value: nil) }'),'a skipped trigger returns no value, so 如果…有任何值 skips the screenshot');assert(swift.includes('ReturnsValue<String?>'));assert(swift.includes('Date().timeIntervalSince(permitted.at) <= 120 else { return nil }'),'unconfirmed screenshot is dropped, not stored');assert(!swift.includes('static var openAppWhenRun = true'),'handoff must not bring the app forward by itself');assert(swift.includes('[.background, .foreground(.dynamic)]'));assert(swift.indexOf('save(imageData: screenshot.data) != nil else { return .result() }')<swift.indexOf('continueInForeground(nil, alwaysConfirm: false)'));assert(bridge.includes('mode: arguments["mode"] as? String'));assert(swift.includes('try? await Task.sleep(nanoseconds: 900_000_000)'),'the prompt closes before the screenshot');assert(swift.indexOf('approve(scope: opening.scope)')<swift.indexOf('Task.sleep(nanoseconds: 900_000_000)'));assert(swift.includes('line: UserDefaults.standard.string(forKey: previousKey)'));assert(bridge.includes('"line": item.metadata.line ?? ""'));assert(swift.includes('if now < plan { return false }'),'nothing before the role time');assert(swift.includes('if now.timeIntervalSince(plan) < 2 * 3_600, last < plan { chance = 1 }'),'first trigger after it always checks, once');assert(swift.includes('let last = fired?.last ?? .distantPast'));assert(bridge.includes('planAt: (arguments["planAt"] as? NSNumber)?.doubleValue'));assert(!pbx.includes('CheckInShortcuts.swift,'),'new intent must not be excluded from target membership');});
+test('native checkin is in the synchronized app target; confirmation, ownership and bounded temp files stay explicit',()=>{const swift=fs.readFileSync('native/private-small-phone/XcodeProject/PhoneCompanionTest/CheckInShortcuts.swift','utf8'),bridge=fs.readFileSync('native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneNativeBridge.swift','utf8'),pbx=fs.readFileSync('native/private-small-phone/XcodeProject/PhoneCompanionTest.xcodeproj/project.pbxproj','utf8');assert(swift.includes('actor CheckInStore'));assert(swift.indexOf('requestConfirmation(')<swift.indexOf('try await CheckInStore.shared.approve'));assert(swift.includes('permitted.scope == config.scope'));assert(swift.includes('Date().timeIntervalSince(permitted.at) <= 120'));assert(swift.includes('item.account == config.account'));assert(swift.includes('isExcludedFromBackup = true'));assert(swift.includes('20 * 1_024 * 1_024'));assert(swift.includes('files.count - 6'));assert(!swift.includes('别动，让我看看你在干嘛'));assert(!swift.slice(0,swift.indexOf('// PRIVATE_SHORTCUT_TOOLBOX_V1')).includes('URLSession'));assert(bridge.includes('await CheckInStore.shared.oldest(scope: scope)'));assert(bridge.includes('account: String(account)'));assert(bridge.includes('scope: String(scope)'));assert(pbx.includes('PBXFileSystemSynchronizedRootGroup'));assert(swift.includes('func roleWantsNow('),'role decides each trigger');assert(swift.includes('if config.mode == "always" { return true }'));assert(swift.includes('now.timeIntervalSince(last) < 45 * 60'));assert(swift.includes('>= 5 { return false }'));assert(swift.includes('guard let opening = try await CheckInStore.shared.prepareOpening() else { return .result(value: nil) }'),'a skipped trigger returns no value, so 如果…有任何值 skips the screenshot');assert(swift.includes('ReturnsValue<String?>'));assert(swift.includes('Date().timeIntervalSince(permitted.at) <= 120 else { return nil }'),'unconfirmed screenshot is dropped, not stored');assert(!swift.includes('static var openAppWhenRun = true'),'handoff must not bring the app forward by itself');assert(swift.includes('[.background, .foreground(.dynamic)]'));assert(swift.indexOf('save(imageData: screenshot.data) != nil else { return .result() }')<swift.indexOf('continueInForeground(nil, alwaysConfirm: false)'));assert(bridge.includes('mode: arguments["mode"] as? String'));assert(swift.includes('try? await Task.sleep(nanoseconds: 900_000_000)'),'the prompt closes before the screenshot');assert(swift.indexOf('approve(scope: opening.scope)')<swift.indexOf('Task.sleep(nanoseconds: 900_000_000)'));assert(swift.includes('line: UserDefaults.standard.string(forKey: previousKey)'));assert(bridge.includes('"line": item.metadata.line ?? ""'));assert(swift.includes('if now < plan { return false }'),'nothing before the role time');assert(swift.includes('if now.timeIntervalSince(plan) < 2 * 3_600, last < plan { chance = 1 }'),'first trigger after it always checks, once');assert(swift.includes('let last = fired?.last ?? .distantPast'));assert(bridge.includes('planAt: (arguments["planAt"] as? NSNumber)?.doubleValue'));assert(!pbx.includes('CheckInShortcuts.swift,'),'new intent must not be excluded from target membership');});
+
+
+test('private named shortcuts preserve URL input, reject foreign roles and accept each scoped callback only once',async()=>{
+ if(process.platform!=='darwin')return;
+ const{spawnSync}=await import('node:child_process');
+ const native=fs.readFileSync('native/private-small-phone/XcodeProject/PhoneCompanionTest/CheckInShortcuts.swift','utf8');
+ const actor=native.slice(native.indexOf('actor PrivateShortcutStore {'),native.indexOf('\nstruct DirectShareToRoleIntent:')).replaceAll('UserDefaults.standard','memoryDefaults');
+ const swift=String.raw`import Foundation
+import Security
+import ImageIO
+import UniformTypeIdentifiers
+import UserNotifications
+struct CheckInError: Error { let message: String; init(_ value: String) { message = value } }
+final class MemoryDefaults: @unchecked Sendable {
+ var values: [String: Any] = [:]
+ func data(forKey key: String) -> Data? { values[key] as? Data }
+ func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
+ func set(_ value: Any?, forKey key: String) { values[key] = value }
+ func removeObject(forKey key: String) { values.removeValue(forKey: key) }
+}
+let memoryDefaults = MemoryDefaults()
+`+actor+String.raw`
+func encoded(_ value: Any) throws -> Data { try JSONSerialization.data(withJSONObject: value) }
+Task {
+ do {
+  let store = PrivateShortcutStore.shared
+  let entry: [String: Any] = ["id":"tool1","name":"记一笔 & 晚安?","alias":"记一笔","detail":"返回结果","inputText":true,"returnsText":true,"enabled":true,"roles":["role1"]]
+  let config: [String: Any] = ["account":"main","scope":"scope_original","enabled":true,"items":[entry]]
+  try await store.configureTools(encoded(config))
+  do { _ = try await store.beginTool(encoded(["scope":"scope_original","id":"tool1","roleId":"foreign","text":"x"]), test:false); fatalError("foreign role launched") } catch is CheckInError {}
+  let launch = try await store.beginTool(encoded(["scope":"scope_original","id":"tool1","roleId":"role1","text":"a&b?你好\n下一行"]), test:false)
+  let params = URLComponents(url:launch.url,resolvingAgainstBaseURL:false)!.queryItems!
+  precondition(params.first(where:{$0.name=="name"})?.value == "记一笔 & 晚安?")
+  precondition(params.first(where:{$0.name=="text"})?.value == "a&b?你好\n下一行")
+  let forged = try await store.receiveCallback(URL(string:"smallphone-private://shortcut-result?nonce=forged&state=completed&result=fake")!)
+  precondition(forged == false)
+  var callback = URLComponents(string:params.first(where:{$0.name=="x-success"})!.value!)!
+  callback.queryItems!.append(URLQueryItem(name:"result",value:"真实回执42"))
+  let completed = try await store.receiveCallback(callback.url!)
+  let repeated = try await store.receiveCallback(callback.url!)
+  precondition(completed == true && repeated == false)
+  let data = try await store.toolStatus(launch.id,scope:"scope_original")
+  let result = try JSONSerialization.jsonObject(with:data) as! [String:Any]
+  precondition(result["state"] as? String == "completed" && result["result"] as? String == "真实回执42")
+  try await store.configureTools(encoded(["account":"another","scope":"scope_another","enabled":true,"items":[entry]]))
+  do { _ = try await store.toolStatus(launch.id,scope:"scope_original"); fatalError("old account read result") } catch is CheckInError {}
+  print("scoped-shortcut-callback-ok");exit(0)
+ } catch { print(error);exit(1) }
+}
+RunLoop.main.run()
+`;
+ const result=spawnSync('swift',['-swift-version','5','-'],{input:swift,encoding:'utf8',timeout:120000,maxBuffer:3e6});assert.equal(result.status,0,result.stderr||result.stdout);assert.match(result.stdout,/scoped-shortcut-callback-ok/);
+});

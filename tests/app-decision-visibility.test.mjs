@@ -48,7 +48,7 @@ test('persist boundary removes marker before outbox write and APNs without disca
  const chain={upsert(row){saved=row;return this;},select(){return this;},eq(){return this;},
   async maybeSingle(){return{data:{id:'row',apns_device_token:'fixture'}};},update(){return this;}};
  const fn=vm.runInNewContext('('+stripTypeScriptTypes(edge.slice(start,end))+')',{
-  sendAPNs:async(...a)=>{pushed=a[4];return{status:'sent'};},avatarURL:()=>''
+  sendAPNs:async(...a)=>{pushed=a[4];return{status:'sent'};},avatarURL:()=>'',privateShortcutReplyBinding:async()=>null
  });
  const input='你好。\n[应用处理|提醒]\n[内心|想你]';
  assert.equal(await fn({from:()=>chain},'',{target:'fixture'},input,'app','fixture'),true);

@@ -26,7 +26,8 @@
 
   function onWindowsill() {
     var c = typeof cur === 'function' ? cur() : null;
-    return !!(c && c.p === 'couple' && !c.list && !failed);
+    // PRIVATE_WINDOWSILL_HOME_TOGGLE_V1: an explicit off choice uses the original couple page.
+    return !!(c && c.p === 'couple' && !c.list && !failed && !(S.settings && S.settings.windowsillOff));
   }
   function saverOn() { return !!(S.settings && S.settings.windowsillSaver); }
 
@@ -371,12 +372,14 @@
     var html = coreRenderCouple.apply(this, arguments);
     var c = cur();
     if (c && c.list && c.gfx) return gfxPage();
-    if (c && c.list) {
+    if (c && (c.list || (S.settings && S.settings.windowsillOff))) {
+      // Keep the switch reachable on the original home page after 3D is turned off.
       // COUPLE_REDESIGN_V1: the 窗台画面 entry is one more row at the bottom of 甜蜜日常 (the slot is only on the card home page)
-      var bar = '<div class="cs-row" onclick="go(\'couple\',{list:1,gfx:1})"><span class="ic"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="#e9e2e5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M3 13l5-4 4 3 3-2 6 4"/><path d="M8 21h8"/></svg></span><div class="tx"><b class="serif">窗台画面</b><small>清晰度、每秒张数、影子效果、挂板亮度</small></div><span class="ar">›</span></div>';
+      var bar = '<div class="cs-row" style="cursor:default"><div class="tx"><b class="serif">用 3D 窗台当首页</b><small>手机比较旧、打开会卡的话可以关掉，回到原来的情侣空间</small></div><span class="sw ' + (S.settings && S.settings.windowsillOff ? '' : 'on') + '" onclick="S.settings.windowsillOff=!S.settings.windowsillOff;save();render()"></span></div>'
+        + '<div class="cs-row" onclick="go(\'couple\',{list:1,gfx:1})"><span class="ic"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="#e9e2e5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M3 13l5-4 4 3 3-2 6 4"/><path d="M8 21h8"/></svg></span><div class="tx"><b class="serif">窗台画面</b><small>清晰度、每秒张数、影子效果、挂板亮度</small></div><span class="ar">›</span></div>';
       return html.replace('<div id="cou_extra_slot"></div>', '<div id="cou_extra_slot">' + bar + '</div>');
     }
-    return failed ? html : '<div style="position:absolute;inset:0;background:#0d0b0a"></div>';
+    return failed || (S.settings && S.settings.windowsillOff) ? html : '<div style="position:absolute;inset:0;background:#0d0b0a"></div>';
   };
   var coreRender = render;
   render = function () { var r = coreRender.apply(this, arguments); try { sync(); } catch (e) {} return r; };

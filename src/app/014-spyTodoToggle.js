@@ -103,7 +103,12 @@ const MCPTools=(()=>{
  function data(key=scope()){const all=readAll();let d=all[key];if(!d&&key===scope()&&key.startsWith('account:')){const legacy=vaultOwnedLegacyKey(all);if(legacy)d=all[legacy];}return d&&Array.isArray(d.connections)&&Array.isArray(d.receipts)?d:{connections:[],receipts:[]};}
 //@@ end
  function write(d,key=scope()){const all=readAll();all[key]=d;try{localStorage.setItem(STORE,JSON.stringify(all));}catch(_){throw new Error('MCP 无法保存，请检查本机存储空间');}}
- function connection(id,key=scope()){return data(key).connections.find(c=>c.id===id);}
+ function connection(id,key=scope()){
+//@@ private
+  const local=typeof window!=='undefined'&&window.PhoneShortcutTools&&window.PhoneShortcutTools.connection(key);if(local&&local.id===id)return local;
+//@@ end
+  return data(key).connections.find(c=>c.id===id);
+ }
  function patch(id,change,key=scope()){const d=data(key),i=d.connections.findIndex(c=>c.id===id);if(i<0)throw new Error('连接已移除');Object.assign(d.connections[i],change);write(d,key);return d.connections[i];}
 //@@ private
  /* MCP_ACCOUNT_VAULT_V1: account metadata sync; rotating credentials execute only in the private vault. */
@@ -204,7 +209,11 @@ const MCPTools=(()=>{
  function cancelled(){const e=new Error('当前账号、角色或权限已变化，本次工具流程已停止');e.mcpCancelled=true;e.mcpNoRetry=true;return e;}
  // MCP_MODERN_ROUTING_HEADERS_V1: mirror only the actual method/name and encode unsafe header values.
  function mcpHeaderValue(value){const text=String(value);return /[^\x20-\x7e\t]/.test(text)||text.trim()!==text||/^=\?base64\?.*\?=$/.test(text)?'=?base64?'+btoa(String.fromCharCode(...new TextEncoder().encode(text)))+'?=':text;}
- async function rpc(c,method,params={},opt={}){const key=opt.key||scope(),guard=opt.guard||(()=>{if(scope()!==key)throw cancelled();}),k=sessionKey(c,key),session=sessions.get(k),version=opt.version||session&&session.version||LEGACY,id=opt.notification?null:rpcId++,headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':version};let credential='';
+ async function rpc(c,method,params={},opt={}){
+//@@ private
+  if(typeof window!=='undefined'&&window.PhoneShortcutTools&&window.PhoneShortcutTools.isConnection(c))return window.PhoneShortcutTools.rpc(c,method,params,opt);
+//@@ end
+ const key=opt.key||scope(),guard=opt.guard||(()=>{if(scope()!==key)throw cancelled();}),k=sessionKey(c,key),session=sessions.get(k),version=opt.version||session&&session.version||LEGACY,id=opt.notification?null:rpcId++,headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':version};let credential='';
 //@@ web
  credential=await token(c,key,guard);
 //@@ private
@@ -255,6 +264,9 @@ const MCPTools=(()=>{
   if(sourceMessage&&sourceMessage.type&&!['text','voice'].includes(sourceMessage.type))return null;
   if(!text||/^(?:算了|不用了|取消|晚安[呀啦了]?|听听[看吧]?|嗯|好[的吧]?)[。！!]*$/.test(text))return null;
   if(pending&&pending.root===S&&pending.expires>Date.now()&&typeof msgs==='function'){const rows=msgs(roleId),at=rows.indexOf(sourceMessage),previous=at>0?rows[at-1]:null;if(previous&&previous.role==='assistant'&&String(previous.content||'')===pending.question&&rows.includes(pending.source))return context(roleId,valid,sourceMessage);}
+//@@ private
+  if(typeof window!=='undefined'&&window.PhoneShortcutTools&&window.PhoneShortcutTools.explicitRequest(text,roleId))return context(roleId,valid,sourceMessage);
+//@@ end
   const action=/(?:查询|查一下|查下|查查|查看|查(?=\s|我的|外部|邮箱|邮件|笔记|项目|仓库)|搜索|搜一下|搜歌|找一首|帮我找|获取|读取|核对|列出|发送|发邮件|发给|创建|新建|更新|修改|改成|改为|改这|改一下|删除|调用|使用|用一下|用\s*(?:MCP|工具)|通过\s*MCP|帮我查|\b(?:search|find|list|read|send|create|update|delete|call)\b)/i;
   const service=/(?:\b(?:mcp|gmail|github|supabase|cloudflare|spotify|notion|workers|r2)\b|邮箱|邮件|收件箱|草稿|笔记|文档|仓库|项目|云端额度|云端用量|云服务|工具|歌曲|歌单|曲目)/i;
   if(!action.test(text)||!service.test(text))return null;
@@ -266,7 +278,11 @@ const MCPTools=(()=>{
   if(/(?:文案|措辞|润色|翻译|怎么写|写一封)/.test(text)&&/(?:不要发送|不用发送|不发送|只写|只要文案)/.test(text))return null;
   return context(roleId,valid,sourceMessage);
  }
- function context(roleId,valid=()=>true,sourceMessage=null){const key=scope(),root=S,role=getC(roleId);if(!role||role.deleted||role.blocked)return null;const cs=data(key).connections.filter(c=>c.enabled&&c.state==='connected'&&c.roles.includes(String(roleId))&&c.tools.length);if(!cs.length||!cs.some(c=>c.tools.some(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model'))))return null;return{key,root,roleId:String(roleId),account:String(actId()),source:sourceMessage,trace:null,valid,executed:false,used:new Set(),catalog:cs.flatMap(c=>c.tools.filter(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model')).map(t=>({alias:c.id+'__'+t.name,c:json(c),t:json(t)})))};}
+ function context(roleId,valid=()=>true,sourceMessage=null){const key=scope(),root=S,role=getC(roleId);if(!role||role.deleted||role.blocked)return null;let cs=data(key).connections.filter(c=>c.enabled&&c.state==='connected'&&c.roles.includes(String(roleId))&&c.tools.length);
+//@@ private
+  const shortcut=typeof window!=='undefined'&&window.PhoneShortcutTools&&window.PhoneShortcutTools.connection(key,String(roleId));if(shortcut)cs=cs.concat(shortcut);
+//@@ end
+  if(!cs.length||!cs.some(c=>c.tools.some(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model'))))return null;return{key,root,roleId:String(roleId),account:String(actId()),source:sourceMessage,trace:null,valid,executed:false,used:new Set(),catalog:cs.flatMap(c=>c.tools.filter(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model')).map(t=>({alias:c.id+'__'+t.name,c:json(c),t:json(t)})))};}
  function assertContext(ctx,item){const role=getC(ctx.roleId);if(scope()!==ctx.key||S!==ctx.root||!ctx.valid()||!role||role.deleted||role.blocked)throw cancelled();if(ctx.source&&!traceSource(ctx))throw cancelled();if(item){const c=connection(item.c.id,ctx.key);if(!c||!c.enabled||c.rev!==item.c.rev||!c.roles.includes(ctx.roleId)||c.disabledTools.includes(item.t.name)||!c.tools.some(t=>t.name===item.t.name))throw cancelled();}}
  /* MCP_CHAT_TRACE_V1: real execution stages above the role reply; never store arguments or results in chat metadata. */
  const liveTraces=new Map();

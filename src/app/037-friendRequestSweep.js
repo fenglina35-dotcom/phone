@@ -250,6 +250,10 @@ function roleBackgroundFlush(){Object.keys(_roleBackgroundPending).forEach(id=>{
 function roleOrderCoolingDown(id,userText){const now=Date.now(),list=msgs(id)||[];let failAt=0;for(let i=list.length-1;i>=0&&i>=list.length-80;i--){const m=list[i];if(m&&m._northOrderFailure){failAt=+m.time||0;break;}if(m&&(m.type==='food'||m.type==='marketfood')&&m.from==='ta')break;}
   if(!failAt||now-failAt>1200000)return false;return !/外卖|点(?:单|餐|个|份|杯|些)|下单|饿|再(?:试|点)|重新点|帮我点|给我点|想吃|要吃/.test(String(userText||''));}
 function roleBackgroundShouldHandOff(id,row){
+//@@ private
+  if(typeof window!=='undefined'&&window.PhoneShortcutTools&&window.PhoneShortcutTools.pendingRole(id))return false;
+//@@ end
+
   if(!row||row.kind!=='reply_handoff')return true;
   const messageId=String(row.payload&&row.payload.messageId||''),aid=String(row.payload&&row.payload.accountId||'main');
   const source=messageId&&(msgsForAccount(id,aid)||[]).find(m=>m&&String(m.id||'')===messageId);

@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 import UserNotifications
+import Security
 
 // CHECKIN_SHORTCUTS_V1: only a confirmed, configured owner shortcut can enqueue a screenshot.
 // Temporary native files expire; the received chat image follows normal chat retention.
@@ -283,5 +284,206 @@ struct CheckInScreenshotIntent: AppIntent {
             try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "checkin-handoff", content: content, trigger: nil))
         }
         return .result()
+    }
+}
+
+
+// PRIVATE_SHORTCUT_TOOLBOX_V1: generic named shortcuts, plus explicit background image/text handoff.
+// This is independent of CheckInStore; no changes to automatic check-in approval or quotas.
+actor PrivateShortcutStore {
+    static let shared = PrivateShortcutStore()
+    static let replyCategory = "SMALL_PHONE_DIRECT_REPLY_V1"
+    static let replyAction = "SMALL_PHONE_DIRECT_REPLY_TEXT_V1"
+    private let toolsKey = "smallPhone.shortcutTools.v1"
+    private let runsKey = "smallPhone.shortcutRuns.v1"
+    private let credentialService = "com.qianyi.smallphone.directShare.v1"
+    nonisolated static func revokeLocalAccessImmediately() {
+        UserDefaults.standard.set(true, forKey: "smallPhone.directShare.disabled.v1")
+        UserDefaults.standard.removeObject(forKey: "smallPhone.shortcutTools.v1")
+    }
+    struct Tool: Codable, Sendable {
+        let id: String
+        let name: String
+        let alias: String
+        let detail: String
+        let inputText: Bool
+        let returnsText: Bool
+        let enabled: Bool
+        let roles: [String]
+    }
+    struct Tools: Codable, Sendable { let account: String; let scope: String; let enabled: Bool; let items: [Tool]; var shareScope: String? = nil }
+    struct Run: Codable, Sendable {
+        let id: String; let nonce: String; let scope: String; let account: String
+        let toolID: String; let roleID: String; let name: String; let at: Double
+        let returnsText: Bool; var state: String; var result: String; var error: String
+    }
+    struct Launch: Sendable { let id: String; let url: URL }
+    struct Share: Codable, Sendable {
+        let account: String; let cid: String; let scope: String; let ruleId: String
+        let target: String; let roleName: String; let token: String; let url: String
+    }
+    private final class RedirectGuard: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+    }
+    private var sending = false
+    private func json(_ value: Any) throws -> Data { try JSONSerialization.data(withJSONObject: value) }
+    private func tools() -> Tools? { UserDefaults.standard.data(forKey: toolsKey).flatMap { try? JSONDecoder().decode(Tools.self, from: $0) } }
+    private func runs() -> [Run] { UserDefaults.standard.data(forKey: runsKey).flatMap { try? JSONDecoder().decode([Run].self, from: $0) } ?? [] }
+    private func saveRuns(_ value: [Run]) throws { UserDefaults.standard.set(try JSONEncoder().encode(value), forKey: runsKey) }
+    func configureTools(_ data: Data) throws {
+        let value = try JSONDecoder().decode(Tools.self, from: data)
+        guard !value.scope.isEmpty, value.scope.count <= 180, value.account.count <= 120, value.items.count <= 80,
+              Set(value.items.map(\.id)).count == value.items.count,
+              value.items.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 80 && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.name.count <= 120 && $0.roles.count <= 100 }) else { throw CheckInError("快捷指令配置不完整") }
+        if (value.shareScope ?? "").isEmpty { UserDefaults.standard.set(true, forKey: "smallPhone.directShare.disabled.v1") }
+        else if let old = try? share(), old.scope != value.shareScope { try disableShare() }
+        UserDefaults.standard.set(data, forKey: toolsKey)
+    }
+    func beginTool(_ data: Data, test: Bool) throws -> Launch {
+        guard let config = tools(), let args = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              args["scope"] as? String == config.scope else { throw CheckInError("账号或快捷指令设置已经改变") }
+        let roleID = args["roleId"] as? String ?? "", text = args["text"] as? String ?? ""
+        guard text.count <= 8000 else { throw CheckInError("快捷指令输入文字过长") }
+        let tool: Tool
+        if test {
+            guard let draft = args["draft"], JSONSerialization.isValidJSONObject(draft) else { throw CheckInError("请先填写快捷指令名称") }
+            tool = try JSONDecoder().decode(Tool.self, from: json(draft))
+            guard !tool.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, tool.name.count <= 120 else { throw CheckInError("快捷指令名称无效") }
+        } else {
+            guard config.enabled, let selected = config.items.first(where: { $0.id == args["id"] as? String && $0.enabled && $0.roles.contains(roleID) }) else { throw CheckInError("这位角色没有运行此快捷指令的权限") }
+            tool = selected
+        }
+        var stored = runs().filter { Date().timeIntervalSince1970 * 1000 - $0.at < 7 * 86400_000 }
+        guard !stored.contains(where: { $0.state == "pending" && Date().timeIntervalSince1970 * 1000 - $0.at < 120_000 }) else { throw CheckInError("上一条快捷指令仍在等待结果，请先完成或取消") }
+        let id = UUID().uuidString.lowercased(), nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "") + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        var url = URLComponents(); url.scheme = "shortcuts"; url.host = "x-callback-url"; url.path = "/run-shortcut"
+        func callback(_ state: String) -> String { var c = URLComponents(); c.scheme = "smallphone-private"; c.host = "shortcut-result"; c.queryItems = [URLQueryItem(name: "nonce", value: nonce), URLQueryItem(name: "state", value: state)]; return c.string! }
+        url.queryItems = [URLQueryItem(name: "name", value: tool.name), URLQueryItem(name: "x-success", value: callback("completed")), URLQueryItem(name: "x-cancel", value: callback("canceled")), URLQueryItem(name: "x-error", value: callback("failed"))]
+        if tool.inputText { url.queryItems! += [URLQueryItem(name: "input", value: "text"), URLQueryItem(name: "text", value: text)] }
+        guard let launchURL = url.url else { throw CheckInError("快捷指令名称无法使用") }
+        stored.append(Run(id: id, nonce: nonce, scope: config.scope, account: config.account, toolID: tool.id, roleID: roleID, name: tool.name, at: Date().timeIntervalSince1970 * 1000, returnsText: tool.returnsText, state: "pending", result: "", error: ""))
+        try saveRuns(Array(stored.suffix(80)))
+        return Launch(id: id, url: launchURL)
+    }
+    func launchFailed(_ id: String) throws { var stored = runs(); if let i = stored.firstIndex(where: { $0.id == id && $0.state == "pending" }) { stored[i].state = "failed"; stored[i].error = "系统没有打开快捷指令 App"; try saveRuns(stored) } }
+    func receiveCallback(_ url: URL) throws -> Bool {
+        guard url.scheme == "smallphone-private", url.host == "shortcut-result", let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        let values = parts.queryItems ?? []
+        func value(_ key: String) -> String? { let list = values.filter { $0.name == key }; return list.count == 1 ? list[0].value : nil }
+        guard let nonce = value("nonce"), let state = value("state"), ["completed", "canceled", "failed"].contains(state) else { return false }
+        var stored = runs()
+        guard let i = stored.firstIndex(where: { $0.nonce == nonce && $0.state == "pending" }), Date().timeIntervalSince1970 * 1000 - stored[i].at < 600_000,
+              let config = tools(), stored[i].scope == config.scope, stored[i].account == config.account else { return false }
+        stored[i].state = state
+        stored[i].result = stored[i].returnsText ? String((value("result") ?? "").prefix(16000)) : ""
+        stored[i].error = String((value("errorMessage") ?? (state == "canceled" ? "已在系统快捷指令中取消" : "")).prefix(600))
+        try saveRuns(stored); return true
+    }
+    func toolStatus(_ id: String, scope: String) throws -> Data {
+        guard let config = tools(), config.scope == scope, let run = runs().first(where: { $0.id == id && $0.scope == scope && $0.account == config.account }) else { throw CheckInError("本次快捷指令不属于当前账号") }
+        return try json(["id": run.id, "state": run.state, "result": run.result, "error": run.error, "name": run.name])
+    }
+    private func share() throws -> Share? {
+        if UserDefaults.standard.bool(forKey: "smallPhone.directShare.disabled.v1") { return nil }
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: credentialService, kSecAttrAccount as String: "connection", kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: CFTypeRef?; let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else { throw CheckInError("系统暂时无法读取分享凭据，请解锁手机后再试") }
+        return try JSONDecoder().decode(Share.self, from: data)
+    }
+    func configureShare(_ data: Data) throws -> Data {
+        let args = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: credentialService, kSecAttrAccount as String: "connection"]
+        if args["enabled"] as? Bool == false { UserDefaults.standard.set(true, forKey: "smallPhone.directShare.disabled.v1"); let status = SecItemDelete(query as CFDictionary); guard status == errSecSuccess || status == errSecItemNotFound else { throw CheckInError("分享凭据暂时无法关闭") }; return try json(["configured": false]) }
+        let config = try JSONDecoder().decode(Share.self, from: data)
+        guard config.url == "https://qvuahlqimcfgeoetosnl.supabase.co/functions/v1/phone-shortcuts", config.token.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
+              config.scope.range(of: "^[A-Za-z0-9_-]{8,120}$", options: .regularExpression) != nil, !config.account.isEmpty, config.account.count <= 120, !config.cid.isEmpty, config.cid.count <= 120, !config.target.isEmpty, config.target.count <= 120 else { throw CheckInError("分享连接无效") }
+        let encoded = try JSONEncoder().encode(config), attributes: [String: Any] = [kSecValueData as String: encoded, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound { var insert = query; attributes.forEach { insert[$0.key] = $0.value }; status = SecItemAdd(insert as CFDictionary, nil) }
+        guard status == errSecSuccess else { throw CheckInError("分享凭据没有保存成功") }
+        UserDefaults.standard.set(false, forKey: "smallPhone.directShare.disabled.v1")
+        return try json(["configured": true, "scope": config.scope, "ruleId": config.ruleId])
+    }
+    func shareStatus() throws -> Data { let config = try share(); return try json(["configured": config != nil, "scope": config?.scope ?? "", "ruleId": config?.ruleId ?? "", "cid": config?.cid ?? "", "account": config?.account ?? ""]) }
+    func clearAccess() async throws {
+        let old = try? share()
+        Self.revokeLocalAccessImmediately()
+        try disableShare()
+        if let old {
+            var request = URLRequest(url: URL(string: old.url)!); request.httpMethod = "POST"; request.timeoutInterval = 5; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try json(["action": "share_disconnect", "token": old.token])
+            let session = URLSession(configuration: .ephemeral, delegate: RedirectGuard(), delegateQueue: nil)
+            defer { session.finishTasksAndInvalidate() }
+            _ = try? await session.data(for: request)
+        }
+    }
+    func disableShare() throws { _ = try configureShare(json(["enabled": false])) }
+    private func pendingDirectory(_ scope: String) throws -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        var directory = base.appendingPathComponent("CheckIn/ManualShare", isDirectory: true).appendingPathComponent(scope, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var values = URLResourceValues(); values.isExcludedFromBackup = true; try directory.setResourceValues(values)
+        return directory
+    }
+    private func pendingFiles(_ scope: String) throws -> [URL] { try FileManager.default.contentsOfDirectory(at: pendingDirectory(scope), includingPropertiesForKeys: nil).filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent } }
+    func pendingShare(scope: String) throws -> Data {
+        guard let config = try share(), config.scope == scope else { return try json(["found": false]) }
+        for url in try pendingFiles(scope) { if let data = try? Data(contentsOf: url), var item = try? JSONSerialization.jsonObject(with: data) as? [String: Any], item["scope"] as? String == scope, item["account"] as? String == config.account, item["cid"] as? String == config.cid { item["found"] = true; return try json(item) } }
+        return try json(["found": false])
+    }
+    func acknowledgePending(_ id: String, scope: String) throws -> Bool {
+        guard UUID(uuidString: id) != nil, let config = try share(), config.scope == scope else { return false }
+        let file = try pendingDirectory(scope).appendingPathComponent(id.lowercased() + ".json")
+        guard let data = try? Data(contentsOf: file), let item = try JSONSerialization.jsonObject(with: data) as? [String: Any], item["scope"] as? String == scope else { return false }
+        try FileManager.default.removeItem(at: file); return true
+    }
+    private func jpeg(_ data: Data) throws -> String {
+        guard !data.isEmpty, data.count <= 20 * 1024 * 1024, let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 1440] as CFDictionary) else { throw CheckInError("图片无法读取，请传入不超过20MB的截图或照片") }
+        let output = NSMutableData(); guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { throw CheckInError("图片转换失败") }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.75] as CFDictionary)
+        guard CGImageDestinationFinalize(destination), output.length <= 1_700_000 else { throw CheckInError("图片压缩后仍过大，请换一张图片") }
+        return "data:image/jpeg;base64," + (output as Data).base64EncodedString()
+    }
+    func send(image: Data?, text: String, replyTo: String = "", notificationBinding: [String: String]? = nil) async throws {
+        guard !sending else { throw CheckInError("上一条分享正在提交，请稍等") }
+        guard let config = try share() else { throw CheckInError("先在小手机的快捷指令页开启随手分享，并选择角色") }
+        if let binding = notificationBinding { guard binding["target"] == config.target, binding["ruleId"] == config.ruleId, binding["scope"] == config.scope, binding["roleId"] == config.cid else { throw CheckInError("这条通知的角色或账号设置已改变，请回小手机核对") } }
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.count <= 4000, image != nil || !clean.isEmpty else { throw CheckInError("请传入图片或文字") }
+        sending = true; defer { sending = false }
+        var input: [String: Any] = ["kind": image == nil ? "text" : "image", "text": clean]
+        if let image { input["image"] = try jpeg(image) }; if !replyTo.isEmpty { input["replyTo"] = replyTo }
+        guard try pendingFiles(config.scope).count < 6 else { throw CheckInError("有6条未确认的分享，请先回小手机保留或处理后再发送") }
+        let eventID = UUID().uuidString.lowercased(), file = try pendingDirectory(config.scope).appendingPathComponent(eventID + ".json")
+        let item: [String: Any] = ["eventId": eventID, "at": Date().timeIntervalSince1970 * 1000, "account": config.account, "cid": config.cid, "scope": config.scope, "input": input]
+        try json(item).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        guard let live = try share(), live.scope == config.scope, live.ruleId == config.ruleId else { throw CheckInError("分享设置已改变，图片已保留") }
+        var request = URLRequest(url: URL(string: config.url)!); request.httpMethod = "POST"; request.timeoutInterval = 25
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try json(["action": "share_trigger", "token": config.token, "eventId": eventID, "input": input])
+        let sessionConfiguration = URLSessionConfiguration.ephemeral; sessionConfiguration.urlCache = nil; sessionConfiguration.httpCookieStorage = nil
+        let session = URLSession(configuration: sessionConfiguration, delegate: RedirectGuard(), delegateQueue: nil); defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), let result = try JSONSerialization.jsonObject(with: data) as? [String: Any], result["ok"] as? Bool == true, let jobID = result["jobId"] as? String, UUID(uuidString: jobID) != nil else { throw CheckInError("这次分享未确认送达，原内容已保留；请回小手机核对，不要连续重发") }
+        // Accepted means the encrypted source is now durable in the cloud, not that the model replied.
+        try? FileManager.default.removeItem(at: file)
+    }
+    func failureNotification(_ message: String) async {
+        let content = UNMutableNotificationContent(); content.title = "分享暂未完成"; content.body = message
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "direct-share-failure", content: content, trigger: nil))
+    }
+}
+
+struct DirectShareToRoleIntent: AppIntent {
+    static var title: LocalizedStringResource = "交给小手机"
+    static var description = IntentDescription("把本次明确传入的图片或文字交给已选角色，在后台处理并通过通知回复，不打开小手机。")
+    static let supportedModes: IntentModes = [.background]
+    @Parameter(title: "图片", supportedContentTypes: [.image]) var image: IntentFile?
+    @Parameter(title: "文字") var text: String?
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        do { try await PrivateShortcutStore.shared.send(image: image?.data, text: text ?? "") }
+        catch { await PrivateShortcutStore.shared.failureNotification("本次未确认送达；请回小手机查看，已暂存的内容不会自动重发。"); throw error }
+        return .result(dialog: "已交给小手机，留在当前软件等角色的通知即可。")
     }
 }

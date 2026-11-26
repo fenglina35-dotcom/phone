@@ -17,6 +17,11 @@ import vm from 'node:vm';
 
 const read = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const WEB = 'app.js';
+test('private windowsill home toggle remains available after disabling 3D',()=>{
+ const source=read('native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/private-couple-windowsill.js');
+ assert.ok(source.includes('PRIVATE_WINDOWSILL_HOME_TOGGLE_V1'));
+});
+
 test('secret visibility and bounded model probes are retained in both builds',()=>{
  for(const file of [WEB,'native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/app.js']){
   const source=read(file);assert.ok(source.includes('SECRET_FIELD_EYE_V1'),file);assert.ok(source.includes('MODEL_PROBE_SHORT_REPLY_V1'),file);
@@ -2266,4 +2271,13 @@ test('native core durability survives an unavailable mirror without competing fa
 
 test('manual web update, targeted regeneration and delivered pursuit remain available',()=>{
  for(const prefix of ['',PRIVATE_DIR]){const app=read(prefix+'app.js');assert(app.includes('PURSUIT_DELIVERY_TRANSACTION_V1'));assert(read(prefix+'photo-album.js').includes('PHOTO_ALBUM_COMMENT_REGENERATE_V1'));assert(read(prefix+'task-notes.js').includes('GLOBE_LETTER_REGENERATE_V1'));}assert(read('app.js').includes('WEB_MANUAL_UPDATE_V1'));
+});
+
+test('private shortcuts retain explicit role intent, scoped native receipts and a compact notebook',()=>{
+ const base='native/private-small-phone/XcodeProject/PhoneCompanionTest/';
+ const ui=read(base+'PhoneWeb.bundle/phone-shortcuts.js');for(const marker of ['PRIVATE_SHORTCUT_TOOLBOX_V1','explicitRequest','sct-handbook','shortcutCheckInSettings','currentShare','_directShareEvent'])assert(ui.includes(marker));
+ assert(read(PRIVATE).includes('PhoneShortcutTools.pendingRole'));assert(!read(WEB).includes('PhoneShortcutTools.pendingRole'));
+ const native=read(base+'CheckInShortcuts.swift');for(const marker of ['PRIVATE_SHORTCUT_TOOLBOX_V1','receiveCallback','revokeLocalAccessImmediately','DirectShareToRoleIntent','nonce','notificationBinding'])assert(native.includes(marker));
+ assert(read(base+'PhoneCompanionTestApp.swift').includes('UNTextInputNotificationAction'));
+ assert(read('supabase/functions/phone-shortcuts/core.ts').includes('DIRECT_SHARE_SHORTCUTS_V1'));assert(read('supabase/functions/phone-role-push/index.ts').includes('PRIVATE_DIRECT_SHARE_REPLY_V1'));
 });

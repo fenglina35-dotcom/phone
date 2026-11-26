@@ -973,7 +973,32 @@ test('Auth service outages remain retryable and cannot masquerade as account inv
 test('iPhone session replacement failure preserves the existing Keychain credential',()=>{
  const source=read('native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneNativeBridge.swift'),start=source.indexOf('private func savePrivateAccountSession(');assert(start>=0);const open=source.indexOf('{',start);let level=1,end=open+1;while(level&&end<source.length){if(source[end]==='{')level++;if(source[end]==='}')level--;end++;}
  const method=source.slice(start,end).replace('private func','func');
- const swift="import Foundation\ntypealias CFDictionary=NSDictionary\ntypealias OSStatus=Int32\nlet kSecClass=\"class\",kSecAttrService=\"service\",kSecAttrAccount=\"account\",kSecValueData=\"data\",kSecAttrAccessible=\"accessible\"\nlet kSecClassGenericPassword=\"generic\",kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly=\"after-unlock\"\nlet errSecSuccess:OSStatus=0,errSecItemNotFound:OSStatus = -25300\nvar stored:Data?=Data(\"previous-credential\".utf8),updateStatus:OSStatus = -50,addStatus:OSStatus = -50,deletions=0\nfunc SecItemUpdate(_ query:CFDictionary,_ attributes:CFDictionary)->OSStatus{if updateStatus==0{stored=attributes[kSecValueData] as? Data};return updateStatus}\nfunc SecItemAdd(_ item:CFDictionary,_ result:Any?)->OSStatus{if addStatus==0{stored=item[kSecValueData] as? Data};return addStatus}\nfunc SecItemDelete(_ query:CFDictionary)->OSStatus{deletions+=1;stored=nil;return 0}\nstruct PrivateAccountSession:Codable{let value:String}\nfinal class Probe{\n static let privateAccountKeychainService=\"fixture-service\"\n"+method+"\n}\nlet bridge=Probe(),previous=stored\ndo{try bridge.savePrivateAccountSession(PrivateAccountSession(value:\"new\"));assertionFailure(\"write must fail\")}catch{}\nprecondition(stored==previous,\"failed replacement must retain the previous credential\")\nprecondition(deletions==0,\"renewal never deletes a credential\")\nupdateStatus=0;try bridge.savePrivateAccountSession(PrivateAccountSession(value:\"updated\"));precondition(stored != previous)\nstored=nil;updateStatus=errSecItemNotFound;addStatus=0;try bridge.savePrivateAccountSession(PrivateAccountSession(value:\"new-install\"));precondition(stored != nil)\nprint(\"atomic-credential-preserved\")\n";
+ const swift=String.raw`import Foundation
+ typealias CFDictionary=NSDictionary
+ typealias OSStatus=Int32
+ let kSecClass="class",kSecAttrService="service",kSecAttrAccount="account",kSecValueData="data",kSecAttrAccessible="accessible"
+ let kSecClassGenericPassword="generic",kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly="after-unlock"
+ let errSecSuccess:OSStatus=0,errSecItemNotFound:OSStatus = -25300
+ struct PrivateAccountSession:Codable{let value:String;let userID:String;init(value:String,userID:String="account-a"){self.value=value;self.userID=userID}}
+ var stored:Data?=try JSONEncoder().encode(PrivateAccountSession(value:"previous")),updateStatus:OSStatus = -50,addStatus:OSStatus = -50,deletions=0
+ enum PrivateShortcutStore {static var revocations=0;static func revokeLocalAccessImmediately(){revocations+=1}}
+ func SecItemUpdate(_ query:CFDictionary,_ attributes:CFDictionary)->OSStatus{if updateStatus==0{stored=attributes[kSecValueData] as? Data};return updateStatus}
+ func SecItemAdd(_ item:CFDictionary,_ result:Any?)->OSStatus{if addStatus==0{stored=item[kSecValueData] as? Data};return addStatus}
+ func SecItemDelete(_ query:CFDictionary)->OSStatus{deletions+=1;stored=nil;return 0}
+ final class Probe{
+ static let privateAccountKeychainService="fixture-service"
+ func loadPrivateAccountSession()->PrivateAccountSession?{stored.flatMap{try? JSONDecoder().decode(PrivateAccountSession.self,from:$0)}}
+ `+method+String.raw`
+ }
+ let bridge=Probe(),previous=stored
+ do{try bridge.savePrivateAccountSession(PrivateAccountSession(value:"new"));assertionFailure("write must fail")}catch{}
+ precondition(stored==previous,"failed replacement must retain the previous credential")
+ precondition(deletions==0 && PrivateShortcutStore.revocations==0,"failed renewal never deletes credentials or shortcut access")
+ updateStatus=0;try bridge.savePrivateAccountSession(PrivateAccountSession(value:"updated"));precondition(stored != previous && PrivateShortcutStore.revocations==0,"same-account renewal retains shortcut access")
+ try bridge.savePrivateAccountSession(PrivateAccountSession(value:"other",userID:"account-b"));precondition(PrivateShortcutStore.revocations==1,"a successful account switch immediately revokes old shortcut access")
+ stored=nil;updateStatus=errSecItemNotFound;addStatus=0;try bridge.savePrivateAccountSession(PrivateAccountSession(value:"new-install"));precondition(stored != nil)
+ print("atomic-credential-preserved")
+ `;
  const output=cp.execFileSync('swift',['-'],{input:swift,encoding:'utf8',maxBuffer:2*1024*1024});assert(output.includes('atomic-credential-preserved'));
 });
 

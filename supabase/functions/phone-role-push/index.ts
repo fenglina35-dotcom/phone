@@ -1033,6 +1033,21 @@ async function apnsFetch(url: string, init: RequestInit) {
   return { response: null, attempt: 2, failures };
 }
 
+// PRIVATE_DIRECT_SHARE_REPLY_V1: the notification action is bound to the currently enabled private rule.
+async function privateShortcutReplyBinding(client: ReturnType<typeof createClient>, target: string, roleId: string) {
+  try {
+    const {data: rule} = await client.from("phone_shortcut_rules").select("id,config_cipher")
+      .eq("owner_id", target).eq("role_id", roleId).eq("enabled", true)
+      .eq("preset", "[private-direct-share:v1]").order("created_at", {ascending: false}).limit(1).maybeSingle();
+    if (!rule?.config_cipher) return null;
+    const bytes = Uint8Array.from(atob(rule.config_cipher), x => x.charCodeAt(0));
+    const key = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", new TextEncoder().encode("phone-shortcuts:v1:" + (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""))), "AES-GCM", false, ["decrypt"]);
+    const config = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: bytes.slice(0, 12)}, key, bytes.slice(12))));
+    if (config.directShare !== 1 || !/^[A-Za-z0-9:_-]{8,180}$/.test(String(config.scope || ""))) return null;
+    return {target, ruleId: String(rule.id), scope: String(config.scope)};
+  } catch (_) { return null; }
+}
+
 async function sendAPNs(
   deviceToken: string,
   environment: string,
@@ -1041,6 +1056,7 @@ async function sendAPNs(
   body: string,
   outboxId: string,
   roleAvatarURL: string,
+  directReply: Record<string, string> | null = null,
 ) {
   const parts = roleMessageParts(roleNotificationBody(body), 10);
   if (!parts.length) {
@@ -1088,12 +1104,14 @@ async function sendAPNs(
           badge: 1,
           "content-available": 1,
           "mutable-content": 1,
+          ...(!call && directReply && directReply.mode !== "failure" ? {category: "SMALL_PHONE_DIRECT_REPLY_V1"} : {}),
           "thread-id": `role-${roleId}-${outboxId}-${index}`,
         },
-        rolePush: {
+        ...(directReply?.mode === "failure" ? {directShareFailure: {roleId, ...directReply}} : {rolePush: {
           outboxId, roleId, roleName, avatarURL: roleAvatarURL,
+          ...(directReply ? {directShare: directReply} : {}),
           kind, callKind: call?.[1] || "", messageIndex: index, messageCount: parts.length,
-        },
+        }}),
       }),
     });
     const response = request.response;
@@ -1621,7 +1639,7 @@ async function persistAndPush(
   if (row.push_status === "sent") return true;
   if (row.push_status === "suppressed-metadata") return true;
   const link = (await client.from("phone_companion_links").select("apns_device_token,apns_environment").eq("target", profile.target).maybeSingle()).data;
-  const push = await sendAPNs(String(link?.apns_device_token || ""), String(link?.apns_environment || "sandbox"), String(profile.role_id || ""), String(profile.role_name || "Role"), body, String(row.id), avatarURL(url, String(row.id), String(row.avatar_token || "")));
+  const push = await sendAPNs(String(link?.apns_device_token || ""), String(link?.apns_environment || "sandbox"), String(profile.role_id || ""), String(profile.role_name || "Role"), body, String(row.id), avatarURL(url, String(row.id), String(row.avatar_token || "")), await privateShortcutReplyBinding(client, String(profile.target || ""), String(profile.role_id || "")));
   await client.from("phone_role_push_outbox").update({
     push_status: push.status,
     push_error: push.error || null,
@@ -1833,6 +1851,19 @@ Deno.serve(async (request) => {
   try {
     const input = await request.json().catch(() => ({}));
     const { url, client } = supabaseAdmin();
+    if (input?.action === "shortcut_failed") {
+      const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+      if (!key || request.headers.get("authorization") !== `Bearer ${key}`) return reply({error: "unauthorized"}, 401);
+      const job = (await client.from("phone_shortcut_jobs").select("*").eq("id", String(input.jobId || "")).eq("status", "failed").maybeSingle()).data;
+      if (!job || !String(job.input_text || "").startsWith("private-share:v1:")) return reply({error: "share-not-failed"}, 404);
+      const rule = (await client.from("phone_shortcut_rules").select("enabled,revision").eq("id", job.rule_id).maybeSingle()).data;
+      if (!rule?.enabled || rule.revision !== job.revision) return reply({error: "rule-revoked"}, 409);
+      const binding = await privateShortcutReplyBinding(client, String(job.owner_id), String(job.role_id));
+      if (!binding || binding.ruleId !== job.rule_id) return reply({error: "rule-revoked"}, 409);
+      const link = (await client.from("phone_companion_links").select("apns_device_token,apns_environment").eq("target", job.owner_id).maybeSingle()).data;
+      const result = await sendAPNs(String(link?.apns_device_token || ""), String(link?.apns_environment || "sandbox"), String(job.role_id), "小手机 · 分享未完成", "这次分享没有取得可确认的角色回复，原内容已保留。可以回小手机查看；不会自动重发。", String(job.id), "", {...binding, mode: "failure"});
+      return reply({ok: result.status === "sent", status: result.status});
+    }
     if(input?.action === "shortcut_deliver") {
       const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
       if(!key||request.headers.get("authorization")!==`Bearer ${key}`)return reply({error:"unauthorized"},401);
@@ -1841,6 +1872,12 @@ Deno.serve(async (request) => {
       const rule=(await client.from("phone_shortcut_rules").select("enabled,revision").eq("id",job.rule_id).maybeSingle()).data;
       if(!rule?.enabled||rule.revision!==job.revision)return reply({error:"rule-revoked"},409);
       const sent=await persistAndPush(client,url,{target:job.owner_id,role_id:job.role_id,role_name:job.role_name},job.reply_text,"shortcut",`shortcut:${job.id}`);
+      // A direct-share job is imported through its image/text ledger, not the ordinary outbox.
+      // The app may acknowledge while APNs is still returning; retire that projection after delivery too.
+      if (String(job.input_text || "").startsWith("private-share:v1:")) {
+        const fresh = (await client.from("phone_shortcut_jobs").select("consumed_at").eq("id", job.id).maybeSingle()).data;
+        if (fresh?.consumed_at) await client.from("phone_role_push_outbox").update({consumed_at: fresh.consumed_at}).eq("target", job.owner_id).eq("dedupe_key", `shortcut:${job.id}`).is("consumed_at", null);
+      }
       return reply({ok:true,notificationSent:sent});
     }
     if (input?.action === "task_status") return backgroundTaskStatus(client, input);
@@ -2406,6 +2443,7 @@ Deno.serve(async (request) => {
           String(link?.apns_device_token || ""), String(link?.apns_environment || "sandbox"),
           String(profile.role_id || ""), String(profile.role_name || "小手机"), body, outboxId,
           avatarURL(url, outboxId, String(outboxRow?.avatar_token || "")),
+          await privateShortcutReplyBinding(client, String(profile.target || ""), String(profile.role_id || "")),
         );
         await client.from("phone_role_push_outbox").update({
           push_status: push.status,

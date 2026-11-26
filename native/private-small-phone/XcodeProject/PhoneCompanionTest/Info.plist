@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleURLTypes</key>
+	<array><dict>
+		<key>CFBundleURLName</key><string>private-shortcut-callback</string>
+		<key>CFBundleURLSchemes</key><array><string>smallphone-private</string></array>
+	</dict></array>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>用于按你设置的时间，让角色通过系统闹钟可靠地提醒你。</string>
 	<key>NSHomeKitUsageDescription</key>

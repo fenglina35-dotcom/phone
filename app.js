@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1952'){
+if(window.__NORTH_SHELL_BUILD__!=='1953'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -621,7 +621,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1952 · 手动更新与重生成、拉黑追联修复';
+const APP_VER='v1953 · 自由快捷指令与随手分享';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -2362,7 +2362,7 @@ async function northUpdateManualCheck(){if(_northUpdateManualBusy||privateNative
 async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdatePending)return;_northUpdateManualBusy=true;const button=document.getElementById('north-update-install');if(button)button.disabled=true;try{if(!await saveNowAsync())throw Error('当前数据未确认保存，请稍后重试');northUpdateReload();}catch(e){northUpdateManualStatus(String(e&&e.message||'保存未完成，请稍后重试'),true);if(button)button.disabled=false;}finally{_northUpdateManualBusy=false;}}
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
-  const url='sw.js?v=1952&r=v1952-owner-todo-report-1';
+  const url='sw.js?v=1953&r=v1953-owner-todo-report-1';
   if(!_swEventsBound){_swEventsBound=true;navigator.serviceWorker.addEventListener('message',appServiceWorkerMessage);}
   _swReady=navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(()=>navigator.serviceWorker.register(url)).then(reg=>{const ask=()=>northUpdateCheck(reg);ask();setTimeout(ask,800);const watch=()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='activated')ask();});};reg.addEventListener('updatefound',watch);watch();navigator.serviceWorker.addEventListener('controllerchange',ask);window.addEventListener('pageshow',ask);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask();});setInterval(()=>reg.update().catch(()=>{}),15*60*1000);return reg;}).catch(()=>null);
   return _swReady;}
@@ -6244,7 +6244,9 @@ const MCPTools=(()=>{
  function readAll(){try{const d=JSON.parse(localStorage.getItem(STORE)||'{}');return isObj(d)?d:{};}catch(_){return {};}}
  function data(key=scope()){const all=readAll(),d=all[key];return d&&Array.isArray(d.connections)&&Array.isArray(d.receipts)?d:{connections:[],receipts:[]};}
  function write(d,key=scope()){const all=readAll();all[key]=d;try{localStorage.setItem(STORE,JSON.stringify(all));}catch(_){throw new Error('MCP 无法保存，请检查本机存储空间');}}
- function connection(id,key=scope()){return data(key).connections.find(c=>c.id===id);}
+ function connection(id,key=scope()){
+  return data(key).connections.find(c=>c.id===id);
+ }
  function patch(id,change,key=scope()){const d=data(key),i=d.connections.findIndex(c=>c.id===id);if(i<0)throw new Error('连接已移除');Object.assign(d.connections[i],change);write(d,key);return d.connections[i];}
  function connectionSecrets(c){const out=[c.token,c.refresh,c.clientSecret,c.pending&&c.pending.verifier];if(c.clientSecret){out.push(encodeURIComponent(c.clientSecret));out.push(btoa(encodeURIComponent(c.clientId)+':'+encodeURIComponent(c.clientSecret)));}return out;}
  function secretSafe(text,key=scope()){let out=String(text||'');for(const c of data(key).connections){for(const v of connectionSecrets(c))if(v)out=out.split(v).join('[凭据已隐藏]');}return out.replace(/https?:\/\/[^\s"'<>]+/gi,'[地址已隐藏]').replace(/\b(Bearer|Basic)\s+\S+/gi,'$1 [已隐藏]').replace(/(?:access_token|refresh_token|api_key|secret|authorization|code_verifier)\s*[=:]\s*[^\s,;]+/gi,'[凭据已隐藏]').slice(0,240);}
@@ -6271,7 +6273,8 @@ const MCPTools=(()=>{
  function cancelled(){const e=new Error('当前账号、角色或权限已变化，本次工具流程已停止');e.mcpCancelled=true;e.mcpNoRetry=true;return e;}
  // MCP_MODERN_ROUTING_HEADERS_V1: mirror only the actual method/name and encode unsafe header values.
  function mcpHeaderValue(value){const text=String(value);return /[^\x20-\x7e\t]/.test(text)||text.trim()!==text||/^=\?base64\?.*\?=$/.test(text)?'=?base64?'+btoa(String.fromCharCode(...new TextEncoder().encode(text)))+'?=':text;}
- async function rpc(c,method,params={},opt={}){const key=opt.key||scope(),guard=opt.guard||(()=>{if(scope()!==key)throw cancelled();}),k=sessionKey(c,key),session=sessions.get(k),version=opt.version||session&&session.version||LEGACY,id=opt.notification?null:rpcId++,headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':version};let credential='';
+ async function rpc(c,method,params={},opt={}){
+ const key=opt.key||scope(),guard=opt.guard||(()=>{if(scope()!==key)throw cancelled();}),k=sessionKey(c,key),session=sessions.get(k),version=opt.version||session&&session.version||LEGACY,id=opt.notification?null:rpcId++,headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':version};let credential='';
  credential=await token(c,key,guard);
  if(credential)headers.Authorization='Bearer '+credential;if(session&&session.id)headers['Mcp-Session-Id']=session.id;const body={jsonrpc:'2.0',method,params:Object.assign({},params)};if(id!=null)body.id=id;if(version===MODERN)body.params._meta={'io.modelcontextprotocol/protocolVersion':MODERN,'io.modelcontextprotocol/clientInfo':{name:'SmallPhone',version:'1'},'io.modelcontextprotocol/clientCapabilities':officialCapabilities()};if(version===MODERN){headers['Mcp-Method']=method;if(['tools/call','resources/read','prompts/get'].includes(method))headers['Mcp-Name']=mcpHeaderValue(body.params.name||body.params.uri||'');}let transport;
  transport=await request(c.url,{method:'POST',headers,body:JSON.stringify(body)},guard,1048576,id);
@@ -6325,7 +6328,8 @@ const MCPTools=(()=>{
   if(/(?:文案|措辞|润色|翻译|怎么写|写一封)/.test(text)&&/(?:不要发送|不用发送|不发送|只写|只要文案)/.test(text))return null;
   return context(roleId,valid,sourceMessage);
  }
- function context(roleId,valid=()=>true,sourceMessage=null){const key=scope(),root=S,role=getC(roleId);if(!role||role.deleted||role.blocked)return null;const cs=data(key).connections.filter(c=>c.enabled&&c.state==='connected'&&c.roles.includes(String(roleId))&&c.tools.length);if(!cs.length||!cs.some(c=>c.tools.some(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model'))))return null;return{key,root,roleId:String(roleId),account:String(actId()),source:sourceMessage,trace:null,valid,executed:false,used:new Set(),catalog:cs.flatMap(c=>c.tools.filter(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model')).map(t=>({alias:c.id+'__'+t.name,c:json(c),t:json(t)})))};}
+ function context(roleId,valid=()=>true,sourceMessage=null){const key=scope(),root=S,role=getC(roleId);if(!role||role.deleted||role.blocked)return null;let cs=data(key).connections.filter(c=>c.enabled&&c.state==='connected'&&c.roles.includes(String(roleId))&&c.tools.length);
+  if(!cs.length||!cs.some(c=>c.tools.some(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model'))))return null;return{key,root,roleId:String(roleId),account:String(actId()),source:sourceMessage,trace:null,valid,executed:false,used:new Set(),catalog:cs.flatMap(c=>c.tools.filter(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model')).map(t=>({alias:c.id+'__'+t.name,c:json(c),t:json(t)})))};}
  function assertContext(ctx,item){const role=getC(ctx.roleId);if(scope()!==ctx.key||S!==ctx.root||!ctx.valid()||!role||role.deleted||role.blocked)throw cancelled();if(ctx.source&&!traceSource(ctx))throw cancelled();if(item){const c=connection(item.c.id,ctx.key);if(!c||!c.enabled||c.rev!==item.c.rev||!c.roles.includes(ctx.roleId)||c.disabledTools.includes(item.t.name)||!c.tools.some(t=>t.name===item.t.name))throw cancelled();}}
  /* MCP_CHAT_TRACE_V1: real execution stages above the role reply; never store arguments or results in chat metadata. */
  const liveTraces=new Map();
@@ -17545,6 +17549,7 @@ function roleBackgroundFlush(){Object.keys(_roleBackgroundPending).forEach(id=>{
 function roleOrderCoolingDown(id,userText){const now=Date.now(),list=msgs(id)||[];let failAt=0;for(let i=list.length-1;i>=0&&i>=list.length-80;i--){const m=list[i];if(m&&m._northOrderFailure){failAt=+m.time||0;break;}if(m&&(m.type==='food'||m.type==='marketfood')&&m.from==='ta')break;}
   if(!failAt||now-failAt>1200000)return false;return !/外卖|点(?:单|餐|个|份|杯|些)|下单|饿|再(?:试|点)|重新点|帮我点|给我点|想吃|要吃/.test(String(userText||''));}
 function roleBackgroundShouldHandOff(id,row){
+
   if(!row||row.kind!=='reply_handoff')return true;
   const messageId=String(row.payload&&row.payload.messageId||''),aid=String(row.payload&&row.payload.accountId||'main');
   const source=messageId&&(msgsForAccount(id,aid)||[]).find(m=>m&&String(m.id||'')===messageId);

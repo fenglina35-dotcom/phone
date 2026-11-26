@@ -131,7 +131,7 @@ enum SmallPhoneDiagnosticsStore {
     )
     private static let maximumBytes = 256 * 1_024
     private static let maximumLines = 200
-    private static let build = "1.0.597 (597)"
+    private static let build = "1.0.598 (598)"
     // Accessed only from `queue`; caching the line count avoids rereading and
     // atomically rewriting the whole bounded log for every event.
     private static var cachedLineCount: Int?
@@ -870,6 +870,46 @@ final class PhoneNativeBridge: NSObject, WKScriptMessageHandler {
             performAlarmSync(requestID: requestID, arguments: arguments)
         case "location.current":
             performNativeLocation(requestID: requestID)
+        case "shortcut.tools.configure", "shortcut.run", "shortcut.test", "shortcut.status", "share.configure", "share.status", "share.pending", "share.pending.ack":
+            let arguments = payload["payload"] as? [String: Any] ?? [:]
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    let encoded = try JSONSerialization.data(withJSONObject: arguments)
+                    switch action {
+                    case "shortcut.tools.configure":
+                        try await PrivateShortcutStore.shared.configureTools(encoded)
+                        self.reply(requestID: requestID, result: ["configured": true])
+                    case "shortcut.run", "shortcut.test":
+                        guard UIApplication.shared.applicationState == .active else { throw CheckInError("请回到小手机后运行这条系统快捷指令") }
+                        let launch = try await PrivateShortcutStore.shared.beginTool(encoded, test: action == "shortcut.test")
+                        let opened = await UIApplication.shared.open(launch.url)
+                        if !opened { try await PrivateShortcutStore.shared.launchFailed(launch.id) }
+                        self.reply(requestID: requestID, result: ["runId": launch.id, "opened": opened])
+                    case "shortcut.status":
+                        let result = try await PrivateShortcutStore.shared.toolStatus(arguments["id"] as? String ?? "", scope: arguments["scope"] as? String ?? "")
+                        self.reply(requestID: requestID, result: try JSONSerialization.jsonObject(with: result) as? [String: Any])
+                    case "share.configure":
+                        let result = try await PrivateShortcutStore.shared.configureShare(encoded)
+                        var value = try JSONSerialization.jsonObject(with: result) as? [String: Any] ?? [:]
+                        if arguments["enabled"] as? Bool != false {
+                            let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+                            value["notificationsAllowed"] = granted
+                            if granted { UIApplication.shared.registerForRemoteNotifications() }
+                        }
+                        self.reply(requestID: requestID, result: value)
+                    case "share.status":
+                        let result = try await PrivateShortcutStore.shared.shareStatus()
+                        self.reply(requestID: requestID, result: try JSONSerialization.jsonObject(with: result) as? [String: Any])
+                    case "share.pending":
+                        let result = try await PrivateShortcutStore.shared.pendingShare(scope: arguments["scope"] as? String ?? "")
+                        self.reply(requestID: requestID, result: try JSONSerialization.jsonObject(with: result) as? [String: Any])
+                    default:
+                        let removed = try await PrivateShortcutStore.shared.acknowledgePending(arguments["id"] as? String ?? "", scope: arguments["scope"] as? String ?? "")
+                        self.reply(requestID: requestID, result: ["removed": removed])
+                    }
+                } catch { self.reply(requestID: requestID, error: error.localizedDescription) }
+            }
         case "checkin.configure", "checkin.openers.set":
             let arguments = payload["payload"] as? [String: Any] ?? [:]
             let config = CheckInStore.Configuration(
@@ -2787,6 +2827,7 @@ final class PhoneNativeBridge: NSObject, WKScriptMessageHandler {
                     self.reply(requestID: requestID, result: result)
                     NotificationCenter.default.post(name: .smallPhoneAccountDocumentChanged, object: nil)
                 case "account.signout":
+                    try? await PrivateShortcutStore.shared.clearAccess()
                     let previous = self.loadPrivateAccountSession()
                     self.privateAccountEpoch += 1
                     self.privateAccountRenewal?.cancel()
@@ -3670,6 +3711,7 @@ final class PhoneNativeBridge: NSObject, WKScriptMessageHandler {
     }
 
     private func savePrivateAccountSession(_ session: PrivateAccountSession) throws {
+        let previousUserID = loadPrivateAccountSession()?.userID
         let data = try JSONEncoder().encode(session)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -3688,6 +3730,7 @@ final class PhoneNativeBridge: NSObject, WKScriptMessageHandler {
         guard status == errSecSuccess else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
         }
+        if previousUserID != session.userID { PrivateShortcutStore.revokeLocalAccessImmediately() }
     }
 
     private func deletePrivateAccountSession() {

@@ -17,7 +17,7 @@ for(const file of ['phone-shortcuts.js','native/private-small-phone/XcodeProject
     const start=s.indexOf("let shownPage='';"),end=s.indexOf('}',s.indexOf('function paint(',start))+1;
     assert.ok(start>0,'paint remembers what is shown');
     let renders=0,html='A';
-    const ctx=vm.createContext({cur:()=>({p:'shortcutSettings'}),render:()=>{renders++;},page:()=>html});
+    const ctx=vm.createContext({cur:()=>({p:file.startsWith('native/')?'shortcutCheckInSettings':'shortcutSettings'}),render:()=>{renders++;},page:()=>html});
     vm.runInContext(s.slice(start,end)+';shownPage="A";',ctx);
     ctx.paint();assert.equal(renders,0,'same content: no full re-render that would interrupt scrolling');
     html='B';ctx.paint();assert.equal(renders,1,'changed content still re-renders');
