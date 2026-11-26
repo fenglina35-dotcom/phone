@@ -2944,3 +2944,11 @@ Release已从干净提交源码用原DerivedData及独立ManualShareRelease OBJR
 PRIVATE_NOTIFICATION_FULL_TEXT_V1：已在真实sendAPNs受控回归复现旧实现最多10段、每段160字符丢失；新增4项中3项旧实现失败，公开旧行为保护通过。定向只改变私人qvu项目的通知投影：按原聊天换行保留全部消息，普通文字不经过10段/160字摘要；过长内容按完整JSON实际UTF8字节预算拆帧，每帧<=4096，Unicode码点不切半，每帧保留对应role/outbox/回复绑定与独立thread-id。构造整组通过大小检查后才请求APNs，元数据超大明确失败、不先发半组。公开项目的原预览和上限保留；模型生成、存档、预算、账号隔离、授权不变，没有额外模型请求或自动重发。
 回复入口只补固定后台状态观测：private-reply-binding:ready/not-enabled/rule-lookup-failed/configuration-missing/config-decrypt-failed/config-invalid等，不记录角色正文、密文、token或凭据；sent诊断仅加notificationCount与replyAvailable。现有返回绑定的校验、有限token与原生Keychain路径不变，不因无按钮放宽账号/角色/规则/scope保护。无按钮的真实根因仍需下一条通知的固定状态确认，当前不能写成已修复。
 专项1397/1397通过，含原APNs环境纠错不重发、实际payload完整性/大小/通话和失败无文本回复动作、公开保护及固定诊断无敏感信息。完整回归、普通/查岗HTML门禁、私人线上差异预编译和部署后读回结果另补。iPhone已装600且本人已确认自动分享成功；App/网页不升版，不重新安装，不推网页。本轮没有触及被自动审批拒绝的备用凭据探查，没有绕过该拒绝。
+
+
+2026-11-26 私人通知后台54实际上线（App仍600）
+业务提交f5e810cd；完整tests/*.test.mjs并发2：5602/5602通过，0失败/跳过/取消，379182.550833ms。普通和NORTH_CHECKIN_PREVIEW=1两组实际双端HTML门禁通过，pageErrors0；真实buildSystem/myActivity未替换。保留私人线上差异的候选实际通知行为6/6通过，包含超10条保留、长文不截断、Unicode完整JSON<=4096、每帧回复绑定、公开不改、元数据过大零发送、来电/失败不开放文字回复。
+首次线上两段匹配因私人文件全CRLF而在部署请求前停止；仅将目标两段修改保留原CRLF，反向校验逐字节还原53，未统一改写全文件。_shared/public-north-policy.js依赖沿用线上原字节（CRLF）。仅预编译HTTP201时活动仍53，随后正式部署一次HTTP201，活动54/ACTIVE、verify_jwt=false保持。再次下载活动源码，index.ts逐字节匹配候选，SHA256=2f68f2f1e36b6827f027ce97d2d5df3c588b7ddc3b0f2db36da19437ed07f6e7；policy原字节保留，SHA256=73d815219f0531ba606a55d2924581b145d7f277fd6aaf16a8d677f503b9044c。
+本轮只改通知投影和固定状态观测，没有发送真实测试APNs、重跑模型、重发旧通知、改登录/令牌/规则/scope校验或数据库。iPhone600和已由本人确认成功的自动快捷分享保持，不重新安装、不推网页、不改Mac；phone-shortcuts仍12。通知逐条完整投影已自动验证并上线，但实际展示、长按回复与发送仍需本人下一条新通知验收。横幅高度和系统分组由iOS控制，不能称一定在短横幅里显示无限文字。
+已请本人在主屏/其他App长按下一条先生的新普通文字通知，检查回复按钮。刚上线后的只读固定日志和新增通知元数据均空，尚无新通知可作实测依据，不因此报故障或假称成功。只查固定状态与notificationCount/replyAvailable，不读消息正文、角色身份、token或备用凭据。
+清理本轮完整回归生成的四张可重建同步/商城PNG与空eight-chat目录，保留八张旧预览和固定完整测试日志。没有新工作树、源码副本、按版本脚本或新安装包；全部既有签名包和私有证据保留。
