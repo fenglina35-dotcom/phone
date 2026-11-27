@@ -1,5 +1,5 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.45.4';
-import {validId,validateConfig,modelURL,modelMessages,visibleReply,publicIPv4,screenSnapshot,directShareInput,directShareConfig,directShareMessages,directShareReply} from './core.ts';
+import {validId,validateConfig,modelURL,modelMessages,visibleReply,publicIPv4,screenSnapshot,directShareInput,directShareConfig,directShareMessages,directShareReply,directShareVisibleReply} from './core.ts';
 
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
 const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{...cors,'Content-Type':'application/json'}});
@@ -35,7 +35,7 @@ async function directShareVision(config:any,event:any){
 }
 async function directShareHistory(client:any,job:any,key:string){
  const rows=must<any[]>(await client.from('phone_shortcut_jobs').select('input_text,reply_text').eq('rule_id',job.rule_id).eq('revision',job.revision).eq('status','completed').lt('received_at',job.received_at).order('received_at',{ascending:false}).limit(8));
- const history=[];for(const row of rows.slice().reverse()){try{const e=await directShareDecode(row.input_text,key);history.push({role:'user',content:e.kind==='image'?'之前分享的图片：'+String(e.description||''):String(e.text||'')},{role:'assistant',content:String(row.reply_text||'').slice(0,3000)});}catch(_){}}
+ const history=[];for(const row of rows.slice().reverse()){try{const e=await directShareDecode(row.input_text,key);history.push({role:'user',content:e.kind==='image'?'之前分享的图片：'+String(e.description||''):String(e.text||'')},{role:'assistant',content:directShareVisibleReply(row.reply_text).slice(0,3000)});}catch(_){}}
  return history;
 }
 async function directShareTrigger(client:any,input:any,url:string,key:string){
@@ -78,7 +78,7 @@ async function directShareOwner(client:any,input:any,target:string,clientId:stri
  }
  if(action==='share_pull'){
   const rows=must<any[]>(await client.from('phone_shortcut_jobs').select('id,event_id,role_id,revision,input_text,status,reply_text,error_code,received_at,completed_at').eq('rule_id',rule.id).is('consumed_at',null).order('received_at').limit(12)),jobs=[];
-  for(const row of rows){const event=await directShareDecode(row.input_text,key);jobs.push({...row,input_text:undefined,scope:current.scope,input:event,stale:row.revision!==rule.revision});}
+  for(const row of rows){const event=await directShareDecode(row.input_text,key);jobs.push({...row,reply_text:typeof row.reply_text==='string'?directShareVisibleReply(row.reply_text):row.reply_text,input_text:undefined,scope:current.scope,input:event,stale:row.revision!==rule.revision});}
   return reply({ok:true,jobs});
  }
  if(action==='share_ack'){

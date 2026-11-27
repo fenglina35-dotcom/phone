@@ -2305,3 +2305,7 @@ test('private notifications preserve full text within APNs payload limits withou
 test('private notification banner pacing preserves the foreground handoff speed and async shortcut receipt',()=>{
  const s=read('supabase/functions/phone-role-push/index.ts');assert(s.includes('PRIVATE_NOTIFICATION_BANNER_PACING_V1'));assert(s.includes('triggerKind !== "reply_handoff"'));assert(s.includes('notificationQueued:true'));
 });
+
+test('manual-share backend hides local feature protocol before storage and when reading older receipts',()=>{
+ const core=read('supabase/functions/phone-shortcuts/core.ts'),worker=read('supabase/functions/phone-shortcuts/index.ts');assert(core.includes('DIRECT_SHARE_HIDDEN_PROTOCOL_V1'));assert(core.includes('export function directShareVisibleReply('));assert(core.includes('visibleReply(directShareVisibleReply('));assert(worker.includes('directShareVisibleReply(row.reply_text)'));
+});
