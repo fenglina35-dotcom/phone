@@ -43,10 +43,7 @@ begin
      or p_action is null or p_action not in ('pair','sync','leave','revoke') then
     raise exception 'invalid scope';
   end if;
-  if p_action='pair' and p_target ~ '^yb_[a-z0-9]{20,96}$' and p_owner_secret ~ '^[a-f0-9]{64}$' then
-    insert into public.phone_companion_links(target,owner_secret_hash)
-      values (p_target,public.phone_companion_hash(p_owner_secret)) on conflict(target) do nothing;
-  end if;
+  -- Private adaptation: pairing requires an existing authorized companion owner.
   if not public.phone_companion_owner_ok(p_target,p_owner_secret) then
     raise exception 'unauthorized' using errcode='42501';
   end if;
