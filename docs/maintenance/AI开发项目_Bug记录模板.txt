@@ -3665,3 +3665,6 @@ PRIVATE_NOTIFICATION_FULL_TEXT_V1：已在真实sendAPNs受控回归复现旧实
 
 602最终安装前验证：业务提交a6a06cfe2e37b099a20205c2c218a6bc53ebf9cb，网页本地1957/私人1956/iOS602。完整5625/5625，0失败/0跳过/0取消，377362.812ms；普通和NORTH_CHECKIN_PREVIEW=1两组实际双端HTML聊天门禁均退出0，pageErrors0，未替换buildSystem/myActivity。Xcode Release构建成功，严格深度签名通过，主App与四扩展版本602、权限与601一致，全部1921项PhoneWeb资源与a6a06cfe逐字节一致。产品HomeSettings-iphoneos/PhoneCompanionTest.app；旧StardewSync-iphoneos601包1951文件、聚合SHA256 c441b82eae8d7de1f6bd0e1814e1872f18a6574a38bb0779fdd35eecdb70a182未变。
 本轮私人后台未修改/部署，网页未推送、Mac未更新。602尚未安装，已请本人重新确认保存退出/解锁连接；不能把自动化触摸和编译通过当本人iPhone验收。已清理全量生成的四张可重建测试图与空eight-chat，保留原预览、固定日志、全部旧签名包及601/602唯一交付物，没有恢复或读取本人私有存档正文。
+
+
+602实际安装读回：本人重新明确确认聊天/备份结束、保存退出且iPhone解锁连接后，安装前系统读回1.0.601/601；devicectl覆盖安装成功，随后系统实际读回1.0.602/602，启动回执成功。包仍为a6a06cfe提交构建，后续仅文档记录。未卸载、恢复旧存档、合并旧Mac数据或改变私人后台。已请本人在真机展开同步设置、向上滑到底并检查三按钮；目前本人页面验收尚待回复，不把启动成功当可用性验收。网页未推送，Mac未更新；本轮可重建测试图已清理，原预览/日志与601/602唯一包均保留。
