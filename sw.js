@@ -1,6 +1,6 @@
-const BUILD='1952';
-const HOTFIX='v1952-owner-todo-report-1';
-const SHELL_CACHE='north-shell-v1952-owner-todo-report-1';
+const BUILD='1953';
+const HOTFIX='v1953-owner-todo-report-1';
+const SHELL_CACHE='north-shell-v1953-owner-todo-report-1';
 const GLASS_ICON_CACHE='north-glass-icons-v2';
 const GLASS_ICON_PACKS=['black','gray','pink','blue'];
 const GLASS_ICON_KEYS=['browser','calendar','cinema','couple','douyin','dread','food','games','mail','moments','music','offline','phoneapp','roleplay','settings','shop','spy','tale','tasks','travel','wechat','worldbook','x'];
@@ -12,6 +12,10 @@ const CORE_FILES=[
   {url:'./commerce-ui.js?v='+BUILD,kind:'commerce'},
   {url:'./public-north-policy.js?v='+BUILD,kind:'publicNorthPolicy'},
   {url:'./public-north-runtime.js?v='+BUILD,kind:'publicNorthRuntime'},
+  {url:'./north-stardew.js?v='+BUILD,kind:'stardewRuntime'},
+  {url:'./stardew-sync-data.js?v='+BUILD,kind:'stardewData'},
+  {url:'./north-stardew.css?v='+BUILD,kind:'stardewStyle'},
+  {url:'./assets/stardew-cozy-cover.jpg',kind:'stardewCover'},
   {url:'./phone-shortcuts.js?v='+BUILD,kind:'shortcuts'},
   {url:'./request-size-details.js?v='+BUILD,kind:'requestSize'},
   {url:'./request-diagnostics.js?v='+BUILD,kind:'requestDiagnostics'},
@@ -20,7 +24,7 @@ const CORE_FILES=[
   {url:'./license-gate.js?v='+BUILD,kind:'license'},
   {url:'./app.js?v='+BUILD+'&r='+HOTFIX,kind:'app'},
   {url:'./cohab-theater.js?v='+BUILD+'&r=v1274-web-cohab-guests-1',kind:'theater'},
-  {url:'./web-hotfix.js?v='+BUILD+'&r=v1952-owner-todo-report-1',kind:'hotfix'},
+  {url:'./web-hotfix.js?v='+BUILD+'&r=v1953-owner-todo-report-1',kind:'hotfix'},
   {url:'./photo-album.js?v='+BUILD,kind:'album'},
   {url:'./role-video.js?v='+BUILD,kind:'roleVideo'},
   {url:'./task-notes.js?v='+BUILD,kind:'tasks'},
@@ -175,6 +179,9 @@ async function fetchRetry(request,options,tries){
 }
 function validShellText(kind,text){
   if(kind==='commerce')return text.length>100000&&text.includes('window.renderFood=function')&&text.includes('northMarketHomeHTML')&&text.includes('window.__NORTH_COMMERCE_READY__=window.__NORTH_SHELL_BUILD__')&&text.trim().endsWith('})();');
+  if(kind==='stardewRuntime')return text.includes('window.NorthStardewApp')&&text.includes('phone_stardew_owner');
+  if(kind==='stardewData')return text.includes('root.NorthStardewData')&&text.includes('cohabSummaries');
+  if(kind==='stardewStyle')return text.includes('.north-stardew-cover')&&text.includes('.north-stardew-panel');
   if(kind==='publicNorthPolicy')return text.includes('root.NorthPublicPolicy = Object.freeze');
   if(kind==='publicNorthRuntime')return text.includes('window.NorthPublicRuntime=')&&text.includes('NorthPublicRuntime.install();');
   if(kind==='shortcuts')return text.includes('window.PhoneShortcuts=')&&text.includes('phone-shortcuts');
@@ -200,7 +207,7 @@ function validShellText(kind,text){
     &&text.includes('theaterRevealActorItems')
     &&!text.includes('cohabReplyCore=async');
   if(kind==='hotfix')return text.length>800
-    &&text.includes("window.__NORTH_WEB_HOTFIX__='v1952-owner-todo-report-1'")
+    &&text.includes("window.__NORTH_WEB_HOTFIX__='v1953-owner-todo-report-1'")
     &&text.includes('reconcileExpiredWxLogin')
     &&text.includes('withBaseImageCheck')
     &&text.includes('isStoredImgRef');
@@ -216,9 +223,14 @@ function validShellText(kind,text){
 async function checkedResponse(request,kind,tries){
   const response=await fetchRetry(request,{cache:'no-store'},tries||1);
   if(!response||!response.ok)throw new Error('HTTP '+(response&&response.status));
+  if(kind==='stardewCover'){
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    if(bytes.length<1000||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw new Error('incomplete '+kind);
+    return new Response(bytes,{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store'}});
+  }
   const text=await response.text();
   if(!validShellText(kind,text))throw new Error('incomplete '+kind);
-  const type=kind==='html'?'text/html;charset=utf-8':'text/javascript;charset=utf-8';
+  const type=kind==='html'?'text/html;charset=utf-8':kind==='stardewStyle'?'text/css;charset=utf-8':'text/javascript;charset=utf-8';
   return new Response(text,{status:response.status,statusText:response.statusText,headers:{'Content-Type':type,'Cache-Control':'no-store'}});
 }
 async function currentCore(cache,kind){

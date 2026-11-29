@@ -16,7 +16,7 @@ function localAssets(shell,tag,attr){
 
 // couple-windowsill.js is the web's own windowsill wrapper (COUPLE_WINDOWSILL_WEB_V1); the private app has its own
 // private-couple-windowsill.js (her name, private features), so it must not be copied over.
-const deploymentOnly=new Set(['web-hotfix.js','couple-windowsill.js']);
+const deploymentOnly=new Set(['web-hotfix.js','couple-windowsill.js','north-stardew.js','stardew-sync-data.js','north-stardew.css']);
 
 test('private shell contains every public runtime and stylesheet',()=>{
   for(const [tag,attr] of [['script','src'],['link','href']]){

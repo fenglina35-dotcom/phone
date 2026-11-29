@@ -336,7 +336,11 @@ const _cohabActualModelRoute=new Map();
 function cohabModelRouteNotice(c,aux){const id=String(c&&c.id||'');if(!id)return;const next=aux?'aux':'main',previous=_cohabActualModelRoute.get(id);_cohabActualModelRoute.set(id,next);if(previous&&previous!==next)toast(next==='aux'?'已切换副模型':'已切换主模型',3000);}
 /* COHAB_VOICE_MODEL_V1（2026-10-30 她截图：共同生活设置选的是路线四副模型，语音里实际却走了主模型）：共同生活语音以前用角色自己的路线和模型，不看共同生活设置。现在和共同生活打字一样用设置里的回复模型；路线选「跟随」时和以前一样跟着角色的微信路线。 */
 function cohabVoiceModelOpt(c){const d=c&&typeof cohabData==='function'?cohabData(c.id):null;if(!d)return{routeIndex:roleChatRouteIndex(c),aux:!!c&&c.model==='aux'};const r=cohabReplyRouteIndex(d);return{routeIndex:Number.isInteger(r)?r:roleChatRouteIndex(c),aux:cohabReplyAux(c,d),allowSessionModel:true};}
+//@@ web
+async function cohabRoleChat(c,messages,opt,state,d){if(typeof NorthStardewApp!=='undefined'&&NorthStardewApp.isActive(c.id))return'';d=d||cohabData(c.id);const md=Object.assign({},opt||{},{aux:cohabReplyAux(c,d),routeIndex:cohabReplyRouteIndex(d),allowSessionModel:true}),id=String(c&&c.id||'');if(id&&!_cohabActualModelRoute.has(id))_cohabActualModelRoute.set(id,md.aux?'aux':'main');try{const r=await offlineReplyChatRequest(messages,md);if(String(r||'').trim()||md.aux||!wechatAuxConfigured(md.routeIndex)){cohabModelRouteNotice(c,md.aux);return r;}}catch(e){if(e&&e.code==='OFFLINE_RESUME_CANCELLED'||md.aux||!wechatAuxConfigured(md.routeIndex))throw e;}if(state)state.fallback=true;cohabModelRouteNotice(c,true);return offlineReplyChatRequest(messages,Object.assign({},md,{aux:true,allowSessionModel:true}));}
+//@@ private
 async function cohabRoleChat(c,messages,opt,state,d){d=d||cohabData(c.id);const md=Object.assign({},opt||{},{aux:cohabReplyAux(c,d),routeIndex:cohabReplyRouteIndex(d),allowSessionModel:true}),id=String(c&&c.id||'');if(id&&!_cohabActualModelRoute.has(id))_cohabActualModelRoute.set(id,md.aux?'aux':'main');try{const r=await offlineReplyChatRequest(messages,md);if(String(r||'').trim()||md.aux||!wechatAuxConfigured(md.routeIndex)){cohabModelRouteNotice(c,md.aux);return r;}}catch(e){if(e&&e.code==='OFFLINE_RESUME_CANCELLED'||md.aux||!wechatAuxConfigured(md.routeIndex))throw e;}if(state)state.fallback=true;cohabModelRouteNotice(c,true);return offlineReplyChatRequest(messages,Object.assign({},md,{aux:true,allowSessionModel:true}));}
+//@@ end
 async function cohabReplyCore(c,o,turn,current,replyMax,flow){let _lifeNoteDraft=null;const _rawOutput=typeof modelOutputUnfiltered==='function'&&modelOutputUnfiltered();
   flow=flow||{};
 //@@ web
@@ -422,6 +426,7 @@ function cohabQueueArrival(id,wechatText,source){const r=cohabRoot(),d=cohabData
 function cohabScheduleArrival(id){const d=cohabData(id);if(!d||!d.pendingArrival||_cohabArrivalBusy.has(id))return false;setTimeout(()=>cohabGenerateArrival(id),80);return true;}
 //@@ web
 async function cohabGenerateArrival(id,opt){
+  if(typeof NorthStardewApp!=='undefined'&&NorthStardewApp.isActive(id))return false;
   opt=opt||{};const d=cohabData(id),c=getC(id),p=d&&d.pendingArrival;if(!d||!c||!p||d.phase!=='home'||_cohabArrivalBusy.has(id))return false;
   _cohabArrivalBusy.add(id);const active=cohabSceneActive()&&_off&&_off.id===id;let result=null,delivered=false;if(active){_off.busy=true;offRender();}
   try{

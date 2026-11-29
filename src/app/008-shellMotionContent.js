@@ -154,6 +154,9 @@ function render(){
   const _scrollState=captureRenderScroll(c),_composerState=captureChatComposer(c);
   let html='';
   if(c.p==='home')html=renderHome();
+//@@ web
+  else if(c.p==='stardewhome'&&typeof NorthStardewApp!=='undefined')html=NorthStardewApp.markup();
+//@@ end
   else if(c.p==='music')html=renderMusic();
   else if(c.p==='cinema')html=renderCinema();
   else if(c.p==='cinemawatch')html=renderCinemaWatch();
