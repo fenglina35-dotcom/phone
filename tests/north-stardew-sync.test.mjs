@@ -15,7 +15,7 @@ function runtime(){
  localStorage:{getItem:k=>ls.get(k)||null,setItem:(k,v)=>ls.set(k,v),removeItem:k=>ls.delete(k)},
  document:{visibilityState:'visible',querySelector:()=>null,getElementById:()=>null,addEventListener:()=>{}},APPRUN:{cozyhome:()=>originalHomeCalls++},_off:null,
  uiConfirm:async()=>true,memoryList:()=>c.memory,memoryText:x=>x,save:()=>{},saveNowAsync:async()=>saveOK,toast:()=>{},render:()=>{},go:()=>{},cur:()=>({p:'home'}),cohabMaybeSummarize:async()=>{},
- companionRpc:async(name,args)=>{calls.push({name,args});if(hold)return hold;return args.p_action==='pair'?{linked:true,link:'fixture-link',token:'fixture-token',cursor:0,events:[]}:{linked:true,cursor:2,leaseUntil:'2090-01-01T00:00:00Z',events:[{event:{id:'game_event_123456789',kind:'assistant',text:'GAME_REPLY',time:1700000000000}},{event:{id:'diary_event_123456789',kind:'diary',text:'GAME_DIARY',gameDate:'春季4日',time:1700000000001}}]};}};
+ companionRpc:async(name,args)=>{calls.push({name,args});if(hold)return hold;return args.p_action==='revoke'?{linked:false,cursor:0,events:[]}:args.p_action==='pair'?{linked:true,link:'fixture-link',token:'fixture-token',cursor:0,events:[]}:{linked:true,cursor:2,leaseUntil:'2090-01-01T00:00:00Z',events:[{event:{id:'game_event_123456789',kind:'assistant',text:'GAME_REPLY',time:1700000000000}},{event:{id:'diary_event_123456789',kind:'diary',text:'GAME_DIARY',gameDate:'春季4日',time:1700000000001}}]};}};
  ctx.window=ctx;vm.runInNewContext(dataSource,ctx);vm.runInNewContext(source,ctx);return{ctx,home,c,calls,ls,setAccount:v=>account=v,setHold:v=>hold=v,setSaveOK:v=>saveOK=v,originalHomeCalls:()=>originalHomeCalls};
 }
 test('private Stardew sends only selected memory fields and deduplicates game records',async()=>{
@@ -67,26 +67,67 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
  const root=path.resolve('.'),server=createServer((req,res)=>{try{const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname).slice(1),file=path.resolve(root,name);if(!file.startsWith(root+path.sep))throw Error('bad-path');res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));}catch(_){res.writeHead(404);res.end();}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;let browser;
  try{
-  browser=await chromium.launch({headless:true,args:['--mute-audio']});const page=await browser.newPage({viewport:{width:430,height:900},serviceWorkers:'block'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  browser=await chromium.launch({headless:true,args:['--mute-audio']});const page=await browser.newPage({viewport:{width:430,height:900},hasTouch:true,isMobile:true,serviceWorkers:'block'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.fulfill({status:204}));
   await page.goto(origin+'/'+PRIV_DIR+'index.html?northPreview=black-home');await page.waitForFunction(()=>window.__northBootReady);
   await page.evaluate(()=>{
    const c=S.contacts[0];S.couple={cid:c.id};S.me.locked=false;S.jail=null;c.memory=['KEEP_WECHAT_MEMORY'];c.persona='EXCLUDE_PERSONA';c.summaries=[{text:'EXCLUDE_WECHAT_SUMMARY'}];const d=cohabData(c.id);d.summaries=[{text:'KEEP_COHAB_SUMMARY'}];d.msgs=[];
    window.__SMALL_PHONE_PRIVATE__=true;window.__SMALL_PHONE_DEVICE_SYNC_RETIRED__=true;window.SmallPhoneNative={request:async()=>({})};gateOK=()=>true;companionState=()=>({linked:true});cloudId=()=> 'fixture-owner';companionOwnerSecret=()=> 'fixture-secret';companionCloudURL=()=> 'https://private.example';companionHeaders=()=>({apikey:'fixture-anon'});saveNowAsync=async()=>true;uiConfirm=async()=>true;
-   window.stardewPackets=[];companionRpc=async(name,args)=>{stardewPackets.push(args);return args.p_action==='pair'?{linked:true,link:'fixture-link',token:'a'.repeat(64),cursor:0,events:[]}:{linked:true,cursor:1,leaseUntil:'2090-01-01T00:00:00Z',status:{activity:'在家',place:'农场'},events:args.p_after===0?[{event:{id:'html_game_event_123456',kind:'assistant',text:'GAME_REPLY',time:1700000000000}}]:[]};};
+   window.stardewPackets=[];companionRpc=async(name,args)=>{stardewPackets.push(args);return args.p_action==='revoke'?{linked:false,cursor:0,events:[]}:args.p_action==='pair'?{linked:true,link:'fixture-link',token:'a'.repeat(64),cursor:0,events:[]}:{linked:true,cursor:1,leaseUntil:'2090-01-01T00:00:00Z',status:{activity:'在家',place:'农场'},events:args.p_after===0?[{event:{id:'html_game_event_123456',kind:'assistant',text:'GAME_REPLY',time:1700000000000}}]:[]};};
    document.getElementById('gate')?.remove();APPRUN.cozyhome();
   });
   await page.getByRole('heading',{name:'温馨小家',exact:true}).waitFor();await page.getByText('同步设置',{exact:true}).click();if(!await page.getByRole('button',{name:'生成配对码',exact:true}).count())throw Error(JSON.stringify(await page.evaluate(()=>({native:!!privateNativeAppOn(),gate:gateOK(),main:isMain(),role:!!getC(S.couple&&S.couple.cid),blocked:getC(S.couple&&S.couple.cid)?.blocked,deleted:getC(S.couple&&S.couple.cid)?.deleted,account:actId(),linked:companionState()?.linked,body:document.querySelector('.north-stardew')?.innerText})))) ;await page.getByRole('button',{name:'生成配对码',exact:true}).click();await page.waitForFunction(()=>!!document.getElementById('north-stardew-code'));
   const packet=await page.evaluate(()=>stardewPackets[0].p_packet);assert.deepEqual(packet,{wechatMemories:['KEEP_WECHAT_MEMORY'],cohabSummaries:['KEEP_COHAB_SUMMARY']});
   await page.getByRole('button',{name:'立即补传',exact:true}).click();await page.waitForFunction(()=>cohabData(S.couple.cid).msgs.some(m=>m.text==='GAME_REPLY'));
   const visible=await page.evaluate(()=>({count:cohabData(S.couple.cid).msgs.length,source:cohabData(S.couple.cid).msgs[0].source,bg:getComputedStyle(document.querySelector('.north-stardew')).backgroundColor,muted:roleOnlineProactiveBlocked(S.couple.cid)}));assert.equal(visible.count,1);assert.equal(visible.source,'stardew');assert.equal(visible.bg,'rgb(0, 0, 0)');assert.equal(visible.muted,true);
-  if(process.env.NORTH_STARDEW_SCREENSHOT)await page.screenshot({path:process.env.NORTH_STARDEW_SCREENSHOT,fullPage:true,animations:'disabled'});
   for(const width of [320,430]){
    await page.setViewportSize({width,height:900});
    const cover=await page.locator('.north-stardew-cover').boundingBox();
    assert(Math.abs(cover.width-cover.height)<1,'cover must be square without side bars');
    assert(await page.evaluate(()=>document.querySelector('.north-stardew').scrollWidth<=document.documentElement.clientWidth),'narrow screen overflow');
   }
+  await page.setViewportSize({width:320,height:568});
+  const pane=page.locator('.north-stardew');
+  await pane.evaluate(el=>{el.scrollTop=0;});
+  const scrollBox=await pane.boundingBox();
+  const client=await page.context().newCDPSession(page);
+  const x=Math.round(scrollBox.x+scrollBox.width/2),startY=Math.round(scrollBox.y+scrollBox.height-60);
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:startY}]});
+  for(let step=1;step<=8;step++)await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:startY-step*32}]});
+  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await page.waitForTimeout(250);
+  assert(await pane.evaluate(el=>el.scrollTop>50),'expanded settings must scroll with a finger swipe');
+  const scrollBefore=await pane.evaluate(el=>el.scrollTop);
+  await page.evaluate(()=>NorthStardewApp.sync('sync'));
+  assert(Math.abs(await pane.evaluate(el=>el.scrollTop)-scrollBefore)<2,'background redraw retains scroll position');
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await page.getByRole('button',{name:'复制地址',exact:true}).click();
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'https://private.example');
+  const buttons=page.locator('.north-stardew details button'),panel=await page.locator('.north-stardew-panel').boundingBox(),boxes=[];
+  for(let index=0;index<await buttons.count();index++){
+   const box=await buttons.nth(index).boundingBox();boxes.push(box);
+   assert(box.x-panel.x>=12&&panel.x+panel.width-box.x-box.width>=12,'settings buttons have room inside the card border');
+  }
+  for(let index=1;index<boxes.length;index++){
+   const previous=boxes[index-1],box=boxes[index];
+   assert(Math.abs(box.y-previous.y)<1?box.x-previous.x-previous.width>=8:box.y-previous.y-previous.height>=8,'settings buttons have independent spacing and wrap');
+  }
+  await page.getByRole('button',{name:'生成配对码',exact:true}).click();
+  await page.locator('#north-stardew-code').waitFor({state:'visible'});
+  await page.getByRole('button',{name:'解除配对',exact:true}).click();
+  await page.waitForFunction(()=>stardewPackets.some(p=>p.p_action==='revoke'));await page.locator('#north-stardew-code').waitFor({state:'detached'});
+  await page.getByRole('button',{name:'生成配对码',exact:true}).click();
+  await page.locator('#north-stardew-code').waitFor({state:'visible'});
+  await page.setViewportSize({width:430,height:740});
+  await pane.evaluate(el=>{el.scrollTop=0;});
+  await page.mouse.move(250,600);await page.mouse.wheel(0,900);
+  await page.waitForTimeout(150);
+  assert(await pane.evaluate(el=>el.scrollTop>50),'expanded settings also scroll with a wheel');
+  const codeBox=await page.locator('#north-stardew-code').boundingBox(),paneBox=await pane.boundingBox();
+  assert(codeBox.y>=paneBox.y&&codeBox.y+codeBox.height<=paneBox.y+paneBox.height,'bottom pairing field is fully reachable');
+  await page.waitForFunction(()=>!document.getElementById('toast').classList.contains('show'));
+
+  if(process.env.NORTH_STARDEW_SCREENSHOT)await page.screenshot({path:process.env.NORTH_STARDEW_SCREENSHOT,animations:'disabled'});
   const iconLoaded=await page.evaluate(async()=>{const icon=new Image();icon.src=appIconPackAsset('cozyhome');await icon.decode();return icon.currentSrc===new URL('assets/stardew-cozy-cover.jpg',location.href).href&&icon.naturalWidth>0;});
   assert(iconLoaded,'home entry uses the existing crab cover');
   assert.deepEqual(errors,[]);

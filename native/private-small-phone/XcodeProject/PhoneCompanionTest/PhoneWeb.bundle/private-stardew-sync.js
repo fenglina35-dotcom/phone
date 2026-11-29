@@ -40,10 +40,14 @@ window.NorthStardewApp = (() => {
         if (cur().p === 'stardewhome') {
             const settings = document.querySelector('.north-stardew details');
             const wasOpen = settings && settings.open;
+            const scroller = document.querySelector('.north-stardew');
+            const scrollTop = scroller ? scroller.scrollTop : 0;
             if (settings && document.activeElement && settings.contains(document.activeElement) && document.activeElement.id === 'north-stardew-code') return;
             render();
             const refreshedSettings = document.querySelector('.north-stardew details');
             if (wasOpen && refreshedSettings) refreshedSettings.setAttribute('open', '');
+            const refreshedScroller = document.querySelector('.north-stardew');
+            if (refreshedScroller) refreshedScroller.scrollTop = scrollTop;
         }
         else if (refreshCohab && typeof _off !== 'undefined' && _off && _off.mode === 'cohab' && _off.id === role && !_off.busy)
             offRender();
@@ -192,12 +196,13 @@ window.NorthStardewApp = (() => {
                 '<div class="north-stardew-cover" aria-hidden="true"></div><div class="north-stardew-panel">' +
                 '<strong>' + (active ? '游戏同步中' : snapshot && snapshot.linked ? '同步已暂停' : '尚未连接游戏') +
                 '</strong><p>' + esc(status(b && b.role) || '从游戏的 B 键日志页开启同步。') + '</p>' +
-                (b ? '<button type="button" onclick="NorthStardewApp.sync(\'sync\',true)">立即补传</button> ' +
-                '<button type="button" onclick="NorthStardewApp.cohab()">共同生活</button>' : '') +
+                (b ? '<div class="north-stardew-actions"><button type="button" onclick="NorthStardewApp.sync(\'sync\',true)">立即补传</button>' +
+                '<button type="button" onclick="NorthStardewApp.cohab()">共同生活</button></div>' : '') +
                 '<details><summary>同步设置</summary><p>在游戏的 B → 小手机同步填写下方私人服务地址，再粘贴配对码。游戏继续使用它自己的角色设定和模型。</p>' +
-                (b ? '<label for="north-stardew-url">私人服务地址</label><input id="north-stardew-url" readonly value="'+esc(companionCloudURL())+'" onfocus="this.select()"><button type="button" onclick="NorthStardewApp.copyConnection(\'url\')">复制地址</button>' : '') +
-                (b ? '<button type="button" onclick="NorthStardewApp.sync(\'pair\',true)">生成配对码</button> ' +
-                '<button type="button" onclick="NorthStardewApp.sync(\'revoke\',true)">解除配对</button>' :
+                (b ? '<label for="north-stardew-url">私人服务地址</label><input id="north-stardew-url" readonly value="'+esc(companionCloudURL())+'" onfocus="this.select()">' : '') +
+                (b ? '<div class="north-stardew-actions"><button type="button" onclick="NorthStardewApp.copyConnection(\'url\')">复制地址</button>' +
+                '<button type="button" onclick="NorthStardewApp.sync(\'pair\',true)">生成配对码</button>' +
+                '<button type="button" onclick="NorthStardewApp.sync(\'revoke\',true)">解除配对</button></div>' :
                 '<p>请先绑定当前角色的情侣空间。</p>') +
                 (state && state.code ? '<label for="north-stardew-code">游戏配对码</label><input id="north-stardew-code" readonly value="' +
                 esc(state.code) + '" onfocus="this.select()">' : '') +

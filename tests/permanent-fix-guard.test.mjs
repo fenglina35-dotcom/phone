@@ -2318,5 +2318,8 @@ test('private Stardew retains owner isolation, original 3D home and confirmed st
 test('private home keeps the crab entry and white square cover without black side bars',()=>{
  const base='native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/';
  assert(read(base+'private-stardew-sync.css').includes('PRIVATE_STARDEW_CRAB_COVER_V1'));
+ assert(read(base+'private-stardew-sync.css').includes('PRIVATE_STARDEW_SETTINGS_SCROLL_V1'));
+ assert(read(base+'private-stardew-sync.js').includes('refreshedScroller.scrollTop = scrollTop'));
+
  assert(read(base+'app.js').includes("if(key==='cozyhome')return 'assets/stardew-cozy-cover.jpg'"));
 });

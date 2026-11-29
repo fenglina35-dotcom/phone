@@ -1,6 +1,12 @@
 .north-stardew {
-  min-height: 100%;
-  padding: 18px 14px 36px;
+  /* PRIVATE_STARDEW_SETTINGS_SCROLL_V1 */
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  padding: 18px 14px calc(24px + env(safe-area-inset-bottom, 0px));
   color: #f5f5f7;
   background: #000;
 }
@@ -11,7 +17,7 @@
 .north-stardew button, .north-stardew a {
   display: inline-block;
   padding: 7px 12px;
-  margin: 0 0 5px;
+  margin: 0;
   font: inherit;
   color: #f5f5f7;
   border: 1px solid rgba(255,255,255,.24);
@@ -26,7 +32,9 @@
   margin: 0 auto;
   background: #fafafa url('assets/stardew-cozy-cover.jpg') center / contain no-repeat;
 }
-.north-stardew-panel { margin-top: 12px; padding: 14px; background: #101012; border: 1px solid rgba(255,255,255,.24); }
+.north-stardew-panel { margin-top: 12px; padding: 16px; background: #101012; border: 1px solid rgba(255,255,255,.24); }
+.north-stardew-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.north-stardew-actions button { min-height: 44px; }
 .north-stardew-panel p { margin: 7px 0 12px; }
 .north-stardew details { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.18); }
 .north-stardew summary { cursor: pointer; font-weight: 600; }
