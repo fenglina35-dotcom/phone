@@ -2990,3 +2990,9 @@ PRIVATE_NOTIFICATION_FULL_TEXT_V1：已在真实sendAPNs受控回归复现旧实
 
 
 2026-11-28 私人云端权限补核：首次应用202611290001后读回发现，私人库default privileges会显式授权新函数给anon/authenticated，原迁移只撤public不足以限制active租约查询。立即显式撤销anon/authenticated，读回仅postgres/service_role可执行；此时手机尚未安装、没有真实游戏配对。原已应用迁移保持不改，新增202611290002_phone_stardew_private_acl.sql登记收紧。PGlite补齐线上默认函数/表授权，新回归在3c089382真实失败true!==false，再验证追加迁移。未暴露模型/账号存储或操作本人数据。601签名及全部1921项资源与2d6d5d8c一致，权限与旧600一致、旧600完整树hash未变；全量两项版本未提交跳过已在3c089382补验通过。
+
+
+2026-11-28 601安装与私人后台实证：从已提交2d6d5d8c构建StardewSync-iphoneos/PhoneCompanionTest.app，严格签名通过、主App和四扩展权限与600一致、1921项PhoneWeb资源逐字节匹配。后续3c089382/86c74e7e仅SQL/测试/文档，无原生资源变化。最终全量5624项5622通过/0失败/2因版本待提交跳过，提交后版本工具与星露谷11项全部通过；权限修复后星露谷/通知/永久修复1380项全部通过；普通及查岗真实HTML双端门禁退出0、pageErrors0。真实模型/Windows游戏尚未验收。
+私人qvuahlqimcfgeoetosnl已应用202611290001和002，三RPC正文、双表RLS及两份迁移账本均读回一致，active仅服务端可执行。私人phone-role-push从55更新到56 ACTIVE/verify_jwt=false，七处可逆补丁叠加，下载源码SHA256为4420897439cfdcfb9ea071384401cb17a751312dc6cecb54fcc3ba54c5be57d9，共享策略字节不变；phone-shortcuts仍13 ACTIVE。无真实游戏/模型/通知造数测试。
+本人新确认保存退出、解锁且连接Mac后，系统先读回1.0.600/600，覆盖安装成功，再系统读回1.0.601/601并取得启动成功回执。只覆盖App，无存档恢复、旧Mac数据应用或设备数据同步。601页面、原角色/数据及游戏真实配对仍待本人检查，不能把系统启动当用户验收。Windows设置已有服务地址，下一步在手机同步设置复制私人服务地址和配对码，再在游戏B→小手机同步填写并验证。
+网页未推送，Mac未更新，Windows游戏未修改，真实完整备份仍未验收。保留原ZIP、导入Git提交、所有唯一签名包和预览/固定验证日志；清理本轮四张可重建测试图、空eight-chat及临时Git bundle，源码和用户数据未删除。三份维护文档均已检查；新增默认权限规则写入既有Bug修改规范TXT，历史DOCX解析问题保持另项处理。
