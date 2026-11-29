@@ -8,14 +8,14 @@ import {createRequire} from 'node:module';
 import {read,PRIV_DIR} from './_helpers.mjs';
 const source=read(PRIV_DIR+'private-stardew-sync.js'),dataSource=read(PRIV_DIR+'stardew-sync-data.js');
 function runtime(){
- const c={id:'role',memory:['KEEP_MEMORY'],persona:'PRIVATE_PERSONA',summaries:[{text:'EXCLUDE_WECHAT_SUMMARY'}]},home={msgs:[],summaries:[{text:'KEEP_COHAB_SUMMARY'}]},calls=[],ls=new Map();let account='main',saveOK=true,hold=null,originalHomeCalls=0;
+ const c={id:'role',memory:['KEEP_MEMORY'],persona:'PRIVATE_PERSONA',summaries:[{text:'EXCLUDE_WECHAT_SUMMARY'}]},home={msgs:[],summaries:[{text:'KEEP_COHAB_SUMMARY'}]},calls=[],ls=new Map();let account='main',saveOK=true,hold=null,originalHomeCalls=0,issued=0;
  const ctx={Map,Set,Date,JSON,Math,Number,String,Array,Object,Intl,btoa,console,setInterval:()=>1,setTimeout:()=>1,
  S:{couple:{cid:'role'},cohabitation:{homes:{role:home}}},actId:()=>account,getC:id=>id==='role'?c:null,cohabData:()=>home,
  privateNativeAppOn:()=>true,gateOK:()=>true,isMain:()=>true,companionState:()=>({linked:true}),cloudId:()=> 'fixture-owner',companionOwnerSecret:()=> 'fixture-secret',companionCloudURL:()=> 'https://private.example',companionHeaders:()=>({apikey:'fixture-anon'}),esc:v=>String(v||'').replaceAll('&','&amp;').replaceAll('\"','&quot;'),
  localStorage:{getItem:k=>ls.get(k)||null,setItem:(k,v)=>ls.set(k,v),removeItem:k=>ls.delete(k)},
  document:{visibilityState:'visible',querySelector:()=>null,getElementById:()=>null,addEventListener:()=>{}},APPRUN:{cozyhome:()=>originalHomeCalls++},_off:null,
  uiConfirm:async()=>true,memoryList:()=>c.memory,memoryText:x=>x,save:()=>{},saveNowAsync:async()=>saveOK,toast:()=>{},render:()=>{},go:()=>{},cur:()=>({p:'home'}),cohabMaybeSummarize:async()=>{},
- companionRpc:async(name,args)=>{calls.push({name,args});if(hold)return hold;return args.p_action==='revoke'?{linked:false,cursor:0,events:[]}:args.p_action==='pair'?{linked:true,link:'fixture-link',token:'fixture-token',cursor:0,events:[]}:{linked:true,cursor:2,leaseUntil:'2090-01-01T00:00:00Z',events:[{event:{id:'game_event_123456789',kind:'assistant',text:'GAME_REPLY',time:1700000000000}},{event:{id:'diary_event_123456789',kind:'diary',text:'GAME_DIARY',gameDate:'春季4日',time:1700000000001}}]};}};
+ companionRpc:async(name,args)=>{calls.push({name,args});if(hold)return hold;return args.p_action==='revoke'?{linked:false,cursor:0,events:[]}:args.p_action==='pair'?{linked:true,link:'11111111-2222-4333-8444-555555555555',token:(++issued).toString(16).padStart(64,'0'),cursor:0,events:[]}:{linked:true,cursor:2,leaseUntil:'2090-01-01T00:00:00Z',events:[{event:{id:'game_event_123456789',kind:'assistant',text:'GAME_REPLY',time:1700000000000}},{event:{id:'diary_event_123456789',kind:'diary',text:'GAME_DIARY',gameDate:'春季4日',time:1700000000001}}]};}};
  ctx.window=ctx;vm.runInNewContext(dataSource,ctx);vm.runInNewContext(source,ctx);return{ctx,home,c,calls,ls,setAccount:v=>account=v,setHold:v=>hold=v,setSaveOK:v=>saveOK=v,originalHomeCalls:()=>originalHomeCalls};
 }
 test('private Stardew sends only selected memory fields and deduplicates game records',async()=>{
@@ -73,7 +73,7 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
   await page.evaluate(()=>{
    const c=S.contacts[0];S.couple={cid:c.id};S.me.locked=false;S.jail=null;c.memory=['KEEP_WECHAT_MEMORY'];c.persona='EXCLUDE_PERSONA';c.summaries=[{text:'EXCLUDE_WECHAT_SUMMARY'}];const d=cohabData(c.id);d.summaries=[{text:'KEEP_COHAB_SUMMARY'}];d.msgs=[];
    window.__SMALL_PHONE_PRIVATE__=true;window.__SMALL_PHONE_DEVICE_SYNC_RETIRED__=true;window.SmallPhoneNative={request:async()=>({})};gateOK=()=>true;companionState=()=>({linked:true});cloudId=()=> 'fixture-owner';companionOwnerSecret=()=> 'fixture-secret';companionCloudURL=()=> 'https://private.example';companionHeaders=()=>({apikey:'fixture-anon'});saveNowAsync=async()=>true;uiConfirm=async()=>true;
-   window.stardewPackets=[];companionRpc=async(name,args)=>{stardewPackets.push(args);return args.p_action==='revoke'?{linked:false,cursor:0,events:[]}:args.p_action==='pair'?{linked:true,link:'fixture-link',token:'a'.repeat(64),cursor:0,events:[]}:{linked:true,cursor:1,leaseUntil:'2090-01-01T00:00:00Z',status:{activity:'在家',place:'农场'},events:args.p_after===0?[{event:{id:'html_game_event_123456',kind:'assistant',text:'GAME_REPLY',time:1700000000000}}]:[]};};
+   window.stardewPackets=[];window.stardewIssued=0;companionRpc=async(name,args)=>{stardewPackets.push(args);return args.p_action==='revoke'?{linked:false,cursor:0,events:[]}:args.p_action==='pair'?{linked:true,link:'11111111-2222-4333-8444-555555555555',token:(++stardewIssued).toString(16).padStart(64,'0'),cursor:0,events:[]}:{linked:true,cursor:1,leaseUntil:'2090-01-01T00:00:00Z',status:{activity:'在家',place:'农场'},events:args.p_after===0?[{event:{id:'html_game_event_123456',kind:'assistant',text:'GAME_REPLY',time:1700000000000}}]:[]};};
    document.getElementById('gate')?.remove();APPRUN.cozyhome();
   });
   await page.getByRole('heading',{name:'温馨小家',exact:true}).waitFor();await page.getByText('同步设置',{exact:true}).click();if(!await page.getByRole('button',{name:'生成配对码',exact:true}).count())throw Error(JSON.stringify(await page.evaluate(()=>({native:!!privateNativeAppOn(),gate:gateOK(),main:isMain(),role:!!getC(S.couple&&S.couple.cid),blocked:getC(S.couple&&S.couple.cid)?.blocked,deleted:getC(S.couple&&S.couple.cid)?.deleted,account:actId(),linked:companionState()?.linked,body:document.querySelector('.north-stardew')?.innerText})))) ;await page.getByRole('button',{name:'生成配对码',exact:true}).click();await page.waitForFunction(()=>!!document.getElementById('north-stardew-code'));
@@ -130,6 +130,31 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
   if(process.env.NORTH_STARDEW_SCREENSHOT)await page.screenshot({path:process.env.NORTH_STARDEW_SCREENSHOT,animations:'disabled'});
   const iconLoaded=await page.evaluate(async()=>{const icon=new Image();icon.src=appIconPackAsset('cozyhome');await icon.decode();return icon.currentSrc===new URL('assets/stardew-cozy-cover.jpg',location.href).href&&icon.naturalWidth>0;});
   assert(iconLoaded,'home entry uses the existing crab cover');
+  const firstCode=await page.locator('#north-stardew-code').inputValue();
+  await page.evaluate(()=>{
+   const original=companionRpc;window.stardewHeld=false;
+   companionRpc=async(name,args)=>{
+    if(args.p_action==='sync'&&!stardewHeld){
+     stardewHeld=true;return new Promise(resolve=>{window.stardewRelease=async()=>resolve(await original(name,args));});
+    }
+    return original(name,args);
+   };
+   window.stardewBackground=NorthStardewApp.sync('sync');
+  });
+  await page.waitForFunction(()=>stardewHeld);
+  await page.getByRole('button',{name:'生成配对码',exact:true}).click();
+  assert.match(await page.locator('#north-stardew-operation').innerText(),/排队/);
+  await page.getByRole('button',{name:'解除配对',exact:true}).click();
+  assert.match(await page.locator('#north-stardew-operation').innerText(),/解除配对.*排队/);
+  await page.evaluate(async()=>{await stardewRelease();await stardewBackground;});
+  await page.waitForFunction(()=>document.getElementById('north-stardew-operation')?.textContent==='已解除配对');
+  assert.equal(await page.locator('#north-stardew-code').count(),0);
+  await page.getByRole('button',{name:'生成配对码',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('north-stardew-operation')?.textContent==='已生成新的配对码');
+  const renewed=await page.locator('#north-stardew-code').inputValue();assert.notEqual(firstCode,renewed);
+  await page.locator('#north-stardew-code').focus();
+  await page.evaluate(()=>NorthStardewApp.sync('revoke',true));
+  assert.equal(await page.locator('#north-stardew-code').count(),0,'confirmed revoke clears even a focused code field');
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });
@@ -137,4 +162,76 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
 test('leaving the phone never advances past unimported game events',async()=>{
  const r=runtime();await r.ctx.NorthStardewApp.sync('pair',true);await r.ctx.NorthStardewApp.sync('leave');
  assert.equal(r.home.stardewCursor,0);assert.equal(r.home.msgs.length,0);await r.ctx.NorthStardewApp.sync('sync',true);assert.equal(r.home.msgs.length,2);
+});
+
+
+test('private pairing and revocation queue behind a busy background sync instead of dropping manual clicks',async()=>{
+ const r=runtime();r.c.name='克劳德';r.c.note='先生';
+ await r.ctx.NorthStardewApp.sync('pair',true);
+ let release;r.setHold(new Promise(resolve=>release=resolve));
+ const background=r.ctx.NorthStardewApp.sync('sync');
+ const generate=r.ctx.NorthStardewApp.sync('pair',true);
+ assert(r.ctx.NorthStardewApp.markup().includes('排队'),'manual generate must show queued status immediately');
+ const revoke=r.ctx.NorthStardewApp.sync('revoke',true);
+ assert.equal(r.calls.length,2,'manual actions wait for the current RPC');
+ r.setHold(null);release({linked:true,cursor:0,events:[]});
+ await background;await generate;await revoke;
+ assert.deepEqual(r.calls.map(row=>row.args.p_action),['pair','sync','pair','revoke']);
+ assert(!r.ctx.NorthStardewApp.markup().includes('value="NS1.'),'confirmed revoke clears the displayed code');
+ assert.equal(r.ctx.S.couple.cid,'role');assert.equal(r.c.note,'先生');
+});
+
+test('queued pairing cancels safely if the actual couple binding changes before execution',async()=>{
+ const r=runtime();await r.ctx.NorthStardewApp.sync('pair',true);
+ let release;r.setHold(new Promise(resolve=>release=resolve));
+ const background=r.ctx.NorthStardewApp.sync('sync');
+ const queued=r.ctx.NorthStardewApp.sync('revoke',true);
+ r.ctx.S.couple.cid='different-role';r.setHold(null);release({linked:true,cursor:0,events:[]});
+ await background;await queued;
+ assert.deepEqual(r.calls.map(row=>row.args.p_action),['pair','sync']);
+});
+
+
+test('pair revoke pair rotates the private NS1 code while preserving the couple and chat storage',async()=>{
+ const r=runtime();await r.ctx.NorthStardewApp.sync('pair',true);
+ const first=r.ctx.NorthStardewApp.markup().match(/value="(NS1\.[^"]+)"/)[1];
+ await r.ctx.NorthStardewApp.sync('revoke',true);
+ assert(!r.ctx.NorthStardewApp.markup().includes('value="NS1.'));
+ await r.ctx.NorthStardewApp.sync('pair',true);
+ const next=r.ctx.NorthStardewApp.markup().match(/value="(NS1\.[^"]+)"/)[1];
+ assert.notEqual(first,next);const decoded=JSON.parse(atob(next.slice(4)));
+ assert.match(decoded.token,/^[a-f0-9]{64}$/);assert.equal(decoded.url,'https://private.example');
+ assert.equal(r.ctx.S.couple.cid,'role');assert.equal(r.home.msgs.length,0);assert.equal(r.home.summaries[0].text,'KEEP_COHAB_SUMMARY');
+});
+
+test('a failed background RPC releases queued revocation without retrying the write',async()=>{
+ const r=runtime();await r.ctx.NorthStardewApp.sync('pair',true);
+ let reject;r.setHold(new Promise((_,fail)=>reject=fail));
+ const background=r.ctx.NorthStardewApp.sync('sync');
+ const revoke=r.ctx.NorthStardewApp.sync('revoke',true);
+ r.setHold(null);reject(Error('controlled network failure'));await background;await revoke;
+ assert.deepEqual(r.calls.map(row=>row.args.p_action),['pair','sync','revoke']);
+ assert(!r.ctx.NorthStardewApp.markup().includes('value="NS1.'));
+});
+
+test('failed local pairing save never exposes a new code or starts automatic old history import',async()=>{
+ const r=runtime();r.setSaveOK(false);
+ assert.equal(await r.ctx.NorthStardewApp.sync('pair',true),false);
+ assert(!r.ctx.NorthStardewApp.markup().includes('value="NS1.'));
+ await r.ctx.NorthStardewApp.sync('sync');
+ assert.equal(r.calls.length,1);assert.equal(r.home.msgs.length,0);
+});
+
+
+test('confirmed revocation clears a focused code field as well as in-memory state',async()=>{
+ const r=runtime();await r.ctx.NorthStardewApp.sync('pair',true);
+ const field={id:'north-stardew-code',value:'NS1.old-value'},scroller={scrollTop:40};
+ const settings={open:true,contains:node=>node===field,querySelectorAll:()=>[],setAttribute:()=>{}};
+ r.ctx.document.activeElement=field;
+ r.ctx.document.getElementById=id=>id==='north-stardew-code'?field:null;
+ r.ctx.document.querySelector=selector=>selector.includes('details')?settings:scroller;
+ r.ctx.cur=()=>({p:'stardewhome'});
+ await r.ctx.NorthStardewApp.sync('revoke',true);
+ assert.equal(field.value,'','the visible old code must be cleared even while focused');
+ assert(!r.ctx.NorthStardewApp.markup().includes('value="NS1.'));
 });

@@ -19,7 +19,7 @@ window.NorthStardewApp = (() => {
     }
 
     function session(key) {
-        if (!stateByRole.has(key)) stateByRole.set(key, { snapshot: null, sending: false, packet: '', paired: false, error: '' });
+        if (!stateByRole.has(key)) stateByRole.set(key, { snapshot: null, sending: false, packet: '', paired: false, error: '', queue: [], draining: false, active: null, message: '' });
         return stateByRole.get(key);
     }
 
@@ -36,13 +36,13 @@ window.NorthStardewApp = (() => {
         });
     }
 
-    function redraw(role, refreshCohab) {
+    function redraw(role, refreshCohab, force = false) {
         if (cur().p === 'stardewhome') {
             const settings = document.querySelector('.north-stardew details');
             const wasOpen = settings && settings.open;
             const scroller = document.querySelector('.north-stardew');
             const scrollTop = scroller ? scroller.scrollTop : 0;
-            if (settings && document.activeElement && settings.contains(document.activeElement) && document.activeElement.id === 'north-stardew-code') return;
+            if (!force && settings && document.activeElement && settings.contains(document.activeElement) && document.activeElement.id === 'north-stardew-code') return;
             render();
             const refreshedSettings = document.querySelector('.north-stardew details');
             if (wasOpen && refreshedSettings) refreshedSettings.setAttribute('open', '');
@@ -58,17 +58,89 @@ window.NorthStardewApp = (() => {
         else localStorage.removeItem('north-stardew-linked:' + key);
     }
 
-    async function sync(action = 'sync', manual = false) {
+    /* PRIVATE_STARDEW_MANUAL_QUEUE_V1: manual intent survives background work. */
+    function operationLabel(action) {
+        return action === 'pair' ? '生成配对码' : action === 'revoke' ? '解除配对' : '立即同步';
+    }
+
+    function operationStatus(b, state, message) {
+        state.message = message;
+        if (!stardewBindingStillCurrent(b)) return;
+        const node = document.getElementById('north-stardew-operation');
+        if (node) { node.textContent = message; node.hidden = !message; }
+        const settings = document.querySelector('.north-stardew details');
+        if (settings) settings.querySelectorAll('[data-stardew-action]').forEach(button => {
+            const action = button.getAttribute('data-stardew-action');
+            button.setAttribute('aria-busy', String(!!state.active && state.active.action === action ||
+                state.queue.some(job => job.action === action)));
+        });
+    }
+
+    function enqueueManual(b, state, action) {
+        const tail = state.queue[state.queue.length - 1] || state.active;
+        if (tail && tail.action === action && tail.binding.root === b.root && tail.binding.home === b.home)
+            return tail.promise;
+        let resolve;
+        const promise = new Promise(done => { resolve = done; });
+        const job = { binding:b, action, promise, resolve };
+        const waiting = state.sending || state.draining;
+        state.queue.push(job);
+        operationStatus(b, state, waiting ? '已有操作处理中，' + operationLabel(action) + '已排队…' :
+            '准备' + operationLabel(action) + '…');
+        void drainManual(state);
+        return promise;
+    }
+
+    async function drainManual(state) {
+        if (state.draining || state.sending) return;
+        state.draining = true;
+        try {
+            while (state.queue.length) {
+                const job = state.queue.shift(), b = job.binding;
+                state.active = job;
+                if (!stardewBindingStillCurrent(b)) { job.resolve(false); continue; }
+                try {
+                    if (job.action === 'pair') {
+                        operationStatus(b, state, '请确认生成新的配对码…');
+                        const accepted = await uiConfirm('将当前角色的微信长期记忆和共同生活总结同步到现有私人云端，供配对的游戏读取；游戏对话和日记会回到这位角色的共同生活。不会上传模型密钥或完整微信聊天。是否继续？');
+                        if (!stardewBindingStillCurrent(b)) { job.resolve(false); continue; }
+                        if (!accepted) { operationStatus(b,state,'已取消生成配对码'); job.resolve(false); continue; }
+                    }
+                    job.resolve(await runOperation(b,state,job.action,true));
+                } catch (error) {
+                    if (stardewBindingStillCurrent(b)) operationStatus(b,state,operationLabel(job.action)+'失败，请重试');
+                    job.resolve(false);
+                } finally {
+                    state.active = null;
+                    if (stardewBindingStillCurrent(b)) operationStatus(b,state,state.message);
+                }
+            }
+        } finally {
+            state.draining = false;
+        }
+    }
+
+    function sync(action = 'sync', manual = false) {
         const b = binding();
         if (!b) {
             if (manual) toast('请先连接私人伴生，并在情侣空间绑定当前角色。');
-            return;
+            return Promise.resolve(false);
         }
         const state = session(b.key);
-        if (action === 'pair' && !await uiConfirm('将当前角色的微信长期记忆和共同生活总结同步到现有私人云端，供配对的游戏读取；游戏对话和日记会回到这位角色的共同生活。不会上传模型密钥或完整微信聊天。是否继续？')) return;
-        if (!stardewBindingStillCurrent(b)) return;
-        if (action === 'sync' && !state.paired && !localStorage.getItem('north-stardew-linked:' + b.key)) { if(manual)toast('请先生成配对码，在游戏里连接这位角色。'); return; }
-        if (state.sending || (!manual && !state.paired && !localStorage.getItem('north-stardew-linked:' + b.key))) return;
+        if (manual && ['pair','revoke','sync'].includes(action)) return enqueueManual(b,state,action);
+        if (state.sending || state.draining || state.queue.length ||
+            !state.paired && !localStorage.getItem('north-stardew-linked:' + b.key)) return Promise.resolve(false);
+        return runOperation(b,state,action,false);
+    }
+
+    async function runOperation(b, state, action, manual) {
+        if (!stardewBindingStillCurrent(b)) return false;
+        if (action === 'sync' && !state.paired && !localStorage.getItem('north-stardew-linked:' + b.key)) {
+            if (manual) operationStatus(b,state,'请先生成配对码，在游戏里连接这位角色。');
+            return false;
+        }
+        if (manual) operationStatus(b,state,action === 'pair' ? '正在生成新的配对码…' :
+            action === 'revoke' ? '正在解除配对…' : '正在同步…');
         state.sending = true;
         try {
             const home = cohabData(b.role);
@@ -83,10 +155,27 @@ window.NorthStardewApp = (() => {
             const response = await rpc(b, action, home.stardewCursor || 0,
                 action !== 'leave' && action !== 'revoke' && (manual || state.packet !== nextPacket) ? JSON.parse(nextPacket) : null);
             if (!stardewBindingStillCurrent(b)) return;
+            if (action === 'pair' && (!response || response.linked !== true ||
+                !/^[a-f0-9]{64}$/i.test(String(response.token || '')) ||
+                !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(String(response.link || ''))))
+                throw Error('未收到有效的新配对码，请重试');
+            if (action === 'revoke' && (!response || response.linked !== false))
+                throw Error('解除配对尚未获服务确认，请重试');
             const previous = state.snapshot;
+            let cursor = action === 'pair' ? Math.max(0, Number(response.cursor) || 0) : home.stardewCursor || 0;
+            if (action === 'pair') {
+                home.stardewCursor = cursor;
+                save(0);
+                if (await saveNowAsync() === false) throw Error('配对尚未确认保存，请稍后重试');
+                if (!stardewBindingStillCurrent(b)) return false;
+            }
             state.snapshot = response;
             state.paired = response.linked === true;
-            if (!state.paired) state.code = '';
+            if (!state.paired) {
+                state.code = '';
+                const field = document.getElementById('north-stardew-code');
+                if (field) field.value = '';
+            }
             state.error = '';
             state.packet = state.paired && action !== 'leave' ? nextPacket : '';
             rememberPaired(b.key, state.paired);
@@ -98,10 +187,12 @@ window.NorthStardewApp = (() => {
                 if (field) field.value = code;
             }
 
-            if (action === 'leave' || action === 'revoke') { redraw(b.role, false); return; }
+            if (action === 'leave' || action === 'revoke') {
+                if (manual) operationStatus(b,state,'已解除配对');
+                redraw(b.role, false, manual || !state.paired);
+                return true;
+            }
 
-            let cursor = action === 'pair' ? Math.max(0, Number(response.cursor) || 0) : home.stardewCursor || 0;
-            if(action === 'pair') { home.stardewCursor = cursor; save(0); if(await saveNowAsync() === false)throw Error('配对尚未确认保存，请稍后重试'); } 
             let page = response;
             let imported = 0;
             do {
@@ -124,14 +215,24 @@ window.NorthStardewApp = (() => {
                 toast(state.paired ? (imported ? '已同步 ' + imported + ' 条记录' : '已同步到最新') : '请先连接游戏');
             const statusChanged = NorthStardewData.active(previous) !== NorthStardewData.active(response) ||
                 NorthStardewData.statusText(previous) !== NorthStardewData.statusText(response);
-            redraw(b.role, imported > 0 || statusChanged);
+            if (manual) operationStatus(b,state,action === 'pair' ? '已生成新的配对码' : '同步已完成');
+            redraw(b.role, imported > 0 || statusChanged, manual || !state.paired);
+            return true;
         } catch (error) {
             if (!stardewBindingStillCurrent(b)) return;
             state.error = String(error.message || error);
-            if (manual) toast(state.error);
-            redraw(b.role, false);
+            if (action === 'pair') {
+                state.code = '';
+                state.paired = false;
+                state.packet = '';
+                rememberPaired(b.key,false);
+            }
+            if (manual) { operationStatus(b,state,operationLabel(action)+'失败：'+state.error); toast(state.error); }
+            redraw(b.role, false, manual);
+            return false;
         } finally {
             state.sending = false;
+            void drainManual(state);
         }
     }
 
@@ -201,9 +302,10 @@ window.NorthStardewApp = (() => {
                 '<details><summary>同步设置</summary><p>在游戏的 B → 小手机同步填写下方私人服务地址，再粘贴配对码。游戏继续使用它自己的角色设定和模型。</p>' +
                 (b ? '<label for="north-stardew-url">私人服务地址</label><input id="north-stardew-url" readonly value="'+esc(companionCloudURL())+'" onfocus="this.select()">' : '') +
                 (b ? '<div class="north-stardew-actions"><button type="button" onclick="NorthStardewApp.copyConnection(\'url\')">复制地址</button>' +
-                '<button type="button" onclick="NorthStardewApp.sync(\'pair\',true)">生成配对码</button>' +
-                '<button type="button" onclick="NorthStardewApp.sync(\'revoke\',true)">解除配对</button></div>' :
+                '<button type="button" data-stardew-action="pair" onclick="NorthStardewApp.sync(\'pair\',true)">生成配对码</button>' +
+                '<button type="button" data-stardew-action="revoke" onclick="NorthStardewApp.sync(\'revoke\',true)">解除配对</button></div>' :
                 '<p>请先绑定当前角色的情侣空间。</p>') +
+                '<p id="north-stardew-operation" role="status" aria-live="polite"' + (state && state.message ? '' : ' hidden') + '>' + esc(state && state.message || '') + '</p>' +
                 (state && state.code ? '<label for="north-stardew-code">游戏配对码</label><input id="north-stardew-code" readonly value="' +
                 esc(state.code) + '" onfocus="this.select()">' : '') +
                 (state && state.error ? '<p role="status">' + esc(state.error) + '</p>' : '') + '</details></div>') + '</div></section>';

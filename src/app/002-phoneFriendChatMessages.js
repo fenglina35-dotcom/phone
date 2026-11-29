@@ -237,9 +237,9 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1957 · 私人小家滚动与封面修正';
+const APP_VER='v1958 · 私人星露谷配对排队与状态确认';
 //@@ private
-const APP_VER='v1956 · 私人小家滚动与封面修正';
+const APP_VER='v1957 · 私人星露谷配对排队与状态确认';
 //@@ end
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;

@@ -2323,3 +2323,10 @@ test('private home keeps the crab entry and white square cover without black sid
 
  assert(read(base+'app.js').includes("if(key==='cozyhome')return 'assets/stardew-cozy-cover.jpg'"));
 });
+
+
+test('private Stardew manual pairing survives background work and reports progress',()=>{
+ const s=read('native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/private-stardew-sync.js');
+ assert(s.includes('PRIVATE_STARDEW_MANUAL_QUEUE_V1'));assert(s.includes('enqueueManual(b,state,action)'));
+ assert(s.includes('north-stardew-operation'));assert(s.includes('manual || !state.paired'));
+});
