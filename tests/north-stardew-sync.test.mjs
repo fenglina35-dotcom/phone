@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+import os from 'node:os';
+import {createRequire} from 'node:module';
+import {read,PRIV_DIR} from './_helpers.mjs';
+const source=read(PRIV_DIR+'private-stardew-sync.js'),dataSource=read(PRIV_DIR+'stardew-sync-data.js');
+function runtime(){
+ const c={id:'role',memory:['KEEP_MEMORY'],persona:'PRIVATE_PERSONA',summaries:[{text:'EXCLUDE_WECHAT_SUMMARY'}]},home={msgs:[],summaries:[{text:'KEEP_COHAB_SUMMARY'}]},calls=[],ls=new Map();let account='main',saveOK=true,hold=null,originalHomeCalls=0;
+ const ctx={Map,Set,Date,JSON,Math,Number,String,Array,Object,Intl,btoa,console,setInterval:()=>1,setTimeout:()=>1,
+ S:{couple:{cid:'role'},cohabitation:{homes:{role:home}}},actId:()=>account,getC:id=>id==='role'?c:null,cohabData:()=>home,
+ privateNativeAppOn:()=>true,gateOK:()=>true,isMain:()=>true,companionState:()=>({linked:true}),cloudId:()=> 'fixture-owner',companionOwnerSecret:()=> 'fixture-secret',companionCloudURL:()=> 'https://private.example',companionHeaders:()=>({apikey:'fixture-anon'}),esc:v=>String(v||'').replaceAll('&','&amp;').replaceAll('\"','&quot;'),
+ localStorage:{getItem:k=>ls.get(k)||null,setItem:(k,v)=>ls.set(k,v),removeItem:k=>ls.delete(k)},
+ document:{visibilityState:'visible',querySelector:()=>null,getElementById:()=>null,addEventListener:()=>{}},APPRUN:{cozyhome:()=>originalHomeCalls++},_off:null,
+ uiConfirm:async()=>true,memoryList:()=>c.memory,memoryText:x=>x,save:()=>{},saveNowAsync:async()=>saveOK,toast:()=>{},render:()=>{},go:()=>{},cur:()=>({p:'home'}),cohabMaybeSummarize:async()=>{},
+ companionRpc:async(name,args)=>{calls.push({name,args});if(hold)return hold;return args.p_action==='pair'?{linked:true,link:'fixture-link',token:'fixture-token',cursor:0,events:[]}:{linked:true,cursor:2,leaseUntil:'2090-01-01T00:00:00Z',events:[{event:{id:'game_event_123456789',kind:'assistant',text:'GAME_REPLY',time:1700000000000}},{event:{id:'diary_event_123456789',kind:'diary',text:'GAME_DIARY',gameDate:'春季4日',time:1700000000001}}]};}};
+ ctx.window=ctx;vm.runInNewContext(dataSource,ctx);vm.runInNewContext(source,ctx);return{ctx,home,c,calls,ls,setAccount:v=>account=v,setHold:v=>hold=v,setSaveOK:v=>saveOK=v,originalHomeCalls:()=>originalHomeCalls};
+}
+test('private Stardew sends only selected memory fields and deduplicates game records',async()=>{
+ const r=runtime();await r.ctx.NorthStardewApp.sync('pair',true);const markup=r.ctx.NorthStardewApp.markup();const code=markup.match(/value="(NS1\.[^"]+)"/);assert(code,'pairing must produce a usable private code');const decoded=JSON.parse(atob(code[1].slice(4)));assert.equal(decoded.url,'https://private.example');assert.equal(decoded.key,'fixture-anon');await r.ctx.NorthStardewApp.sync('sync',true);await r.ctx.NorthStardewApp.sync('sync',true);
+ assert.equal(r.calls[0].name,'phone_stardew_owner');assert.equal(r.calls[0].args.p_target,'fixture-owner');assert.deepEqual(JSON.parse(JSON.stringify(r.calls[0].args.p_packet)),{wechatMemories:['KEEP_MEMORY'],cohabSummaries:['KEEP_COHAB_SUMMARY']});
+ assert.equal(r.home.msgs.length,2);assert.equal(r.home.msgs[0].who,'ta');assert.equal(r.home.msgs[1].source,'stardew-diary');assert.equal(r.home.stardewCursor,2);assert.equal(r.home.stardewSummaryPending,true);assert.equal(r.ctx.NorthStardewApp.isActive('role'),true);assert.equal(r.home.summaries.length,1);
+});
+test('private Stardew refuses stale account, reset, deleted role and old unpaired scopes',async()=>{
+ for(const change of [r=>r.setAccount('other'),r=>r.c._memoryResetAt=Date.now(),r=>r.c.deleted=true,r=>r.c.blocked=true]){
+  const r=runtime();await r.ctx.NorthStardewApp.sync('pair',true);let release;r.setHold(new Promise(resolve=>release=resolve));const pending=r.ctx.NorthStardewApp.sync('sync',true);change(r);release({linked:true,cursor:1,events:[{event:{id:'late_event_123456789',kind:'assistant',text:'LATE_REPLY',time:1700000000000}}]});await pending;assert.equal(r.home.msgs.length,0);
+ }
+ const r=runtime();await r.ctx.NorthStardewApp.sync('sync',true);assert.equal(r.calls.length,0);await r.ctx.NorthStardewApp.sync('pair',true);r.c._memoryResetAt=Date.now();await r.ctx.NorthStardewApp.sync('sync',true);assert.equal(r.calls.length,1);
+});
+test('private Stardew keeps the original 3D home and defers summaries until a local turn',async()=>{
+ const r=runtime();r.ctx.NorthStardewApp.switchMode('3d');assert.equal(r.originalHomeCalls(),1);await r.ctx.NorthStardewApp.sync('pair',true);await r.ctx.NorthStardewApp.sync('sync',true);r.ctx.NorthStardewApp.switchMode('3d');assert.equal(r.originalHomeCalls(),1);assert.equal(r.home.stardewSummaryPending,true);
+});
+test('private Stardew startup and shells preserve native identity, original 3D and web isolation',()=>{
+ assert(source.includes('PRIVATE_STARDEW_SYNC_V1'));assert(!source.includes('NorthPublicRuntime'));for(const file of ['index.html','小手机.html'])assert(read(PRIV_DIR+file).includes('private-stardew-sync.js'));assert(!read('小手机.html').includes('private-stardew-sync.js'));
+});
+test('real Stardew SQL protects owner scope, game tokens, deduplication and re-pair history',async()=>{
+ const require=createRequire(import.meta.url),{PGlite}=require(path.join(os.homedir(),'AppData/Local/CodexHardwareTests/robot-voice-sql-runtime/node_modules/@electric-sql/pglite/dist/index.cjs'));const db=new PGlite();
+ try{
+ await db.exec(`create role anon;create role authenticated;create role service_role;create schema extensions;
+ create table phone_companion_links(target text primary key,owner_secret_hash text not null);
+ create function phone_companion_hash(v text) returns text language sql immutable as $$select md5(v)$$;
+ create function phone_companion_owner_ok(t text,s text) returns boolean language sql as $$select exists(select 1 from phone_companion_links where target=t and owner_secret_hash=md5(s))$$;
+ create function extensions.gen_random_bytes(n int) returns bytea language sql as $$select decode(string_agg(substr(replace(gen_random_uuid()::text,'-',''),1,2),''),'hex') from generate_series(1,n)$$;
+ insert into phone_companion_links values('owner',md5('secret')),('other',md5('other-secret'));`);
+ await db.exec(read('supabase/migrations/202611290001_phone_stardew_sync.sql'));
+ const owner=async(action,after=0,packet=null,secret='secret',role='role')=>(await db.query('select phone_stardew_owner($1,$2,$3,$4,$5,$6,$7::jsonb,$8) r',['owner',secret,'main',role,action,after,packet&&JSON.stringify(packet),'Asia/Shanghai'])).rows[0].r;
+ await assert.rejects(owner('pair',0,null,'wrong'),/unauthorized/);const pair=await owner('pair');const session='11111111-1111-4111-8111-111111111111';
+ const game=async(action,events=[],token=pair.token,link=pair.link)=>(await db.query('select phone_stardew_game($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8) r',[link,token,action,session,12,JSON.stringify(events),JSON.stringify({activity:'在家',place:'农场'}),-1])).rows[0].r;
+ await assert.rejects(game('start',[],'f'.repeat(64)),/unauthorized/);await owner('sync',0,{wechatMemories:['memory'],cohabSummaries:['summary']});const start=await game('start');assert.deepEqual(start.packet,{wechatMemories:['memory'],cohabSummaries:['summary']});
+ const event={id:'game_event_123456789',kind:'assistant',text:'GAME_REPLY',time:1700000000000,gameDate:'春季4日'};await game('sync',[event,event]);const got=await owner('sync');assert.equal(got.events.length,1);assert.equal((await owner('sync',got.cursor)).events.length,0);assert.equal((await owner('sync',0,null,'secret','other-role')).linked,false);
+ await assert.rejects(owner('sync',0,{wechatMemories:[],cohabSummaries:[],apiKey:'forbidden'}),/invalid packet/);await assert.rejects(game('sync',[{...event,id:'invalid_event_12345678',kind:'system'}]),/invalid event/);
+ const active=await db.query('select phone_stardew_active($1,$2) active',['owner','role']);assert.equal(active.rows[0].active,true);
+ const again=await owner('pair');assert.equal(again.events.length,0);assert.equal(again.cursor,got.cursor);assert.equal((await db.query('select count(*)::int n from phone_stardew_events')).rows[0].n,1);await assert.rejects(game('sync'),/unauthorized/);
+ assert.equal((await db.query("select has_table_privilege('anon','phone_stardew_events','select') allowed")).rows[0].allowed,false);
+ }finally{await db.close();}
+});
+
+test('private Stardew real HTML renders narrow screens, pairs and imports without leaking other role context',{timeout:60000},async()=>{
+ const {createServer}=await import('node:http'),{chromium}=createRequire(import.meta.url)('playwright');
+ const root=path.resolve('.'),server=createServer((req,res)=>{try{const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname).slice(1),file=path.resolve(root,name);if(!file.startsWith(root+path.sep))throw Error('bad-path');res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));}catch(_){res.writeHead(404);res.end();}});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;let browser;
+ try{
+  browser=await chromium.launch({headless:true,args:['--mute-audio']});const page=await browser.newPage({viewport:{width:430,height:900},serviceWorkers:'block'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.fulfill({status:204}));
+  await page.goto(origin+'/'+PRIV_DIR+'index.html?northPreview=black-home');await page.waitForFunction(()=>window.__northBootReady);
+  await page.evaluate(()=>{
+   const c=S.contacts[0];S.couple={cid:c.id};S.me.locked=false;S.jail=null;c.memory=['KEEP_WECHAT_MEMORY'];c.persona='EXCLUDE_PERSONA';c.summaries=[{text:'EXCLUDE_WECHAT_SUMMARY'}];const d=cohabData(c.id);d.summaries=[{text:'KEEP_COHAB_SUMMARY'}];d.msgs=[];
+   window.__SMALL_PHONE_PRIVATE__=true;window.__SMALL_PHONE_DEVICE_SYNC_RETIRED__=true;window.SmallPhoneNative={request:async()=>({})};gateOK=()=>true;companionState=()=>({linked:true});cloudId=()=> 'fixture-owner';companionOwnerSecret=()=> 'fixture-secret';companionCloudURL=()=> 'https://private.example';companionHeaders=()=>({apikey:'fixture-anon'});saveNowAsync=async()=>true;uiConfirm=async()=>true;
+   window.stardewPackets=[];companionRpc=async(name,args)=>{stardewPackets.push(args);return args.p_action==='pair'?{linked:true,link:'fixture-link',token:'a'.repeat(64),cursor:0,events:[]}:{linked:true,cursor:1,leaseUntil:'2090-01-01T00:00:00Z',status:{activity:'在家',place:'农场'},events:args.p_after===0?[{event:{id:'html_game_event_123456',kind:'assistant',text:'GAME_REPLY',time:1700000000000}}]:[]};};
+   document.getElementById('gate')?.remove();APPRUN.cozyhome();
+  });
+  await page.getByRole('heading',{name:'温馨小家',exact:true}).waitFor();await page.getByText('同步设置',{exact:true}).click();if(!await page.getByRole('button',{name:'生成配对码',exact:true}).count())throw Error(JSON.stringify(await page.evaluate(()=>({native:!!privateNativeAppOn(),gate:gateOK(),main:isMain(),role:!!getC(S.couple&&S.couple.cid),blocked:getC(S.couple&&S.couple.cid)?.blocked,deleted:getC(S.couple&&S.couple.cid)?.deleted,account:actId(),linked:companionState()?.linked,body:document.querySelector('.north-stardew')?.innerText})))) ;await page.getByRole('button',{name:'生成配对码',exact:true}).click();await page.waitForFunction(()=>!!document.getElementById('north-stardew-code'));
+  const packet=await page.evaluate(()=>stardewPackets[0].p_packet);assert.deepEqual(packet,{wechatMemories:['KEEP_WECHAT_MEMORY'],cohabSummaries:['KEEP_COHAB_SUMMARY']});
+  await page.getByRole('button',{name:'立即补传',exact:true}).click();await page.waitForFunction(()=>cohabData(S.couple.cid).msgs.some(m=>m.text==='GAME_REPLY'));
+  const visible=await page.evaluate(()=>({count:cohabData(S.couple.cid).msgs.length,source:cohabData(S.couple.cid).msgs[0].source,bg:getComputedStyle(document.querySelector('.north-stardew')).backgroundColor,muted:roleOnlineProactiveBlocked(S.couple.cid)}));assert.equal(visible.count,1);assert.equal(visible.source,'stardew');assert.equal(visible.bg,'rgb(0, 0, 0)');assert.equal(visible.muted,true);
+  if(process.env.NORTH_STARDEW_SCREENSHOT)await page.screenshot({path:process.env.NORTH_STARDEW_SCREENSHOT,fullPage:true,animations:'disabled'});
+  for(const width of [320,430]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.querySelector('.north-stardew').scrollWidth<=document.documentElement.clientWidth),'narrow screen overflow');}
+  assert.deepEqual(errors,[]);
+ }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('leaving the phone never advances past unimported game events',async()=>{
+ const r=runtime();await r.ctx.NorthStardewApp.sync('pair',true);await r.ctx.NorthStardewApp.sync('leave');
+ assert.equal(r.home.stardewCursor,0);assert.equal(r.home.msgs.length,0);await r.ctx.NorthStardewApp.sync('sync',true);assert.equal(r.home.msgs.length,2);
+});

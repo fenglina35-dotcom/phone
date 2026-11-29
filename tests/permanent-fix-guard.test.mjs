@@ -2309,3 +2309,7 @@ test('private notification banner pacing preserves the foreground handoff speed 
 test('manual-share backend hides local feature protocol before storage and when reading older receipts',()=>{
  const core=read('supabase/functions/phone-shortcuts/core.ts'),worker=read('supabase/functions/phone-shortcuts/index.ts');assert(core.includes('DIRECT_SHARE_HIDDEN_PROTOCOL_V1'));assert(core.includes('export function directShareVisibleReply('));assert(core.includes('visibleReply(directShareVisibleReply('));assert(worker.includes('directShareVisibleReply(row.reply_text)'));
 });
+
+test('private Stardew retains owner isolation, original 3D home and confirmed storage before cursor advancement',()=>{
+ const base='native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/',runtime=read(base+'private-stardew-sync.js');assert(runtime.includes('PRIVATE_STARDEW_SYNC_V1'));assert(runtime.includes('companionRpc(\'phone_stardew_owner\''));assert(runtime.includes('const originalHome = APPRUN.cozyhome'));assert(runtime.includes('await saveNowAsync()'));assert(runtime.includes('currentBinding.root === b.root'));assert(read(base+'index.html').includes('private-stardew-sync.js'));assert(read(base+'小手机.html').includes('private-stardew-sync.js'));
+});

@@ -1658,6 +1658,14 @@ function appWatchDetected(snapshot: Record<string, unknown>, baseline: Record<st
   return rows[0] || null;
 }
 
+async function stardewSessionActive(client: ReturnType<typeof createClient>, profile: Record<string, unknown>) {
+  const { data, error } = await client.rpc("phone_stardew_active", {
+    p_target: profile.target, p_role: profile.role_id,
+  });
+  if (error && error.code !== "PGRST202") throw error;
+  return data === true;
+}
+
 async function persistAndPush(
   client: ReturnType<typeof createClient>, url: string, profile: Record<string, unknown>,
   body: string, triggerKind: string, dedupe: string,
@@ -1953,6 +1961,13 @@ Deno.serve(async (request) => {
         await client.from("phone_role_background_tasks").update({ status: "canceled", completed_at: new Date().toISOString() }).eq("id", task.id);
         continue;
       }
+      if (!explicitHandoff && await stardewSessionActive(client, profile)) {
+        await client.from("phone_role_background_tasks").update({
+          status: "pending", due_at: new Date(Date.now() + 60_000).toISOString(), claimed_until: null,
+          attempts: Math.max(0, Number(task.attempts || 1) - 1),
+        }).eq("id", task.id);
+        continue;
+      }
       const payload = (task.payload && typeof task.payload === "object" ? task.payload : {}) as Record<string, unknown>;
       let instruction = "", context = String(payload.context || payload.facts || "");
       let appTestDetected: { id: string; name: string; used: number; before: number } | null = null;
@@ -2059,6 +2074,13 @@ Deno.serve(async (request) => {
         }
         continue;
       }
+      if (!explicitHandoff && await stardewSessionActive(client, profile)) {
+        await client.from("phone_role_background_tasks").update({
+          status: "pending", due_at: new Date(Date.now() + 60_000).toISOString(), claimed_until: null,
+          attempts: Math.max(0, Number(task.attempts || 1) - 1),
+        }).eq("id", task.id);
+        continue;
+      }
       const backgroundDelivered = decision.kind === "message"
         ? await persistAndPush(client, url, profile, decision.body, payload.empathyDoll === true ? "empathy-doll" : task.kind, `task:${task.id}`)
         : false;
@@ -2094,6 +2116,11 @@ Deno.serve(async (request) => {
     const { data: automationRows, error: automationError } = await client.rpc("phone_role_automation_claim", { p_limit: 20 });
     if (automationError && !/Could not find|schema cache/i.test(String(automationError.message || ""))) throw automationError;
     for (const profile of Array.isArray(automationRows) ? automationRows : []) {
+      if (await stardewSessionActive(client, profile)) {
+        await client.from("phone_role_push_profiles").update({ claimed_until: null })
+          .eq("target", profile.target).eq("role_id", profile.role_id);
+        continue;
+      }
       const autoState = profile.automation_state && typeof profile.automation_state === "object" ? profile.automation_state as Record<string, unknown> : {};
       const automationConfig = profile.automation_config && typeof profile.automation_config === "object" ? profile.automation_config as Record<string, unknown> : {};
       // 角色本人真实的上下班作息不依赖伴生设备读数，必须先判断；否则每次十五分钟设备刷新
@@ -2193,7 +2220,7 @@ Deno.serve(async (request) => {
         if(!current || current.key!==candidate.key){await client.from("phone_role_push_profiles").update({claimed_until:null}).eq("target",profile.target).eq("role_id",profile.role_id);continue;}
         Object.assign(profile,fresh);
       }
-      const automationDelivered = decision.kind === "message"
+      const automationDelivered = decision.kind === "message" && !await stardewSessionActive(client, profile)
         ? await persistAndPush(client, url, profile, decision.body, candidate.kind === "ownerTodo" ? `automation:${candidate.key}` : `automation:${candidate.kind}`, `automation:${profile.target}:${profile.role_id}:${candidate.key}`)
         : false;
       if (!automationDelivered) {
@@ -2228,6 +2255,12 @@ Deno.serve(async (request) => {
         continue;
       }
       Object.assign(profile, freshProfile);
+      if (await stardewSessionActive(client, profile)) {
+        await client.from("phone_role_push_profiles").update({
+          claimed_until: null, next_due_at: new Date(Date.now() + 60_000).toISOString(),
+        }).eq("target", profile.target).eq("role_id", profile.role_id);
+        continue;
+      }
       const earlyAppState = profile.automation_state && typeof profile.automation_state === "object"
         ? profile.automation_state as Record<string, unknown> : {};
       const earlyInspect = earlyAppState.appInspect && typeof earlyAppState.appInspect === "object"
@@ -2433,7 +2466,7 @@ Deno.serve(async (request) => {
       const { data: latestProfile } = await client.from("phone_role_push_profiles")
         .select("enabled,next_due_at,last_user_at,quiet_until_at,recent_context,memory_context,automation_config,consecutive_unavailable")
         .eq("target", profile.target).eq("role_id", profile.role_id).maybeSingle();
-      if (!latestProfile?.enabled || profileTemporarilySuspended(latestProfile) || !activityQuietForThirtyMinutes(latestProfile) || !profileQuietPeriodEnded(latestProfile) || Date.parse(String(latestProfile.next_due_at || "")) > Date.now()) {
+      if (!latestProfile?.enabled || profileTemporarilySuspended(latestProfile) || !activityQuietForThirtyMinutes(latestProfile) || !profileQuietPeriodEnded(latestProfile) || Date.parse(String(latestProfile.next_due_at || "")) > Date.now() || await stardewSessionActive(client, profile)) {
         await recordRolePushAttempt(client, profile, "superseded", "profile-changed-while-generating", attemptStartedAt, String(latestProfile?.next_due_at || "") || null);
         await client.from("phone_role_push_profiles").update({ claimed_until: null, updated_at: new Date().toISOString() })
           .eq("target", profile.target).eq("role_id", profile.role_id);
