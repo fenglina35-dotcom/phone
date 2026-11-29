@@ -99,7 +99,11 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
    window.stardewPackets=[];window.stardewIssued=0;companionRpc=async(name,args)=>{stardewPackets.push(args);return args.p_action==='revoke'?{linked:false,cursor:0,events:[]}:args.p_action==='pair'?{linked:true,link:'11111111-2222-4333-8444-555555555555',token:(++stardewIssued).toString(16).padStart(64,'0'),cursor:0,events:[],audit:stardewAudit}:{linked:true,cursor:1,audit:stardewAudit,leaseUntil:'2090-01-01T00:00:00Z',status:{activity:'在家',place:'农场'},events:args.p_after===0?[{event:{id:'html_game_event_123456',kind:'assistant',text:'GAME_REPLY',time:1700000000000}}]:[]};};
    document.getElementById('gate')?.remove();APPRUN.cozyhome();
   });
-  await page.getByRole('heading',{name:'温馨小家',exact:true}).waitFor();await page.getByText('同步设置',{exact:true}).click();if(!await page.getByRole('button',{name:'生成配对码',exact:true}).count())throw Error(JSON.stringify(await page.evaluate(()=>({native:!!privateNativeAppOn(),gate:gateOK(),main:isMain(),role:!!getC(S.couple&&S.couple.cid),blocked:getC(S.couple&&S.couple.cid)?.blocked,deleted:getC(S.couple&&S.couple.cid)?.deleted,account:actId(),linked:companionState()?.linked,body:document.querySelector('.north-stardew')?.innerText})))) ;await page.getByRole('button',{name:'生成配对码',exact:true}).click();await page.waitForFunction(()=>!!document.getElementById('north-stardew-code'));
+  await page.getByRole('heading',{name:'温馨小家',exact:true}).waitFor();
+  await page.locator('details[data-stardew-panel="settings"]>summary').click();
+  await page.getByRole('button',{name:'生成配对码',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'生成配对码',exact:true}).click();
+  await page.waitForFunction(()=>!!document.getElementById('north-stardew-code'));
   const packet=await page.evaluate(()=>stardewPackets[0].p_packet);assert.deepEqual(packet,{wechatMemories:['KEEP_WECHAT_MEMORY'],cohabSummaries:['KEEP_COHAB_SUMMARY']});
   await page.getByRole('button',{name:'立即补传',exact:true}).click();await page.waitForFunction(()=>cohabData(S.couple.cid).msgs.some(m=>m.text==='GAME_REPLY'));
   const visible=await page.evaluate(()=>({count:cohabData(S.couple.cid).msgs.length,source:cohabData(S.couple.cid).msgs[0].source,bg:getComputedStyle(document.querySelector('.north-stardew')).backgroundColor,muted:roleOnlineProactiveBlocked(S.couple.cid)}));assert.equal(visible.count,1);assert.equal(visible.source,'stardew');assert.equal(visible.bg,'rgb(0, 0, 0)');assert.equal(visible.muted,true);
