@@ -81,7 +81,14 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
   await page.getByRole('button',{name:'立即补传',exact:true}).click();await page.waitForFunction(()=>cohabData(S.couple.cid).msgs.some(m=>m.text==='GAME_REPLY'));
   const visible=await page.evaluate(()=>({count:cohabData(S.couple.cid).msgs.length,source:cohabData(S.couple.cid).msgs[0].source,bg:getComputedStyle(document.querySelector('.north-stardew')).backgroundColor,muted:roleOnlineProactiveBlocked(S.couple.cid)}));assert.equal(visible.count,1);assert.equal(visible.source,'stardew');assert.equal(visible.bg,'rgb(0, 0, 0)');assert.equal(visible.muted,true);
   if(process.env.NORTH_STARDEW_SCREENSHOT)await page.screenshot({path:process.env.NORTH_STARDEW_SCREENSHOT,fullPage:true,animations:'disabled'});
-  for(const width of [320,430]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.querySelector('.north-stardew').scrollWidth<=document.documentElement.clientWidth),'narrow screen overflow');}
+  for(const width of [320,430]){
+   await page.setViewportSize({width,height:900});
+   const cover=await page.locator('.north-stardew-cover').boundingBox();
+   assert(Math.abs(cover.width-cover.height)<1,'cover must be square without side bars');
+   assert(await page.evaluate(()=>document.querySelector('.north-stardew').scrollWidth<=document.documentElement.clientWidth),'narrow screen overflow');
+  }
+  const iconLoaded=await page.evaluate(async()=>{const icon=new Image();icon.src=appIconPackAsset('cozyhome');await icon.decode();return icon.currentSrc===new URL('assets/stardew-cozy-cover.jpg',location.href).href&&icon.naturalWidth>0;});
+  assert(iconLoaded,'home entry uses the existing crab cover');
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });

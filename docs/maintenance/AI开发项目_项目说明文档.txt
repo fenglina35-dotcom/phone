@@ -2996,3 +2996,7 @@ PRIVATE_NOTIFICATION_FULL_TEXT_V1：已在真实sendAPNs受控回归复现旧实
 私人qvuahlqimcfgeoetosnl已应用202611290001和002，三RPC正文、双表RLS及两份迁移账本均读回一致，active仅服务端可执行。私人phone-role-push从55更新到56 ACTIVE/verify_jwt=false，七处可逆补丁叠加，下载源码SHA256为4420897439cfdcfb9ea071384401cb17a751312dc6cecb54fcc3ba54c5be57d9，共享策略字节不变；phone-shortcuts仍13 ACTIVE。无真实游戏/模型/通知造数测试。
 本人新确认保存退出、解锁且连接Mac后，系统先读回1.0.600/600，覆盖安装成功，再系统读回1.0.601/601并取得启动成功回执。只覆盖App，无存档恢复、旧Mac数据应用或设备数据同步。601页面、原角色/数据及游戏真实配对仍待本人检查，不能把系统启动当用户验收。Windows设置已有服务地址，下一步在手机同步设置复制私人服务地址和配对码，再在游戏B→小手机同步填写并验证。
 网页未推送，Mac未更新，Windows游戏未修改，真实完整备份仍未验收。保留原ZIP、导入Git提交、所有唯一签名包和预览/固定验证日志；清理本轮四张可重建测试图、空eight-chat及临时Git bundle，源码和用户数据未删除。三份维护文档均已检查；新增默认权限规则写入既有Bug修改规范TXT，历史DOCX解析问题保持另项处理。
+
+
+2026-11-28 私人小家封面外观调整（本地预览，尚未安装）：本人要求桌面小家入口改为页面已有螃蟹，去掉封面两侧多余黑条，只保留白色正方形。appIconPackAsset仅私人cozyhome引用assets/stardew-cozy-cover.jpg；未更换/重画图片或修改3D资源。原容器满宽而背景contain、末尾CSS覆盖黑底导致两侧留黑；改居中最大260px、aspect-ratio:1、白底并移除外描边和黑底覆盖。封面保留原20px圆角，其他按钮/同步卡片不改。PRIVATE_STARDEW_CRAB_COVER_V1进入永久保护。
+现有真实私人HTML回归先在旧实现复现cover must be square without side bars，修后320/430比例及无横向溢出、入口图片解码加载通过；连同源码生成/跨包helper/永久保护共1333项全部通过。只重建私人app.js，公开app.js未变；同步、存档、角色/账号和后台未修改。本轮仅本地预览，手机仍已安装601原包，未打新包/安装/发布网页。复用.codex_tmp/stardew-page-preview.png和固定验证日志，无新增图片或源码副本。已检查三份维护记录，本轮无新增工程规则，Bug修改规范不另追加。

@@ -2313,3 +2313,10 @@ test('manual-share backend hides local feature protocol before storage and when 
 test('private Stardew retains owner isolation, original 3D home and confirmed storage before cursor advancement',()=>{
  const base='native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/',runtime=read(base+'private-stardew-sync.js');assert(runtime.includes('PRIVATE_STARDEW_SYNC_V1'));assert(runtime.includes('companionRpc(\'phone_stardew_owner\''));assert(runtime.includes('const originalHome = APPRUN.cozyhome'));assert(runtime.includes('await saveNowAsync()'));assert(runtime.includes('currentBinding.root === b.root'));assert(read(base+'index.html').includes('private-stardew-sync.js'));assert(read(base+'小手机.html').includes('private-stardew-sync.js'));
 });
+
+
+test('private home keeps the crab entry and white square cover without black side bars',()=>{
+ const base='native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/';
+ assert(read(base+'private-stardew-sync.css').includes('PRIVATE_STARDEW_CRAB_COVER_V1'));
+ assert(read(base+'app.js').includes("if(key==='cozyhome')return 'assets/stardew-cozy-cover.jpg'"));
+});

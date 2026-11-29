@@ -20,10 +20,11 @@
 }
 .north-stardew button[aria-pressed="true"] { color: #fff; background: #0a84ff; border-color: #0a84ff; }
 .north-stardew-cover {
-  height: 240px;
-  height: clamp(155px, 35dvh, 260px);
-  border: 1px solid rgba(255,255,255,.24);
-  background: #f7f7f7 url('assets/stardew-cozy-cover.jpg') center / contain no-repeat;
+  /* PRIVATE_STARDEW_CRAB_COVER_V1: keep the white square, without side bars. */
+  width: min(100%, 260px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  background: #fafafa url('assets/stardew-cozy-cover.jpg') center / contain no-repeat;
 }
 .north-stardew-panel { margin-top: 12px; padding: 14px; background: #101012; border: 1px solid rgba(255,255,255,.24); }
 .north-stardew-panel p { margin: 7px 0 12px; }
@@ -32,4 +33,4 @@
 .north-stardew label { display: block; margin: 10px 0 4px; }
 .north-stardew input { width: 100%; color: inherit; background: #151517; padding: 8px; border: 1px solid #946e53; }
 
-.north-stardew button,.north-stardew a{border-radius:18px;min-height:40px;transition:opacity .12s,transform .12s}.north-stardew button:active{opacity:.72;transform:scale(.98)}.north-stardew-panel,.north-stardew-cover{border-radius:20px}.north-stardew input{box-sizing:border-box;min-width:0;border-radius:12px;overflow-wrap:anywhere}.north-stardew-panel{overflow-wrap:anywhere}.north-stardew-cover{background-color:#141416}@media(prefers-reduced-motion:reduce){.north-stardew button{transition:none}}
+.north-stardew button,.north-stardew a{border-radius:18px;min-height:40px;transition:opacity .12s,transform .12s}.north-stardew button:active{opacity:.72;transform:scale(.98)}.north-stardew-panel,.north-stardew-cover{border-radius:20px}.north-stardew input{box-sizing:border-box;min-width:0;border-radius:12px;overflow-wrap:anywhere}.north-stardew-panel{overflow-wrap:anywhere}@media(prefers-reduced-motion:reduce){.north-stardew button{transition:none}}

@@ -263,7 +263,7 @@ function appIconRimSet(tone){S.me=S.me||{};S.me.appIconRim=tone==='black'?'black
 //@@ web
 function appIconPackAsset(key){if(key==='album')return 'assets/app-icons/glass/'+appIconPack()+'/album.png?v=album20261005';const pack=appIconPack();const aliases={contacts:'couple',pixelhome:'tale',pet:'dread'},asset=aliases[key]||key;if(!APPDEFS[asset]&&!APPDEFS[key])return '';return 'assets/app-icons/glass/'+pack+'/'+asset+'.webp?v=20261008games';}
 //@@ private
-function appIconPackAsset(key){if(key==='album')return 'assets/app-icons/glass/'+appIconPack()+'/album.png?v=album20261005';if(key==='cozyhome')return 'games/cozy-home/icon.png';const pack=appIconPack();const aliases={contacts:'couple',pixelhome:'tale',pet:'dread'},asset=aliases[key]||key;if(!APPDEFS[asset]&&!APPDEFS[key])return '';return 'assets/app-icons/glass/'+pack+'/'+asset+'.webp?v=20261008games';}
+function appIconPackAsset(key){if(key==='album')return 'assets/app-icons/glass/'+appIconPack()+'/album.png?v=album20261005';if(key==='cozyhome')return 'assets/stardew-cozy-cover.jpg';const pack=appIconPack();const aliases={contacts:'couple',pixelhome:'tale',pet:'dread'},asset=aliases[key]||key;if(!APPDEFS[asset]&&!APPDEFS[key])return '';return 'assets/app-icons/glass/'+pack+'/'+asset+'.webp?v=20261008games';}
 //@@ end
 function appIconPackSet(pack){S.me=S.me||{};const next=['blue','pink','gray','black'].includes(pack)?pack:'black';S.me.appIconPack=next;S.me.uiMaterial='glass';S.me.theme='';glassWidgetAppearanceEnsure();applyGlassTheme();save();render();privateNativeStatusBarThemeSync(true);toast('已切换'+GLASS_ICON_PACKS[next]+'透明玻璃主题');}
 function privateNativeShellOn(){return typeof window!=='undefined'&&window.__SMALL_PHONE_PRIVATE__===true;}
