@@ -7,9 +7,16 @@ import os from 'node:os';
 import {createRequire} from 'node:module';
 import {read,PRIV_DIR} from './_helpers.mjs';
 const source=read(PRIV_DIR+'private-stardew-sync.js'),dataSource=read(PRIV_DIR+'stardew-sync-data.js');
+function auditFixture(now=Date.now()){
+ return {serverTime:new Date(now).toISOString(),packetRevision:7,availableMemories:40,availableSummaries:12,
+ gameContactAt:new Date(now-45000).toISOString(),
+ events:{total:128,dialogue:112,diary:16,lastEventAt:new Date(now-65000).toISOString()},
+ offered:{revision:7,at:new Date(now-50000).toISOString(),memories:40,summaries:12},
+ acknowledged:{revision:7,at:new Date(now-40000).toISOString(),memories:40,summaries:12}};
+}
 function runtime(){
  const c={id:'role',memory:['KEEP_MEMORY'],persona:'PRIVATE_PERSONA',summaries:[{text:'EXCLUDE_WECHAT_SUMMARY'}]},home={msgs:[],summaries:[{text:'KEEP_COHAB_SUMMARY'}]},calls=[],ls=new Map();let account='main',saveOK=true,hold=null,originalHomeCalls=0,issued=0;
- const ctx={Map,Set,Date,JSON,Math,Number,String,Array,Object,Intl,btoa,console,setInterval:()=>1,setTimeout:()=>1,
+ const ctx={Map,Set,Date,JSON,Math,Number,String,Array,Object,Intl,btoa,console,setInterval:()=>1,clearInterval:()=>{},setTimeout:()=>1,
  S:{couple:{cid:'role'},cohabitation:{homes:{role:home}}},actId:()=>account,getC:id=>id==='role'?c:null,cohabData:()=>home,
  privateNativeAppOn:()=>true,gateOK:()=>true,isMain:()=>true,companionState:()=>({linked:true}),cloudId:()=> 'fixture-owner',companionOwnerSecret:()=> 'fixture-secret',companionCloudURL:()=> 'https://private.example',companionHeaders:()=>({apikey:'fixture-anon'}),esc:v=>String(v||'').replaceAll('&','&amp;').replaceAll('\"','&quot;'),
  localStorage:{getItem:k=>ls.get(k)||null,setItem:(k,v)=>ls.set(k,v),removeItem:k=>ls.delete(k)},
@@ -48,9 +55,10 @@ test('real Stardew SQL protects owner scope, game tokens, deduplication and re-p
  alter default privileges in schema public grant all on tables to anon,authenticated;`);
  await db.exec(read('supabase/migrations/202611290001_phone_stardew_sync.sql'));
  await db.exec(read('supabase/migrations/202611290002_phone_stardew_private_acl.sql'));
+ await db.exec(read('supabase/migrations/202611290003_phone_stardew_sync_receipts.sql'));
  const owner=async(action,after=0,packet=null,secret='secret',role='role')=>(await db.query('select phone_stardew_owner($1,$2,$3,$4,$5,$6,$7::jsonb,$8) r',['owner',secret,'main',role,action,after,packet&&JSON.stringify(packet),'Asia/Shanghai'])).rows[0].r;
  await assert.rejects(owner('pair',0,null,'wrong'),/unauthorized/);await assert.rejects(db.query('select phone_stardew_owner($1,$2,$3,$4,$5)', ['yb_'+'x'.repeat(24),'b'.repeat(64),'main','role','pair']),/unauthorized/);const pair=await owner('pair');const session='11111111-1111-4111-8111-111111111111';
- const game=async(action,events=[],token=pair.token,link=pair.link)=>(await db.query('select phone_stardew_game($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8) r',[link,token,action,session,12,JSON.stringify(events),JSON.stringify({activity:'在家',place:'农场'}),-1])).rows[0].r;
+ const game=async(action,events=[],token=pair.token,link=pair.link,revision=-1)=>(await db.query('select phone_stardew_game($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8) r',[link,token,action,session,12,JSON.stringify(events),JSON.stringify({activity:'在家',place:'农场'}),revision])).rows[0].r;
  await assert.rejects(game('start',[],'f'.repeat(64)),/unauthorized/);await owner('sync',0,{wechatMemories:['memory'],cohabSummaries:['summary']});const start=await game('start');assert.deepEqual(start.packet,{wechatMemories:['memory'],cohabSummaries:['summary']});
  const event={id:'game_event_123456789',kind:'assistant',text:'GAME_REPLY',time:1700000000000,gameDate:'春季4日'};await game('sync',[event,event]);const got=await owner('sync');assert.equal(got.events.length,1);assert.equal((await owner('sync',got.cursor)).events.length,0);assert.equal((await owner('sync',0,null,'secret','other-role')).linked,false);
  await assert.rejects(owner('sync',0,{wechatMemories:[],cohabSummaries:[],apiKey:'forbidden'}),/invalid packet/);await assert.rejects(game('sync',[{...event,id:'invalid_event_12345678',kind:'system'}]),/invalid event/);
@@ -59,6 +67,17 @@ test('real Stardew SQL protects owner scope, game tokens, deduplication and re-p
  for(const role of ['anon','authenticated'])assert.equal((await db.query("select has_function_privilege($1,'phone_stardew_active(text,text)','execute') allowed",[role])).rows[0].allowed,false);
  assert.equal((await db.query("select has_function_privilege('service_role','phone_stardew_active(text,text)','execute') allowed")).rows[0].allowed,true);
  assert.equal((await db.query("select has_table_privilege('anon','phone_stardew_events','select') allowed")).rows[0].allowed,false);
+ const offered=await game('start',[],again.token,again.link);
+ const beforeAck=(await owner('sync')).audit;
+ assert.equal(beforeAck.events.total,1);assert.equal(beforeAck.offered.memories,1);assert.equal(beforeAck.acknowledged.at,null);
+ const diary={...event,id:'diary_receipt_123456789',kind:'diary'};
+ await game('sync',[diary,diary],again.token,again.link,offered.packetRevision);
+ const receipt=(await owner('sync')).audit;
+ assert.equal(receipt.events.total,2);assert.equal(receipt.events.dialogue,1);assert.equal(receipt.events.diary,1);
+ assert.equal(receipt.acknowledged.revision,offered.packetRevision);assert.equal(receipt.acknowledged.memories,1);assert(receipt.gameContactAt);
+ for(const role of ['anon','authenticated'])assert.equal((await db.query("select has_function_privilege($1,'phone_stardew_game_core_v1(uuid,text,text,uuid,integer,jsonb,jsonb,bigint)','execute') allowed",[role])).rows[0].allowed,false);
+ await owner('revoke');const newPair=await owner('pair');
+ assert.equal(newPair.audit.acknowledged.at,null);assert.equal(newPair.audit.events.total,2);
  }finally{await db.close();}
 });
 
@@ -73,7 +92,11 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
   await page.evaluate(()=>{
    const c=S.contacts[0];S.couple={cid:c.id};S.me.locked=false;S.jail=null;c.memory=['KEEP_WECHAT_MEMORY'];c.persona='EXCLUDE_PERSONA';c.summaries=[{text:'EXCLUDE_WECHAT_SUMMARY'}];const d=cohabData(c.id);d.summaries=[{text:'KEEP_COHAB_SUMMARY'}];d.msgs=[];
    window.__SMALL_PHONE_PRIVATE__=true;window.__SMALL_PHONE_DEVICE_SYNC_RETIRED__=true;window.SmallPhoneNative={request:async()=>({})};gateOK=()=>true;companionState=()=>({linked:true});cloudId=()=> 'fixture-owner';companionOwnerSecret=()=> 'fixture-secret';companionCloudURL=()=> 'https://private.example';companionHeaders=()=>({apikey:'fixture-anon'});saveNowAsync=async()=>true;uiConfirm=async()=>true;
-   window.stardewPackets=[];window.stardewIssued=0;companionRpc=async(name,args)=>{stardewPackets.push(args);return args.p_action==='revoke'?{linked:false,cursor:0,events:[]}:args.p_action==='pair'?{linked:true,link:'11111111-2222-4333-8444-555555555555',token:(++stardewIssued).toString(16).padStart(64,'0'),cursor:0,events:[]}:{linked:true,cursor:1,leaseUntil:'2090-01-01T00:00:00Z',status:{activity:'在家',place:'农场'},events:args.p_after===0?[{event:{id:'html_game_event_123456',kind:'assistant',text:'GAME_REPLY',time:1700000000000}}]:[]};};
+   window.stardewAudit={serverTime:new Date().toISOString(),packetRevision:7,availableMemories:40,availableSummaries:12,
+    gameContactAt:new Date(Date.now()-45000).toISOString(),events:{total:128,dialogue:112,diary:16,lastEventAt:new Date(Date.now()-65000).toISOString()},
+    offered:{revision:7,at:new Date(Date.now()-50000).toISOString(),memories:40,summaries:12},
+    acknowledged:{revision:7,at:new Date(Date.now()-40000).toISOString(),memories:40,summaries:12}};
+   window.stardewPackets=[];window.stardewIssued=0;companionRpc=async(name,args)=>{stardewPackets.push(args);return args.p_action==='revoke'?{linked:false,cursor:0,events:[]}:args.p_action==='pair'?{linked:true,link:'11111111-2222-4333-8444-555555555555',token:(++stardewIssued).toString(16).padStart(64,'0'),cursor:0,events:[],audit:stardewAudit}:{linked:true,cursor:1,audit:stardewAudit,leaseUntil:'2090-01-01T00:00:00Z',status:{activity:'在家',place:'农场'},events:args.p_after===0?[{event:{id:'html_game_event_123456',kind:'assistant',text:'GAME_REPLY',time:1700000000000}}]:[]};};
    document.getElementById('gate')?.remove();APPRUN.cozyhome();
   });
   await page.getByRole('heading',{name:'温馨小家',exact:true}).waitFor();await page.getByText('同步设置',{exact:true}).click();if(!await page.getByRole('button',{name:'生成配对码',exact:true}).count())throw Error(JSON.stringify(await page.evaluate(()=>({native:!!privateNativeAppOn(),gate:gateOK(),main:isMain(),role:!!getC(S.couple&&S.couple.cid),blocked:getC(S.couple&&S.couple.cid)?.blocked,deleted:getC(S.couple&&S.couple.cid)?.deleted,account:actId(),linked:companionState()?.linked,body:document.querySelector('.north-stardew')?.innerText})))) ;await page.getByRole('button',{name:'生成配对码',exact:true}).click();await page.waitForFunction(()=>!!document.getElementById('north-stardew-code'));
@@ -130,6 +153,32 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
   if(process.env.NORTH_STARDEW_SCREENSHOT)await page.screenshot({path:process.env.NORTH_STARDEW_SCREENSHOT,animations:'disabled'});
   const iconLoaded=await page.evaluate(async()=>{const icon=new Image();icon.src=appIconPackAsset('cozyhome');await icon.decode();return icon.currentSrc===new URL('assets/stardew-cozy-cover.jpg',location.href).href&&icon.naturalWidth>0;});
   assert(iconLoaded,'home entry uses the existing crab cover');
+  assert.match(await page.locator('.north-stardew-metrics').innerText(),/128/);
+  assert.match(await page.locator('.north-stardew-metrics').innerText(),/52/);
+  assert.match(await page.locator('.north-stardew-delivery').innerText(),/已确认收到/);
+  const beforeTick=await page.locator('[data-stardew-audit-time="lastSync"]').innerText();
+  await page.waitForFunction(previous=>document.querySelector('[data-stardew-audit-time="lastSync"]').textContent!==previous,beforeTick);
+  for(let n=0;n<25;n++)await page.evaluate(()=>NorthStardewApp.sync('sync',true));
+  await page.locator('details[data-stardew-panel="records"]>summary').click();
+  assert.equal(await page.locator('.north-stardew-log li').count(),20);
+  const recordsHeight=await page.locator('.north-stardew-record-body').evaluate(el=>el.getBoundingClientRect().height);
+  assert(recordsHeight<=240.5,'expanded history has a bounded scroll area');
+  await page.evaluate(()=>NorthStardewApp.sync('sync'));
+  assert(await page.locator('details[data-stardew-panel="records"]').evaluate(el=>el.open));
+  assert(await page.locator('details[data-stardew-panel="settings"]').evaluate(el=>el.open));
+  for(const width of [320,430]){
+   await page.setViewportSize({width,height:568});
+   assert(await page.evaluate(()=>document.querySelector('.north-stardew').scrollWidth<=document.documentElement.clientWidth),'audit never causes horizontal overflow');
+  }
+  if(process.env.NORTH_STARDEW_SCREENSHOT){
+   await page.setViewportSize({width:430,height:900});
+   await page.locator('details[data-stardew-panel="records"]').evaluate(el=>{el.open=false;});
+   await page.locator('details[data-stardew-panel="settings"]').evaluate(el=>{el.open=false;});
+   await pane.evaluate(el=>{el.scrollTop=180;});
+   await page.waitForFunction(()=>!document.getElementById('toast').classList.contains('show'));
+   await page.screenshot({path:process.env.NORTH_STARDEW_SCREENSHOT,animations:'disabled'});
+   await page.locator('details[data-stardew-panel="settings"]').evaluate(el=>{el.open=true;});
+  }
   const firstCode=await page.locator('#north-stardew-code').inputValue();
   await page.evaluate(()=>{
    const original=companionRpc;window.stardewHeld=false;
@@ -153,6 +202,10 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
   await page.waitForFunction(()=>document.getElementById('north-stardew-operation')?.textContent==='已生成新的配对码');
   const renewed=await page.locator('#north-stardew-code').inputValue();assert.notEqual(firstCode,renewed);
   await page.locator('#north-stardew-code').focus();
+  const previousFocusSync=Number(await page.locator('[data-stardew-audit-time="lastSync"]').getAttribute('data-stardew-since'));
+  await page.evaluate(()=>NorthStardewApp.sync('sync'));
+  await page.waitForFunction(previous=>Number(document.querySelector('[data-stardew-audit-time="lastSync"]').getAttribute('data-stardew-since'))>previous,previousFocusSync);
+  assert(await page.locator('#north-stardew-code').evaluate(el=>document.activeElement===el),'freshness updates preserve the code input focus');
   await page.evaluate(()=>NorthStardewApp.sync('revoke',true));
   assert.equal(await page.locator('#north-stardew-code').count(),0,'confirmed revoke clears even a focused code field');
   assert.deepEqual(errors,[]);
@@ -234,4 +287,48 @@ test('confirmed revocation clears a focused code field as well as in-memory stat
  await r.ctx.NorthStardewApp.sync('revoke',true);
  assert.equal(field.value,'','the visible old code must be cleared even while focused');
  assert(!r.ctx.NorthStardewApp.markup().includes('value="NS1.'));
+});
+
+
+test('audit counters and timing are explicit, bounded, private and kept only after successful synchronization',async()=>{
+ const r=runtime(),original=r.ctx.companionRpc;
+ r.ctx.companionRpc=async(...args)=>({...await original(...args),audit:{...auditFixture(),token:'NEVER_CACHE_TOKEN'}});
+ await r.ctx.NorthStardewApp.sync('pair',true);
+ await r.ctx.NorthStardewApp.sync('sync',true);
+ const markup=r.ctx.NorthStardewApp.markup();
+ assert(markup.includes('游戏传回记录'));assert(markup.includes('128'));assert(markup.includes('52'));
+ assert(markup.includes('游戏已确认收到'));assert(markup.includes('手机上次同步'));
+ for(let i=0;i<25;i++)await r.ctx.NorthStardewApp.sync('sync',true);
+ let cache=JSON.parse([...r.ls.entries()].find(([key])=>key.startsWith('north-stardew-audit:'))[1]);
+ assert.equal(cache.history.length,20);assert.equal(cache.audit.events.total,128);
+ assert(!JSON.stringify(cache).includes('NEVER_CACHE_TOKEN'));assert(!JSON.stringify(cache).includes('KEEP_MEMORY'));
+ const last=cache.lastSyncAt;r.ctx.companionRpc=async()=>{throw Error('controlled offline');};
+ await r.ctx.NorthStardewApp.sync('sync',true);
+ cache=JSON.parse([...r.ls.entries()].find(([key])=>key.startsWith('north-stardew-audit:'))[1]);
+ assert.equal(cache.lastSyncAt,last);assert.equal(cache.history.at(-1).kind,'error');
+ r.setAccount('another-account');
+ assert(!r.ctx.NorthStardewApp.markup().includes('128'),'another account never inherits receipt totals');
+});
+
+test('audit time labels and stale read receipts never imply game receipt or reset failed sync freshness',()=>{
+ const r=runtime(),data=r.ctx.NorthStardewData,now=Date.now();
+ assert.equal(data.relativeTime(null,now),'尚无记录');
+ assert.equal(data.relativeTime(now-65000,now),'1 分 5 秒前');
+ assert.equal(data.relativeTime(now-3665000,now),'1 小时 1 分前');
+ assert.equal(data.relativeTime(now+600000,now),'时间待校准');
+ const incomplete=auditFixture();incomplete.events.total=3;assert.equal(data.normalizeAudit(incomplete),null);
+ const onlyOffered=data.normalizeAudit({...auditFixture(),acknowledged:{revision:-1,at:null,memories:0,summaries:0}});
+ assert.equal(onlyOffered.acknowledged.at,null);
+});
+
+
+test('an externally revoked pairing is not recorded as a fresh successful data sync',async()=>{
+ const r=runtime();await r.ctx.NorthStardewApp.sync('pair',true);await r.ctx.NorthStardewApp.sync('sync',true);
+ const key=[...r.ls.keys()].find(k=>k.startsWith('north-stardew-audit:'));
+ const saved=JSON.parse(r.ls.get(key)).lastSyncAt;
+ await new Promise(resolve=>setTimeout(resolve,5));
+ r.ctx.companionRpc=async()=>({linked:false});
+ await r.ctx.NorthStardewApp.sync('sync');
+ const cache=JSON.parse(r.ls.get(key));assert.equal(cache.lastSyncAt,saved);
+ assert.equal(cache.history.at(-1).kind,'revoke');
 });

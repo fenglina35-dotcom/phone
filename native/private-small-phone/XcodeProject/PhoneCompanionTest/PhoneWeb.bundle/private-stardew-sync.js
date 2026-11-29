@@ -3,7 +3,7 @@ window.NorthStardewApp = (() => {
     'use strict';
     const stateByRole = new Map();
     const oldHomeUrl = 'https://cozy-home-island-private.fenglinafeng328.chatgpt.site';
-    let timer;
+    let timer, clockTimer;
     let homeMode = 'stardew';
 
     const originalHome = APPRUN.cozyhome;
@@ -18,8 +18,24 @@ window.NorthStardewApp = (() => {
         return {role, account, owner, resetAt, root:S, home:cohabData(role), key:account+':'+role+':'+owner.target+':'+resetAt};
     }
 
+    function loadAuditCache(key) {
+        try {
+            const paired = localStorage.getItem('north-stardew-linked:'+key) === '1';
+            const text = localStorage.getItem('north-stardew-audit:'+key) || 'null';
+            if (text.length > 32768) return {paired};
+            const value = JSON.parse(text);
+            if (!value || value.v !== 1) return {paired};
+            return {paired,audit:NorthStardewData.normalizeAudit(value.audit),
+                lastSyncAt:NorthStardewData.auditTime(value.lastSyncAt),
+                history:(Array.isArray(value.history)?value.history:[]).filter(row =>
+                    row && ['sync','pair','revoke','error','online','offline','packet'].includes(row.kind) &&
+                    NorthStardewData.auditTime(row.at) && Number.isSafeInteger(row.incoming) && row.incoming >= 0
+                ).slice(-20).map(row=>({kind:row.kind,at:row.at,incoming:row.incoming}))};
+        } catch (_) { return {}; }
+    }
+
     function session(key) {
-        if (!stateByRole.has(key)) stateByRole.set(key, { snapshot: null, sending: false, packet: '', paired: false, error: '', queue: [], draining: false, active: null, message: '' });
+        if (!stateByRole.has(key)) stateByRole.set(key, { snapshot: null, sending: false, packet: '', paired: false, error: '', queue: [], draining: false, active: null, message: '', audit:null, lastSyncAt:null, history:[], ...loadAuditCache(key) });
         return stateByRole.get(key);
     }
 
@@ -38,14 +54,18 @@ window.NorthStardewApp = (() => {
 
     function redraw(role, refreshCohab, force = false) {
         if (cur().p === 'stardewhome') {
-            const settings = document.querySelector('.north-stardew details');
+            const settings = document.querySelector('.north-stardew details[data-stardew-panel="settings"]');
             const wasOpen = settings && settings.open;
+            const records = document.querySelector('.north-stardew details[data-stardew-panel="records"]');
+            const recordsOpen = records && records.open;
             const scroller = document.querySelector('.north-stardew');
             const scrollTop = scroller ? scroller.scrollTop : 0;
             if (!force && settings && document.activeElement && settings.contains(document.activeElement) && document.activeElement.id === 'north-stardew-code') return;
             render();
-            const refreshedSettings = document.querySelector('.north-stardew details');
+            const refreshedSettings = document.querySelector('.north-stardew details[data-stardew-panel="settings"]');
             if (wasOpen && refreshedSettings) refreshedSettings.setAttribute('open', '');
+            const refreshedRecords = document.querySelector('.north-stardew details[data-stardew-panel="records"]');
+            if (recordsOpen && refreshedRecords) refreshedRecords.setAttribute('open','');
             const refreshedScroller = document.querySelector('.north-stardew');
             if (refreshedScroller) refreshedScroller.scrollTop = scrollTop;
         }
@@ -58,6 +78,141 @@ window.NorthStardewApp = (() => {
         else localStorage.removeItem('north-stardew-linked:' + key);
     }
 
+    /* PRIVATE_STARDEW_SYNC_AUDIT_V1 */
+    function recordAudit(b, state, action, response, incoming, manual, previous) {
+        if (!stardewBindingStillCurrent(b) || action === 'leave') return;
+        const next = NorthStardewData.normalizeAudit(response && response.audit), old = state.audit;
+        if (next) state.audit = next;
+        if ((action === 'sync' || action === 'pair') && response && response.linked === true) state.lastSyncAt = Date.now();
+        let kind = action === 'sync' && response && response.linked === false ? 'revoke' : action;
+        if (kind === 'sync' && !manual && incoming === 0 && state.history.length) {
+            const wasOnline = NorthStardewData.active(previous), online = NorthStardewData.active(response);
+            kind = wasOnline !== online ? (online?'online':'offline') :
+                next && old && next.packetRevision !== old.packetRevision ? 'packet' : '';
+        }
+        if (kind) {
+            const row = {kind,at:Date.now(),incoming};
+            const last = state.history[state.history.length-1];
+            if (kind === 'error' && last && last.kind === 'error') state.history[state.history.length-1] = row;
+            else state.history.push(row);
+            state.history = state.history.slice(-20);
+        }
+        try {
+            localStorage.setItem('north-stardew-audit:'+b.key,JSON.stringify({
+                v:1,audit:state.audit,lastSyncAt:state.lastSyncAt,history:state.history
+            }));
+            state.auditCacheFailed = false;
+        } catch (_) { state.auditCacheFailed = true; }
+    }
+
+    function connectionText(state) {
+        if (state && state.snapshot) return state.snapshot.linked ?
+            (state.error?'已配对 · 连接待核对':NorthStardewData.active(state.snapshot)?'已连接 · 游戏在线':'已配对 · 游戏暂离线') : '尚未连接游戏';
+        return state && state.paired ? '正在核对连接…' : '尚未连接游戏';
+    }
+
+    function stamp(value) {
+        const time = NorthStardewData.auditTime(value);
+        return time ? new Date(time).toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',
+            hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}) : '尚无记录';
+    }
+
+    function since(value, field) {
+        const time = NorthStardewData.auditTime(value);
+        return '<span'+(field?' data-stardew-audit-time="'+field+'"':'')+' data-stardew-since="'+(time||'')+'">'+esc(NorthStardewData.relativeTime(time))+'</span>';
+    }
+
+    function deliveryStatus(audit) {
+        let delivery = '等待下一次游戏读取回执';
+        if (audit) {
+            const acknowledged = audit.acknowledged, offered = audit.offered;
+            if (acknowledged.at && acknowledged.revision === audit.packetRevision) delivery = '游戏已确认收到当前记忆与总结';
+            else if (offered.at && offered.revision === audit.packetRevision) delivery = '已向游戏提供，等待读取确认';
+            else if (acknowledged.at) delivery = '有新内容等待游戏接收';
+        }
+        return delivery;
+    }
+
+    function auditMarkup(state) {
+        const audit = state && state.audit, total = audit ? audit.events.total : null;
+        const amount = value => value === null ? '—' : value.toLocaleString('zh-CN');
+        const history = state && state.history || [];
+        const titles = {sync:'同步成功',pair:'配对已更新',revoke:'配对已解除',error:'同步未完成',
+            online:'游戏已连接',offline:'游戏已离线',packet:'手机提供内容已更新'};
+        const delivery = deliveryStatus(audit);
+        return '<div class="north-stardew-audit"><div class="north-stardew-metrics">'+
+            '<div><span>游戏传回记录</span><strong><span data-stardew-metric="events">'+amount(total)+'</span><small> 条</small></strong><p data-stardew-breakdown="events">'+
+            (audit?'对话 '+amount(audit.events.dialogue)+' · 日记 '+amount(audit.events.diary):'等待首次统计')+'</p></div>'+
+            '<div><span>手机提供内容</span><strong><span data-stardew-metric="provided">'+amount(audit?audit.availableMemories+audit.availableSummaries:null)+'</span><small> 条</small></strong><p data-stardew-breakdown="provided">'+
+            (audit?'记忆 '+amount(audit.availableMemories)+' · 总结 '+amount(audit.availableSummaries):'等待首次统计')+'</p></div></div>'+
+            '<p class="north-stardew-delivery">'+esc(delivery)+'</p>'+
+            '<div class="north-stardew-freshness"><span>手机上次同步</span><b>'+since(state && state.lastSyncAt,'lastSync')+'</b>'+
+            '<time data-stardew-audit-stamp="lastSync">'+esc(stamp(state && state.lastSyncAt))+'</time>'+
+            '<span>游戏上次联络</span><b>'+since(audit && audit.gameContactAt,'gameContact')+'</b></div>'+
+            '<details data-stardew-panel="records"><summary>同步记录<span>最近 '+history.length+' 条</span></summary>'+
+            '<div class="north-stardew-record-body">'+
+            '<dl><dt>游戏最近联络</dt><dd>'+since(audit && audit.gameContactAt,'gameContact')+'<small data-stardew-audit-stamp="gameContact">'+esc(stamp(audit && audit.gameContactAt))+'</small></dd>'+
+            '<dt>最近游戏数据</dt><dd>'+since(audit && audit.events.lastEventAt,'lastEvent')+'<small data-stardew-audit-stamp="lastEvent">'+esc(stamp(audit && audit.events.lastEventAt))+'</small></dd>'+
+            '<dt>游戏读取确认</dt><dd>'+since(audit && audit.acknowledged.at,'acknowledged')+'<small data-stardew-ack-count>'+
+            (audit && audit.acknowledged.at?'确认收到 '+amount(audit.acknowledged.memories+audit.acknowledged.summaries)+' 条':'尚未收到读取回执')+'</small></dd></dl>'+
+            '<p class="north-stardew-audit-note">游戏记录为云端去重后累计数量；手机提供内容为当前记忆与总结。</p>'+
+            (state && state.auditCacheFailed?'<p class="north-stardew-audit-note">本次记录暂未保存在本机。</p>':'')+
+            '<ol class="north-stardew-log">'+history.slice().reverse().map(row=>'<li><time>'+esc(stamp(row.at))+
+                '</time><span>'+esc(titles[row.kind]||'同步记录')+(row.kind==='sync'?' · 本次入库 '+amount(row.incoming)+' 条':'')+'</span></li>').join('')+'</ol>'+
+            '</div></details></div>';
+    }
+
+    function refreshAuditClock() {
+        if (cur().p !== 'stardewhome' || document.visibilityState !== 'visible') {
+            if (clockTimer) clearInterval(clockTimer);
+            clockTimer = null;
+            return;
+        }
+        const b = binding(), state = b ? session(b.key) : null, audit = state && state.audit;
+        const times = {lastSync:state && state.lastSyncAt,gameContact:audit && audit.gameContactAt,
+            lastEvent:audit && audit.events.lastEventAt,acknowledged:audit && audit.acknowledged.at};
+        document.querySelectorAll('[data-stardew-since]').forEach(node=>{
+            const field = node.getAttribute('data-stardew-audit-time');
+            if (field) node.setAttribute('data-stardew-since',times[field]||'');
+            const text = NorthStardewData.relativeTime(Number(node.getAttribute('data-stardew-since'))||null);
+            if (node.textContent !== text) node.textContent = text;
+        });
+        document.querySelectorAll('[data-stardew-audit-stamp]').forEach(node=>{
+            const text = stamp(times[node.getAttribute('data-stardew-audit-stamp')]);
+            if (node.textContent !== text) node.textContent = text;
+        });
+        const textValues = {
+            events:audit?audit.events.total.toLocaleString('zh-CN'):'—',
+            provided:audit?(audit.availableMemories+audit.availableSummaries).toLocaleString('zh-CN'):'—'
+        };
+        document.querySelectorAll('[data-stardew-metric]').forEach(node=>{
+            const text = textValues[node.getAttribute('data-stardew-metric')];
+            if (node.textContent !== text) node.textContent = text;
+        });
+        const breakdowns = {
+            events:audit?'对话 '+audit.events.dialogue.toLocaleString('zh-CN')+' · 日记 '+audit.events.diary.toLocaleString('zh-CN'):'等待首次统计',
+            provided:audit?'记忆 '+audit.availableMemories.toLocaleString('zh-CN')+' · 总结 '+audit.availableSummaries.toLocaleString('zh-CN'):'等待首次统计'
+        };
+        document.querySelectorAll('[data-stardew-breakdown]').forEach(node=>{
+            const text = breakdowns[node.getAttribute('data-stardew-breakdown')];
+            if (node.textContent !== text) node.textContent = text;
+        });
+        const ackCount = document.querySelector('[data-stardew-ack-count]');
+        if (ackCount) {
+            const text = audit && audit.acknowledged.at ? '确认收到 '+
+                (audit.acknowledged.memories+audit.acknowledged.summaries).toLocaleString('zh-CN')+' 条' : '尚未收到读取回执';
+            if (ackCount.textContent !== text) ackCount.textContent = text;
+        }
+        const delivery = document.querySelector('.north-stardew-delivery');
+        if (delivery && delivery.textContent !== deliveryStatus(audit)) delivery.textContent = deliveryStatus(audit);
+        const node = document.getElementById('north-stardew-connection');
+        if (b && node && node.textContent !== connectionText(state)) node.textContent = connectionText(state);
+    }
+
+    function startAuditClock() {
+        if (!clockTimer && document.visibilityState === 'visible') clockTimer = setInterval(refreshAuditClock,1000);
+    }
+
     /* PRIVATE_STARDEW_MANUAL_QUEUE_V1: manual intent survives background work. */
     function operationLabel(action) {
         return action === 'pair' ? '生成配对码' : action === 'revoke' ? '解除配对' : '立即同步';
@@ -68,7 +223,7 @@ window.NorthStardewApp = (() => {
         if (!stardewBindingStillCurrent(b)) return;
         const node = document.getElementById('north-stardew-operation');
         if (node) { node.textContent = message; node.hidden = !message; }
-        const settings = document.querySelector('.north-stardew details');
+        const settings = document.querySelector('.north-stardew details[data-stardew-panel="settings"]');
         if (settings) settings.querySelectorAll('[data-stardew-action]').forEach(button => {
             const action = button.getAttribute('data-stardew-action');
             button.setAttribute('aria-busy', String(!!state.active && state.active.action === action ||
@@ -188,6 +343,7 @@ window.NorthStardewApp = (() => {
             }
 
             if (action === 'leave' || action === 'revoke') {
+                if (action === 'revoke') recordAudit(b,state,action,response,0,manual,previous);
                 if (manual) operationStatus(b,state,'已解除配对');
                 redraw(b.role, false, manual || !state.paired);
                 return true;
@@ -211,6 +367,10 @@ window.NorthStardewApp = (() => {
                 if (action !== 'sync' || (!page.events || page.events.length !== 50) || !advanced) break;
                 page = await rpc(b, 'sync', cursor, null);
             } while (page.linked);
+            if (!stardewBindingStillCurrent(b)) return false;
+            state.snapshot = page;
+            if (page.linked === false) { state.paired = false; state.code = ''; rememberPaired(b.key,false); }
+            recordAudit(b,state,action,page,imported,manual,previous);
             if (manual && action === 'sync')
                 toast(state.paired ? (imported ? '已同步 ' + imported + ' 条记录' : '已同步到最新') : '请先连接游戏');
             const statusChanged = NorthStardewData.active(previous) !== NorthStardewData.active(response) ||
@@ -221,6 +381,7 @@ window.NorthStardewApp = (() => {
         } catch (error) {
             if (!stardewBindingStillCurrent(b)) return;
             state.error = String(error.message || error);
+            recordAudit(b,state,'error',null,0,manual,state.snapshot);
             if (action === 'pair') {
                 state.code = '';
                 state.paired = false;
@@ -263,6 +424,7 @@ window.NorthStardewApp = (() => {
     function open() {
         homeMode = 'stardew';
         go('stardewhome');
+        startAuditClock();
         void sync();
     }
 
@@ -295,11 +457,12 @@ window.NorthStardewApp = (() => {
             (homeMode === '3d' ? '<div class="north-stardew-panel"><a href="' + oldHomeUrl +
                 '" target="_blank" rel="noopener noreferrer">打开 3D 温馨小家</a></div>' :
                 '<div class="north-stardew-cover" aria-hidden="true"></div><div class="north-stardew-panel">' +
-                '<strong>' + (active ? '游戏同步中' : snapshot && snapshot.linked ? '同步已暂停' : '尚未连接游戏') +
+                '<strong id="north-stardew-connection">' + esc(connectionText(state)) +
                 '</strong><p>' + esc(status(b && b.role) || '从游戏的 B 键日志页开启同步。') + '</p>' +
+                auditMarkup(state) +
                 (b ? '<div class="north-stardew-actions"><button type="button" onclick="NorthStardewApp.sync(\'sync\',true)">立即补传</button>' +
                 '<button type="button" onclick="NorthStardewApp.cohab()">共同生活</button></div>' : '') +
-                '<details><summary>同步设置</summary><p>在游戏的 B → 小手机同步填写下方私人服务地址，再粘贴配对码。游戏继续使用它自己的角色设定和模型。</p>' +
+                '<details data-stardew-panel="settings"><summary>同步设置</summary><p>在游戏的 B → 小手机同步填写下方私人服务地址，再粘贴配对码。游戏继续使用它自己的角色设定和模型。</p>' +
                 (b ? '<label for="north-stardew-url">私人服务地址</label><input id="north-stardew-url" readonly value="'+esc(companionCloudURL())+'" onfocus="this.select()">' : '') +
                 (b ? '<div class="north-stardew-actions"><button type="button" onclick="NorthStardewApp.copyConnection(\'url\')">复制地址</button>' +
                 '<button type="button" data-stardew-action="pair" onclick="NorthStardewApp.sync(\'pair\',true)">生成配对码</button>' +
@@ -317,6 +480,8 @@ window.NorthStardewApp = (() => {
             if (document.visibilityState === 'visible') void sync();
         }, 18000);
         document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && cur().p === 'stardewhome') startAuditClock();
+            else if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
             void sync(document.visibilityState === 'visible' ? 'sync' : 'leave');
         });
         void sync();

@@ -2330,3 +2330,12 @@ test('private Stardew manual pairing survives background work and reports progre
  assert(s.includes('PRIVATE_STARDEW_MANUAL_QUEUE_V1'));assert(s.includes('enqueueManual(b,state,action)'));
  assert(s.includes('north-stardew-operation'));assert(s.includes('manual || !state.paired'));
 });
+
+
+test('private Stardew audit keeps scoped receipt counters, explicit freshness and bounded history',()=>{
+ const base='native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/';
+ assert(read(base+'private-stardew-sync.js').includes('PRIVATE_STARDEW_SYNC_AUDIT_V1'));
+ assert(read(base+'stardew-sync-data.js').includes('PRIVATE_STARDEW_AUDIT_V1'));
+ assert(read(base+'private-stardew-sync.css').includes('PRIVATE_STARDEW_AUDIT_LAYOUT_V1'));
+ assert(read('supabase/migrations/202611290003_phone_stardew_sync_receipts.sql').includes('PRIVATE_STARDEW_SYNC_RECEIPTS_V1'));
+});

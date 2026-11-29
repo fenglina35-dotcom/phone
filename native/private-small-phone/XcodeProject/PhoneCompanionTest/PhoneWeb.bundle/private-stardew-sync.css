@@ -42,3 +42,30 @@
 .north-stardew input { width: 100%; color: inherit; background: #151517; padding: 8px; border: 1px solid #946e53; }
 
 .north-stardew button,.north-stardew a{border-radius:18px;min-height:40px;transition:opacity .12s,transform .12s}.north-stardew button:active{opacity:.72;transform:scale(.98)}.north-stardew-panel,.north-stardew-cover{border-radius:20px}.north-stardew input{box-sizing:border-box;min-width:0;border-radius:12px;overflow-wrap:anywhere}.north-stardew-panel{overflow-wrap:anywhere}@media(prefers-reduced-motion:reduce){.north-stardew button{transition:none}}
+
+/* PRIVATE_STARDEW_AUDIT_LAYOUT_V1 */
+.north-stardew-audit { margin: 12px 0; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.16); min-width: 0; }
+.north-stardew-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.north-stardew-metrics>div { min-width: 0; }
+.north-stardew-metrics>div+div { border-left: 1px solid rgba(255,255,255,.14); padding-left: 12px; }
+.north-stardew-metrics>div>span { display: block; color: #b9b9c0; font-size: 12px; }
+.north-stardew-metrics strong { display: block; font-size: clamp(18px,5vw,24px); line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.north-stardew-metrics small { font-size: 12px; font-weight: 400; }
+.north-stardew-metrics p,.north-stardew-panel .north-stardew-delivery { margin: 4px 0 8px; color: #b9b9c0; font-size: 12px; line-height: 1.6; }
+.north-stardew-freshness { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 4px 8px; font-size: 13px; margin-top: 8px; }
+.north-stardew-freshness>b { text-align: right; font-variant-numeric: tabular-nums; }
+.north-stardew-freshness>time { grid-column: 1/-1; color: #b9b9c0; font-size: 12px; }
+.north-stardew-audit summary { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; min-height: 32px; align-items: center; }
+.north-stardew-audit summary>span { color: #b9b9c0; font-size: 12px; font-weight: 400; }
+.north-stardew-record-body { max-height: 240px; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding-right: 4px; margin-top: 8px; }
+.north-stardew-record-body dl { display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.4fr); gap: 10px; font-size: 12px; line-height: 1.6; }
+.north-stardew-record-body dd { min-width: 0; }
+.north-stardew-record-body dd small { display: block; color: #b9b9c0; }
+.north-stardew-panel .north-stardew-audit-note { font-size: 11px; line-height: 1.6; color: #b9b9c0; margin: 10px 0; }
+.north-stardew-log { list-style: none; margin: 0; padding: 0; }
+.north-stardew-log li { padding: 8px 0; border-top: 1px solid rgba(255,255,255,.1); font-size: 12px; line-height: 1.6; }
+.north-stardew-log li time { display: block; color: #b9b9c0; font-size: 11px; }
+
+.north-stardew-audit summary>span { margin-left: auto; }
+.north-stardew-audit summary::after { content: '⌄'; font-size: 16px; color: #d7d7dd; }
+.north-stardew-audit details[open]>summary::after { transform: rotate(180deg); }

@@ -57,5 +57,54 @@
         return [limit(status.activity, 70), limit(status.place, 70)].filter(Boolean).join(' · ');
     }
 
-    return { importEvents, makePacket, active, statusText };
+    /* PRIVATE_STARDEW_AUDIT_V1: only receipt metadata, never credentials or message text. */
+    function auditCount(value, minimum = 0) {
+        return Number.isSafeInteger(value) && value >= minimum ? value : null;
+    }
+
+    function auditTime(value) {
+        if (value == null || value === '') return null;
+        const time = typeof value === 'number' ? value : Date.parse(value);
+        return Number.isSafeInteger(time) && time > 0 ? time : null;
+    }
+
+    function normalizeAudit(value) {
+        if (!value || typeof value !== 'object') return null;
+        const events = value.events || {};
+        const total = auditCount(events.total), dialogue = auditCount(events.dialogue), diary = auditCount(events.diary);
+        const memories = auditCount(value.availableMemories), summaries = auditCount(value.availableSummaries);
+        const revision = auditCount(value.packetRevision);
+        if ([total,dialogue,diary,memories,summaries,revision].some(v => v === null) || total !== dialogue + diary) return null;
+        const receipt = row => {
+            const result = {revision:auditCount(row && row.revision,-1),at:auditTime(row && row.at),
+                memories:auditCount(row && row.memories),summaries:auditCount(row && row.summaries)};
+            if (result.revision === null || result.revision < 0 || result.memories === null || result.summaries === null ||
+                result.revision === revision && (result.memories !== memories || result.summaries !== summaries)) result.at = null;
+            return result;
+        };
+        return {
+            serverTime:auditTime(value.serverTime), packetRevision:revision,
+            availableMemories:memories, availableSummaries:summaries,
+            gameContactAt:auditTime(value.gameContactAt),
+            events:{total,dialogue,diary,lastEventAt:auditTime(events.lastEventAt)},
+            offered:receipt(value.offered), acknowledged:receipt(value.acknowledged)
+        };
+    }
+
+    function relativeTime(value, now = Date.now()) {
+        const time = auditTime(value);
+        if (!time) return '尚无记录';
+        if (time - now > 300000) return '时间待校准';
+        const seconds = Math.max(0, Math.floor((now-time)/1000));
+        if (seconds < 1) return '刚刚';
+        if (seconds < 60) return seconds+' 秒前';
+        const minutes = Math.floor(seconds/60);
+        if (minutes < 60) return minutes+' 分 '+seconds%60+' 秒前';
+        const hours = Math.floor(minutes/60);
+        if (hours < 24) return hours+' 小时 '+minutes%60+' 分前';
+        return Math.floor(hours/24)+' 天 '+hours%24+' 小时前';
+    }
+
+    return { importEvents, makePacket, active, statusText, normalizeAudit, relativeTime, auditTime };
+
 });
