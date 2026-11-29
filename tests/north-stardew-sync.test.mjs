@@ -43,8 +43,11 @@ test('real Stardew SQL protects owner scope, game tokens, deduplication and re-p
  create function phone_companion_hash(v text) returns text language sql immutable as $$select md5(v)$$;
  create function phone_companion_owner_ok(t text,s text) returns boolean language sql as $$select exists(select 1 from phone_companion_links where target=t and owner_secret_hash=md5(s))$$;
  create function extensions.gen_random_bytes(n int) returns bytea language sql as $$select decode(string_agg(substr(replace(gen_random_uuid()::text,'-',''),1,2),''),'hex') from generate_series(1,n)$$;
- insert into phone_companion_links values('owner',md5('secret')),('other',md5('other-secret'));`);
+ insert into phone_companion_links values('owner',md5('secret')),('other',md5('other-secret'));
+ alter default privileges in schema public grant execute on functions to anon,authenticated;
+ alter default privileges in schema public grant all on tables to anon,authenticated;`);
  await db.exec(read('supabase/migrations/202611290001_phone_stardew_sync.sql'));
+ await db.exec(read('supabase/migrations/202611290002_phone_stardew_private_acl.sql'));
  const owner=async(action,after=0,packet=null,secret='secret',role='role')=>(await db.query('select phone_stardew_owner($1,$2,$3,$4,$5,$6,$7::jsonb,$8) r',['owner',secret,'main',role,action,after,packet&&JSON.stringify(packet),'Asia/Shanghai'])).rows[0].r;
  await assert.rejects(owner('pair',0,null,'wrong'),/unauthorized/);await assert.rejects(db.query('select phone_stardew_owner($1,$2,$3,$4,$5)', ['yb_'+'x'.repeat(24),'b'.repeat(64),'main','role','pair']),/unauthorized/);const pair=await owner('pair');const session='11111111-1111-4111-8111-111111111111';
  const game=async(action,events=[],token=pair.token,link=pair.link)=>(await db.query('select phone_stardew_game($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8) r',[link,token,action,session,12,JSON.stringify(events),JSON.stringify({activity:'在家',place:'农场'}),-1])).rows[0].r;
@@ -53,6 +56,8 @@ test('real Stardew SQL protects owner scope, game tokens, deduplication and re-p
  await assert.rejects(owner('sync',0,{wechatMemories:[],cohabSummaries:[],apiKey:'forbidden'}),/invalid packet/);await assert.rejects(game('sync',[{...event,id:'invalid_event_12345678',kind:'system'}]),/invalid event/);
  const active=await db.query('select phone_stardew_active($1,$2) active',['owner','role']);assert.equal(active.rows[0].active,true);
  const again=await owner('pair');assert.equal(again.events.length,0);assert.equal(again.cursor,got.cursor);assert.equal((await db.query('select count(*)::int n from phone_stardew_events')).rows[0].n,1);await assert.rejects(game('sync'),/unauthorized/);
+ for(const role of ['anon','authenticated'])assert.equal((await db.query("select has_function_privilege($1,'phone_stardew_active(text,text)','execute') allowed",[role])).rows[0].allowed,false);
+ assert.equal((await db.query("select has_function_privilege('service_role','phone_stardew_active(text,text)','execute') allowed")).rows[0].allowed,true);
  assert.equal((await db.query("select has_table_privilege('anon','phone_stardew_events','select') allowed")).rows[0].allowed,false);
  }finally{await db.close();}
 });
