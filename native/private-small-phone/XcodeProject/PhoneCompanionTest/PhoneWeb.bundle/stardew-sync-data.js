@@ -47,6 +47,47 @@
         };
     }
 
+    function chatContext(rows, limit) {
+        if (limit === 0) return { turns: [], lastUserAt: null };
+        const valid = rows.filter(row => row && ['user', 'assistant'].includes(row.role) &&
+            Number.isSafeInteger(row.at) && row.at >= 946684800000 && row.at <= Date.now() + 300000 &&
+            typeof row.text === 'string' && row.text.trim()).sort((a, b) => a.at - b.at);
+        const turns = [];
+        let current = null;
+        let lastUserAt = null;
+        for (const row of valid) {
+            if (row.role === 'user') {
+                lastUserAt = row.at;
+                if (current && current.assistant) {
+                    turns.push(current);
+                    current = null;
+                }
+                if (!current) current = { id: String(row.id || 'msg-' + row.at).slice(0,128), at: row.at,
+                    userAt: row.at, assistantAt: 0, user: '', assistant: '' };
+                current.userAt = row.at;
+                current.user = [current.user, row.text.trim()].filter(Boolean).join('\n').slice(-4000);
+            } else if (current) {
+                current.assistantAt = row.at;
+                current.assistant = [current.assistant, row.text.trim()].filter(Boolean).join('\n').slice(-4000);
+            }
+        }
+        if (current && current.assistant) turns.push(current);
+        return { turns: turns.slice(-limit), lastUserAt };
+    }
+
+    function contextPacket(packet, snapshot, wechat, cohab) {
+        if (!snapshot || snapshot.stardewContextVersion !== 1) return packet;
+        function channelLimit(value) {
+            return Number.isInteger(value) ? Math.max(0, Math.min(10, value)) : 10;
+        }
+        const limits = snapshot.status || {};
+        const online = chatContext(wechat, channelLimit(limits.wechatContextRounds));
+        const offline = chatContext(cohab, channelLimit(limits.cohabContextRounds));
+        return { ...packet, wechatTurns: online.turns, cohabTurns: offline.turns,
+            ...(online.lastUserAt !== null && { wechatLastUserAt: online.lastUserAt }),
+            ...(offline.lastUserAt !== null && { cohabLastUserAt: offline.lastUserAt }) };
+    }
+
     function active(snapshot, now = Date.now()) {
         return !!snapshot && typeof snapshot.leaseUntil === 'string' && Date.parse(snapshot.leaseUntil) > now;
     }
@@ -105,6 +146,6 @@
         return Math.floor(hours/24)+' 天 '+hours%24+' 小时前';
     }
 
-    return { importEvents, makePacket, active, statusText, normalizeAudit, relativeTime, auditTime };
+    return { importEvents, makePacket, contextPacket, active, statusText, normalizeAudit, relativeTime, auditTime };
 
 });

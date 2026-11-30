@@ -2339,3 +2339,10 @@ test('private Stardew audit keeps scoped receipt counters, explicit freshness an
  assert(read(base+'private-stardew-sync.css').includes('PRIVATE_STARDEW_AUDIT_LAYOUT_V1'));
  assert(read('supabase/migrations/202611290003_phone_stardew_sync_receipts.sql').includes('PRIVATE_STARDEW_SYNC_RECEIPTS_V1'));
 });
+
+test('private Stardew supplied dialogue overlay retains context limits and private receipt pipeline',()=>{
+ const base='native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/';
+ assert(read(base+'private-stardew-sync.js').includes('PRIVATE_STARDEW_CONTEXT_V1'));
+ assert(read(base+'stardew-sync-data.js').includes('contextPacket'));
+ assert(read('supabase/migrations/202611290004_phone_stardew_context.sql').includes('PRIVATE_STARDEW_CONTEXT_LIMITS_V1'));
+});

@@ -15,13 +15,13 @@ function auditFixture(now=Date.now()){
  acknowledged:{revision:7,at:new Date(now-40000).toISOString(),memories:40,summaries:12}};
 }
 function runtime(){
- const c={id:'role',memory:['KEEP_MEMORY'],persona:'PRIVATE_PERSONA',summaries:[{text:'EXCLUDE_WECHAT_SUMMARY'}]},home={msgs:[],summaries:[{text:'KEEP_COHAB_SUMMARY'}]},calls=[],ls=new Map();let account='main',saveOK=true,hold=null,originalHomeCalls=0,issued=0;
+ const c={id:'role',wechat:[],memory:['KEEP_MEMORY'],persona:'PRIVATE_PERSONA',summaries:[{text:'EXCLUDE_WECHAT_SUMMARY'}]},home={msgs:[],summaries:[{text:'KEEP_COHAB_SUMMARY'}]},calls=[],ls=new Map();let account='main',saveOK=true,hold=null,originalHomeCalls=0,issued=0;
  const ctx={Map,Set,Date,JSON,Math,Number,String,Array,Object,Intl,btoa,console,setInterval:()=>1,clearInterval:()=>{},setTimeout:()=>1,
  S:{couple:{cid:'role'},cohabitation:{homes:{role:home}}},actId:()=>account,getC:id=>id==='role'?c:null,cohabData:()=>home,
  privateNativeAppOn:()=>true,gateOK:()=>true,isMain:()=>true,companionState:()=>({linked:true}),cloudId:()=> 'fixture-owner',companionOwnerSecret:()=> 'fixture-secret',companionCloudURL:()=> 'https://private.example',companionHeaders:()=>({apikey:'fixture-anon'}),esc:v=>String(v||'').replaceAll('&','&amp;').replaceAll('\"','&quot;'),
  localStorage:{getItem:k=>ls.get(k)||null,setItem:(k,v)=>ls.set(k,v),removeItem:k=>ls.delete(k)},
  document:{visibilityState:'visible',querySelector:()=>null,getElementById:()=>null,addEventListener:()=>{}},APPRUN:{cozyhome:()=>originalHomeCalls++},_off:null,
- uiConfirm:async()=>true,memoryList:()=>c.memory,memoryText:x=>x,save:()=>{},saveNowAsync:async()=>saveOK,toast:()=>{},render:()=>{},go:()=>{},cur:()=>({p:'home'}),cohabMaybeSummarize:async()=>{},
+ msgsForAccount:()=>c.wechat,msgToText:m=>m.content||'',uiConfirm:async()=>true,memoryList:()=>c.memory,memoryText:x=>x,save:()=>{},saveNowAsync:async()=>saveOK,toast:()=>{},render:()=>{},go:()=>{},cur:()=>({p:'home'}),cohabMaybeSummarize:async()=>{},
  companionRpc:async(name,args)=>{calls.push({name,args});if(hold)return hold;return args.p_action==='revoke'?{linked:false,cursor:0,events:[]}:args.p_action==='pair'?{linked:true,link:'11111111-2222-4333-8444-555555555555',token:(++issued).toString(16).padStart(64,'0'),cursor:0,events:[]}:{linked:true,cursor:2,leaseUntil:'2090-01-01T00:00:00Z',events:[{event:{id:'game_event_123456789',kind:'assistant',text:'GAME_REPLY',time:1700000000000}},{event:{id:'diary_event_123456789',kind:'diary',text:'GAME_DIARY',gameDate:'春季4日',time:1700000000001}}]};}};
  ctx.window=ctx;vm.runInNewContext(dataSource,ctx);vm.runInNewContext(source,ctx);return{ctx,home,c,calls,ls,setAccount:v=>account=v,setHold:v=>hold=v,setSaveOK:v=>saveOK=v,originalHomeCalls:()=>originalHomeCalls};
 }
@@ -56,9 +56,10 @@ test('real Stardew SQL protects owner scope, game tokens, deduplication and re-p
  await db.exec(read('supabase/migrations/202611290001_phone_stardew_sync.sql'));
  await db.exec(read('supabase/migrations/202611290002_phone_stardew_private_acl.sql'));
  await db.exec(read('supabase/migrations/202611290003_phone_stardew_sync_receipts.sql'));
+ await db.exec(read('supabase/migrations/202611290004_phone_stardew_context.sql'));
  const owner=async(action,after=0,packet=null,secret='secret',role='role')=>(await db.query('select phone_stardew_owner($1,$2,$3,$4,$5,$6,$7::jsonb,$8) r',['owner',secret,'main',role,action,after,packet&&JSON.stringify(packet),'Asia/Shanghai'])).rows[0].r;
  await assert.rejects(owner('pair',0,null,'wrong'),/unauthorized/);await assert.rejects(db.query('select phone_stardew_owner($1,$2,$3,$4,$5)', ['yb_'+'x'.repeat(24),'b'.repeat(64),'main','role','pair']),/unauthorized/);const pair=await owner('pair');const session='11111111-1111-4111-8111-111111111111';
- const game=async(action,events=[],token=pair.token,link=pair.link,revision=-1)=>(await db.query('select phone_stardew_game($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8) r',[link,token,action,session,12,JSON.stringify(events),JSON.stringify({activity:'在家',place:'农场'}),revision])).rows[0].r;
+ const game=async(action,events=[],token=pair.token,link=pair.link,revision=-1,status={activity:'在家',place:'农场'})=>(await db.query('select phone_stardew_game($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8) r',[link,token,action,session,12,JSON.stringify(events),status==null?null:JSON.stringify(status),revision])).rows[0].r;
  await assert.rejects(game('start',[],'f'.repeat(64)),/unauthorized/);await owner('sync',0,{wechatMemories:['memory'],cohabSummaries:['summary']});const start=await game('start');assert.deepEqual(start.packet,{wechatMemories:['memory'],cohabSummaries:['summary']});
  const event={id:'game_event_123456789',kind:'assistant',text:'GAME_REPLY',time:1700000000000,gameDate:'春季4日'};await game('sync',[event,event]);const got=await owner('sync');assert.equal(got.events.length,1);assert.equal((await owner('sync',got.cursor)).events.length,0);assert.equal((await owner('sync',0,null,'secret','other-role')).linked,false);
  await assert.rejects(owner('sync',0,{wechatMemories:[],cohabSummaries:[],apiKey:'forbidden'}),/invalid packet/);await assert.rejects(game('sync',[{...event,id:'invalid_event_12345678',kind:'system'}]),/invalid event/);
@@ -76,6 +77,29 @@ test('real Stardew SQL protects owner scope, game tokens, deduplication and re-p
  assert.equal(receipt.events.total,2);assert.equal(receipt.events.dialogue,1);assert.equal(receipt.events.diary,1);
  assert.equal(receipt.acknowledged.revision,offered.packetRevision);assert.equal(receipt.acknowledged.memories,1);assert(receipt.gameContactAt);
  for(const role of ['anon','authenticated'])assert.equal((await db.query("select has_function_privilege($1,'phone_stardew_game_core_v1(uuid,text,text,uuid,integer,jsonb,jsonb,bigint)','execute') allowed",[role])).rows[0].allowed,false);
+ const turn=n=>({id:'context-turn-'+n,at:1700000000000+n*1000,userAt:1700000000000+n*1000,assistantAt:1700000000500+n*1000,user:'USER_'+n,assistant:'ASSISTANT_'+n});
+ const context={wechatMemories:['LATEST_MEMORY'],cohabSummaries:['LATEST_SUMMARY'],
+  wechatTurns:[1,2,3,4].map(turn),cohabTurns:[5,6,7,8].map(turn),wechatLastUserAt:1700000010000,cohabLastUserAt:1700000011000};
+ await game('sync',[],again.token,again.link,-1,{wechatContextRounds:3,cohabContextRounds:0});
+ const configured=await owner('sync',0,context);assert.equal(configured.stardewContextVersion,1);
+ let delivered=await game('sync',[],again.token,again.link);
+ assert.deepEqual(delivered.packet.wechatTurns.map(t=>t.id),['context-turn-2','context-turn-3','context-turn-4']);
+ assert.deepEqual(delivered.packet.cohabTurns,[]);assert(!('cohabLastUserAt' in delivered.packet));
+ await db.exec('update phone_stardew_links set phone_until=null');
+ await game('stop',[],again.token,again.link,-1,null);
+ const offline=await owner('sync');assert.equal(offline.status.wechatContextRounds,3);assert.equal(offline.status.cohabContextRounds,0);
+ await game('start',[],again.token,again.link,-1,{wechatContextRounds:0,cohabContextRounds:3});
+ await owner('sync',0,context);delivered=await game('sync',[],again.token,again.link);
+ assert.deepEqual(delivered.packet.wechatTurns,[]);assert(!('wechatLastUserAt' in delivered.packet));
+ assert.deepEqual(delivered.packet.cohabTurns.map(t=>t.id),['context-turn-6','context-turn-7','context-turn-8']);
+ await game('sync',[],again.token,again.link,-1,{wechatContextRounds:99,cohabContextRounds:3});
+ assert.equal((await owner('sync')).status.wechatContextRounds,0,'an invalid game cap cannot re-enable a disabled channel');
+ await owner('sync',0,{wechatMemories:['REPLACED_MEMORY'],cohabSummaries:[]});
+ delivered=await game('sync',[],again.token,again.link);assert.deepEqual(delivered.packet,{wechatMemories:['REPLACED_MEMORY'],cohabSummaries:[]},'legacy packet replaces lists without retaining prior context');
+ await assert.rejects(owner('sync',0,{...context,wechatTurns:[{...turn(1),assistantAt:1700000000000}]}),/invalid packet/);
+ for(const role of ['anon','authenticated']){
+  assert.equal((await db.query("select has_function_privilege($1,'phone_stardew_validate_turns(jsonb)','execute') allowed",[role])).rows[0].allowed,false);
+ }
  await owner('revoke');const newPair=await owner('pair');
  assert.equal(newPair.audit.acknowledged.at,null);assert.equal(newPair.audit.events.total,2);
  }finally{await db.close();}
@@ -97,13 +121,21 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
     offered:{revision:7,at:new Date(Date.now()-50000).toISOString(),memories:40,summaries:12},
     acknowledged:{revision:7,at:new Date(Date.now()-40000).toISOString(),memories:40,summaries:12}};
    window.stardewPackets=[];window.stardewIssued=0;companionRpc=async(name,args)=>{stardewPackets.push(args);return args.p_action==='revoke'?{linked:false,cursor:0,events:[]}:args.p_action==='pair'?{linked:true,link:'11111111-2222-4333-8444-555555555555',token:(++stardewIssued).toString(16).padStart(64,'0'),cursor:0,events:[],audit:stardewAudit}:{linked:true,cursor:1,audit:stardewAudit,leaseUntil:'2090-01-01T00:00:00Z',status:{activity:'在家',place:'农场'},events:args.p_after===0?[{event:{id:'html_game_event_123456',kind:'assistant',text:'GAME_REPLY',time:1700000000000}}]:[]};};
+   window.stardewRenderTrace=[];const originalRender=render;
+   render=function(...args){stardewRenderTrace.push({kind:'render',open:document.querySelector('details[data-stardew-panel="settings"]')?.open,stack:new Error().stack});return originalRender.apply(this,args);};
+   document.addEventListener('toggle',e=>{if(e.target.matches?.('details[data-stardew-panel="settings"]'))stardewRenderTrace.push({kind:'toggle',open:e.target.open});},true);
    document.getElementById('gate')?.remove();APPRUN.cozyhome();
   });
   await page.getByRole('heading',{name:'温馨小家',exact:true}).waitFor();
   await page.locator('details[data-stardew-panel="settings"]>summary').click();
-  await page.getByRole('button',{name:'生成配对码',exact:true}).waitFor({state:'visible'});
+  try { await page.getByRole('button',{name:'生成配对码',exact:true}).waitFor({state:'visible',timeout:5000}); }
+  catch(error){
+   console.log(JSON.stringify(await page.evaluate(()=>({trace:stardewRenderTrace,details:document.querySelector('details[data-stardew-panel="settings"]')?.outerHTML}))));
+   await page.screenshot({path:'.codex_tmp/stardew-page-preview.png',animations:'disabled'});throw error;
+  }
   await page.getByRole('button',{name:'生成配对码',exact:true}).click();
   await page.waitForFunction(()=>!!document.getElementById('north-stardew-code'));
+  if(process.env.NORTH_STARDEW_TRACE)console.log(JSON.stringify(await page.evaluate(()=>stardewRenderTrace)));
   const packet=await page.evaluate(()=>stardewPackets[0].p_packet);assert.deepEqual(packet,{wechatMemories:['KEEP_WECHAT_MEMORY'],cohabSummaries:['KEEP_COHAB_SUMMARY']});
   await page.getByRole('button',{name:'立即补传',exact:true}).click();await page.waitForFunction(()=>cohabData(S.couple.cid).msgs.some(m=>m.text==='GAME_REPLY'));
   const visible=await page.evaluate(()=>({count:cohabData(S.couple.cid).msgs.length,source:cohabData(S.couple.cid).msgs[0].source,bg:getComputedStyle(document.querySelector('.north-stardew')).backgroundColor,muted:roleOnlineProactiveBlocked(S.couple.cid)}));assert.equal(visible.count,1);assert.equal(visible.source,'stardew');assert.equal(visible.bg,'rgb(0, 0, 0)');assert.equal(visible.muted,true);
@@ -335,4 +367,48 @@ test('an externally revoked pairing is not recorded as a fresh successful data s
  await r.ctx.NorthStardewApp.sync('sync');
  const cache=JSON.parse(r.ls.get(key));assert.equal(cache.lastSyncAt,saved);
  assert.equal(cache.history.at(-1).kind,'revoke');
+});
+
+
+test('supplied context overlay exports pending user time, follows game caps and excludes imported game records',async()=>{
+ const r=runtime(),base=1700000000000,original=r.ctx.companionRpc;
+ r.c.wechat=[
+  {id:'wx-user',role:'user',type:'text',content:'ONLINE_USER',time:base},
+  {id:'wx-answer',role:'assistant',type:'text',content:'ONLINE_ASSISTANT',time:base+5000},
+  {id:'wx-next',role:'user',type:'text',content:'PENDING_USER',time:base+9000},
+  {id:'call-user',role:'user',content:'EXCLUDE_CALL',time:base+12000,_call:true}
+ ];
+ r.home.msgs=[
+  {id:'local-user',who:'me',text:'OFFLINE_USER',time:base+1000},
+  {id:'local-answer',who:'ta',text:'OFFLINE_ASSISTANT',time:base+6000},
+  {id:'stardew:old-game-record',who:'me',source:'stardew',text:'NEVER_ECHO_GAME',time:base+15000},
+  {id:'old-diary',who:'旁白',source:'stardew-diary',text:'NEVER_ECHO_DIARY',time:base+16000}
+ ];
+ let caps={wechatContextRounds:3,cohabContextRounds:0};
+ r.ctx.companionRpc=async(...args)=>({...await original(...args),stardewContextVersion:1,status:caps});
+ await r.ctx.NorthStardewApp.sync('pair',true);await r.ctx.NorthStardewApp.sync('sync',true);
+ let packet=r.calls.filter(x=>x.args.p_packet).at(-1).args.p_packet;
+ assert.equal(packet.wechatTurns.length,1);assert.equal(packet.wechatTurns[0].userAt,base);
+ assert.equal(packet.wechatTurns[0].assistantAt,base+5000);assert.equal(packet.wechatLastUserAt,base+9000);
+ assert.equal(packet.cohabTurns.length,0);assert(!('cohabLastUserAt' in packet));
+ assert(!JSON.stringify(packet).includes('EXCLUDE_CALL'));
+ caps={wechatContextRounds:0,cohabContextRounds:3};
+ await r.ctx.NorthStardewApp.sync('sync',true);
+ packet=r.calls.filter(x=>x.args.p_packet).at(-1).args.p_packet;
+ assert.equal(packet.wechatTurns.length,0);assert(!('wechatLastUserAt' in packet));
+ assert.equal(packet.cohabTurns.length,1);assert.equal(packet.cohabTurns[0].assistant,'OFFLINE_ASSISTANT');
+ assert(!JSON.stringify(packet).includes('NEVER_ECHO'));assert(!JSON.stringify(packet).includes('GAME_REPLY'));
+ assert.equal(r.home.stardewCursor,2,'context refresh never consumes new event cursors without saving/importing');
+});
+
+test('supplied context packet keeps old servers compatible and exports at most ten complete turns',()=>{
+ const r=runtime(),data=r.ctx.NorthStardewData,base={wechatMemories:['M'],cohabSummaries:['S']},time=1700000000000;
+ const rows=Array.from({length:12},(_,n)=>[
+  {id:'user-'+n,role:'user',text:'USER_'+n,at:time+n*10000},
+  {id:'assistant-'+n,role:'assistant',text:'ASSISTANT_'+n,at:time+n*10000+5000}
+ ]).flat();
+ assert.equal(data.contextPacket(base,{},rows,rows),base);
+ const packet=data.contextPacket(base,{stardewContextVersion:1,status:{wechatContextRounds:10,cohabContextRounds:0}},rows,rows);
+ assert.equal(packet.wechatTurns.length,10);assert.equal(packet.wechatTurns[0].user,'USER_2');
+ assert.equal(packet.cohabTurns.length,0);assert(!('cohabLastUserAt' in packet));
 });

@@ -306,7 +306,18 @@ window.NorthStardewApp = (() => {
                 const expiresAt = entry && entry.expiresAt;
                 return !expiresAt || expiresAt > Date.now();
             }).map(memoryText);
-            const nextPacket = JSON.stringify(NorthStardewData.makePacket(remembered, home.summaries));
+            const basicPacket = NorthStardewData.makePacket(remembered, home.summaries);
+            const exportPacket = snapshot => {
+                if (!snapshot || snapshot.stardewContextVersion !== 1) return basicPacket;
+                const online = (msgsForAccount(b.role, b.account) || []).filter(m => m && !m._call && !m._cozy &&
+                    !m._callTranslationOf && m.type !== 'sys' && ['user', 'assistant'].includes(m.role))
+                    .map(m => ({ id: m.id, at: Number(m.time || m.t), role: m.role, text: msgToText(m) }));
+                const offline = (home.msgs || []).filter(m => m && !String(m.id || '').startsWith('stardew:') &&
+                    !String(m.source || '').startsWith('stardew') && ['me', 'ta'].includes(m.who))
+                    .map(m => ({ id: m.id, at: Number(m.time), role: m.who === 'me' ? 'user' : 'assistant', text: m.text }));
+                return NorthStardewData.contextPacket(basicPacket, snapshot, online, offline);
+            };
+            const nextPacket = JSON.stringify(exportPacket(state.snapshot));
             const response = await rpc(b, action, home.stardewCursor || 0,
                 action !== 'leave' && action !== 'revoke' && (manual || state.packet !== nextPacket) ? JSON.parse(nextPacket) : null);
             if (!stardewBindingStillCurrent(b)) return;
@@ -370,6 +381,18 @@ window.NorthStardewApp = (() => {
             if (!stardewBindingStillCurrent(b)) return false;
             state.snapshot = page;
             if (page.linked === false) { state.paired = false; state.code = ''; rememberPaired(b.key,false); }
+            /* PRIVATE_STARDEW_CONTEXT_V1: the second RPC updates context only; its events remain pending for the saved cursor. */
+            if (state.paired && action === 'sync') {
+                const updatedPacket = JSON.stringify(exportPacket(page));
+                if (updatedPacket !== nextPacket) {
+                    page = await rpc(b,'sync',cursor,JSON.parse(updatedPacket));
+                    if (!stardewBindingStillCurrent(b)) return false;
+                    state.snapshot = page;
+                    state.paired = page.linked === true;
+                    if (!state.paired) { state.code = ''; rememberPaired(b.key,false); }
+                    state.packet = state.paired ? updatedPacket : '';
+                }
+            }
             recordAudit(b,state,action,page,imported,manual,previous);
             if (manual && action === 'sync')
                 toast(state.paired ? (imported ? '已同步 ' + imported + ' 条记录' : '已同步到最新') : '请先连接游戏');
