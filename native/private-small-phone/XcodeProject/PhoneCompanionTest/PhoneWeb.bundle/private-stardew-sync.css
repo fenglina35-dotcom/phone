@@ -69,3 +69,13 @@
 .north-stardew-audit summary>span { margin-left: auto; }
 .north-stardew-audit summary::after { content: '⌄'; font-size: 16px; color: #d7d7dd; }
 .north-stardew-audit details[open]>summary::after { transform: rotate(180deg); }
+
+/* PRIVATE_STARDEW_ITINERARY_LAYOUT_V1: bounded details scroll independently inside the existing settings card. */
+.north-stardew details[data-stardew-panel="itinerary"]>summary { display:flex;align-items:center;gap:8px;min-height:44px; }
+.north-stardew-itinerary-count { margin-left:auto;font-size:12px;font-weight:400;color:#b9b9c0; }
+.north-stardew-panel .north-stardew-itinerary-meta { font-size:12px;line-height:1.6;color:#b9b9c0; }
+.north-stardew-itinerary-body { max-height:min(38vh,300px);overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y; }
+.north-stardew-itinerary-body ol { list-style:none;margin:0;padding:0; }
+.north-stardew-itinerary-body li { padding:9px 0;border-top:1px solid rgba(255,255,255,.1);font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere; }
+.north-stardew details[data-stardew-panel="itinerary"]>summary::after { content:'⌄';font-size:16px;color:#d7d7dd; }
+.north-stardew details[data-stardew-panel="itinerary"][open]>summary::after { transform:rotate(180deg); }

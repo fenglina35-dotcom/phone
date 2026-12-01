@@ -2346,3 +2346,12 @@ test('private Stardew supplied dialogue overlay retains context limits and priva
  assert(read(base+'stardew-sync-data.js').includes('contextPacket'));
  assert(read('supabase/migrations/202611290004_phone_stardew_context.sql').includes('PRIVATE_STARDEW_CONTEXT_LIMITS_V1'));
 });
+
+test('private Stardew itinerary stays separate, scoped, incremental and bounded',()=>{
+ const base='native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/';
+ assert(read(base+'private-stardew-sync.js').includes('PRIVATE_STARDEW_ITINERARY_V1'));
+ assert(read(base+'private-stardew-sync.css').includes('PRIVATE_STARDEW_ITINERARY_LAYOUT_V1'));
+ assert(read('supabase/migrations/202612010001_phone_stardew_itinerary.sql').includes('PRIVATE_STARDEW_ITINERARY_V1'));
+ assert(read(base+'app.js').includes('正在查看游戏日程'));
+ assert(!read('app.js').includes('正在查看游戏日程'));
+});

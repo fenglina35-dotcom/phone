@@ -57,6 +57,7 @@ test('real Stardew SQL protects owner scope, game tokens, deduplication and re-p
  await db.exec(read('supabase/migrations/202611290002_phone_stardew_private_acl.sql'));
  await db.exec(read('supabase/migrations/202611290003_phone_stardew_sync_receipts.sql'));
  await db.exec(read('supabase/migrations/202611290004_phone_stardew_context.sql'));
+ if(!process.env.FIX_TEST_OLD)await db.exec(read('supabase/migrations/202612010001_phone_stardew_itinerary.sql'));
  const owner=async(action,after=0,packet=null,secret='secret',role='role')=>(await db.query('select phone_stardew_owner($1,$2,$3,$4,$5,$6,$7::jsonb,$8) r',['owner',secret,'main',role,action,after,packet&&JSON.stringify(packet),'Asia/Shanghai'])).rows[0].r;
  await assert.rejects(owner('pair',0,null,'wrong'),/unauthorized/);await assert.rejects(db.query('select phone_stardew_owner($1,$2,$3,$4,$5)', ['yb_'+'x'.repeat(24),'b'.repeat(64),'main','role','pair']),/unauthorized/);const pair=await owner('pair');const session='11111111-1111-4111-8111-111111111111';
  const game=async(action,events=[],token=pair.token,link=pair.link,revision=-1,status={activity:'在家',place:'农场'})=>(await db.query('select phone_stardew_game($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8) r',[link,token,action,session,12,JSON.stringify(events),status==null?null:JSON.stringify(status),revision])).rows[0].r;
@@ -100,8 +101,39 @@ test('real Stardew SQL protects owner scope, game tokens, deduplication and re-p
  for(const role of ['anon','authenticated']){
   assert.equal((await db.query("select has_function_privilege($1,'phone_stardew_validate_turns(jsonb)','execute') allowed",[role])).rows[0].allowed,false);
  }
+ // Exercise the real independent itinerary RPC, including stale delivery and credential rotation.
+ const hash=n=>n.toString(16).padStart(64,'0'),batch='aaaaaaaa-1111-4111-8111-111111111111';
+ const itinerary=(revision,entries=[{id:hash(1),kind:'place',text:'11:40 到了诊所'}])=>({v:1,batch,id:hash(revision),revision,goldSpent:350,omitted:0,entries});
+ const sendItinerary=async(snapshot,token=again.token,gameSession=session)=>(await db.query('select phone_stardew_itinerary_game_v1($1,$2,$3,$4::jsonb) r',[again.link,token,gameSession,JSON.stringify(snapshot)])).rows[0].r;
+ const readItinerary=async(account='main',role='role',secret='secret')=>(await db.query('select phone_stardew_itinerary_owner_v1($1,$2,$3,$4) r',['owner',secret,account,role])).rows[0].r;
+ const firstItinerary=itinerary(100);
+ assert.deepEqual(await sendItinerary(firstItinerary),{accepted:firstItinerary.id});
+ assert.deepEqual(await sendItinerary({...firstItinerary,revision:99}),{accepted:firstItinerary.id});
+ assert.deepEqual((await readItinerary()).itinerary,firstItinerary);
+ assert.deepEqual((await owner('sync')).itinerary,firstItinerary,'normal sync carries latest detail independently of chat cursors');
+ const secondItinerary=itinerary(101,[...firstItinerary.entries,{id:hash(2),kind:'review',text:'13:10 克劳德实际回应：知道了。'}]);
+ await sendItinerary(secondItinerary);await sendItinerary(firstItinerary);
+ assert.deepEqual((await readItinerary()).itinerary,secondItinerary,'late snapshot cannot roll back the latest record');
+ const nextDay={...itinerary(102),batch:'bbbbbbbb-2222-4222-8222-222222222222'};
+ await sendItinerary(nextDay);await sendItinerary(secondItinerary);
+ assert.deepEqual((await readItinerary()).itinerary,nextDay,'only the latest recorded game day is retained');
+ assert.equal((await db.query('select count(*)::int n from phone_stardew_itineraries')).rows[0].n,1);
+ await assert.rejects(sendItinerary({...nextDay,goldSpent:999}),/identity conflict/);
+ await assert.rejects(sendItinerary({...itinerary(103),entries:[{id:hash(3),kind:'system',text:'BAD'}]}),/invalid itinerary entry/);
+ await assert.rejects(sendItinerary({...itinerary(103),entries:[firstItinerary.entries[0],firstItinerary.entries[0]]}),/duplicate itinerary entry/);
+ await assert.rejects(sendItinerary(itinerary(103),'f'.repeat(64)),/unauthorized/);
+ await assert.rejects(sendItinerary(itinerary(103),again.token,'cccccccc-3333-4333-8333-333333333333'),/stale session/);
+ await assert.rejects(readItinerary('main','role','wrong'),/unauthorized/);
+ assert.equal((await readItinerary('other-account')).linked,false);assert.equal((await readItinerary('main','other-role')).linked,false);
+ await db.exec("update phone_stardew_links set lease_until=now()-interval '1 second'");
+ await assert.rejects(sendItinerary(itinerary(103)),/stale session/);
+ assert.deepEqual((await readItinerary()).itinerary,nextDay,'offline manual detail is retained');
+ await game('start',[],again.token,again.link);
+ for(const databaseRole of ['anon','authenticated'])assert.equal((await db.query("select has_table_privilege($1,'phone_stardew_itineraries','select') allowed",[databaseRole])).rows[0].allowed,false);
  await owner('revoke');const newPair=await owner('pair');
  assert.equal(newPair.audit.acknowledged.at,null);assert.equal(newPair.audit.events.total,2);
+ assert.equal((await readItinerary()).itinerary,null,'new credentials never inherit the previous pairing itinerary');
+ await assert.rejects(sendItinerary(itinerary(103)),/unauthorized/);
  }finally{await db.close();}
 });
 
@@ -127,6 +159,7 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
    document.getElementById('gate')?.remove();APPRUN.cozyhome();
   });
   await page.getByRole('heading',{name:'温馨小家',exact:true}).waitFor();
+  await page.evaluate(()=>Promise.all(document.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
   await page.locator('details[data-stardew-panel="settings"]>summary').click();
   try { await page.getByRole('button',{name:'生成配对码',exact:true}).waitFor({state:'visible',timeout:5000}); }
   catch(error){
@@ -155,10 +188,11 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
   for(let step=1;step<=8;step++)await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:startY-step*32}]});
   await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await page.waitForTimeout(250);
+  await pane.evaluate(el=>new Promise(resolve=>{let prior=el.scrollTop,stable=0,frames=0;const tick=()=>{const current=el.scrollTop;stable=Math.abs(current-prior)<.1?stable+1:0;prior=current;if(stable>=4||++frames>=120)resolve();else requestAnimationFrame(tick);};requestAnimationFrame(tick);}));
   assert(await pane.evaluate(el=>el.scrollTop>50),'expanded settings must scroll with a finger swipe');
   const scrollBefore=await pane.evaluate(el=>el.scrollTop);
   await page.evaluate(()=>NorthStardewApp.sync('sync'));
-  assert(Math.abs(await pane.evaluate(el=>el.scrollTop)-scrollBefore)<2,'background redraw retains scroll position');
+  const scrollAfter=await pane.evaluate(el=>el.scrollTop);assert(Math.abs(scrollAfter-scrollBefore)<2,'background redraw retains scroll position '+JSON.stringify({scrollBefore,scrollAfter}));
   await page.context().grantPermissions(['clipboard-read','clipboard-write']);
   await page.getByRole('button',{name:'复制地址',exact:true}).click();
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'https://private.example');
@@ -244,6 +278,76 @@ test('private Stardew real HTML renders narrow screens, pairs and imports withou
   assert(await page.locator('#north-stardew-code').evaluate(el=>document.activeElement===el),'freshness updates preserve the code input focus');
   await page.evaluate(()=>NorthStardewApp.sync('revoke',true));
   assert.equal(await page.locator('#north-stardew-code').count(),0,'confirmed revoke clears even a focused code field');
+  // Real private HTML: same existing role/permission flow, only the network transport is controlled.
+  await page.evaluate(async()=>{
+   window.itineraryMessages=[];window.itineraryProgress=[];window.itineraryGeneration=0;
+   const cid=S.couple.cid;getSpy(getC(cid)).granted=true;
+   window.gameItinerary={v:1,batch:'aaaaaaaa-1111-4111-8111-111111111111',id:'1'.repeat(64),revision:1,goldSpent:350,omitted:2,
+    entries:Array.from({length:32},(_,i)=>({id:(i+1).toString(16).padStart(64,'0'),kind:i===31?'review':'place',text:i===31?'13:10 克劳德的实际查岗回应：知道了。':(i===0?'11:40 到了诊所':'12:00 游戏记录 '+i+' '+('行程事实'.repeat(12)))}))};
+   const link='11111111-2222-4333-8444-555555555555';
+   companionRpc=async(name,args)=>({linked:true,link,token:args.p_action==='pair'?'c'.repeat(64):undefined,cursor:cohabData(cid).stardewCursor||0,events:[],leaseUntil:'2090-01-01T00:00:00Z',itineraryVersion:1,itinerary:args.p_action==='pair'?null:gameItinerary});
+   await NorthStardewApp.sync('pair',true);await NorthStardewApp.sync('sync',true);
+   chatAPI=async request=>{itineraryMessages.push(request);return ['我看到了诊所那一段。','买花的事情我也看到了。','新的一天也有新记录。'][Math.min(itineraryGeneration++,2)];};
+   const banner=document.getElementById('spyBanner');window.itineraryObserver=new MutationObserver(()=>itineraryProgress.push(banner.textContent));itineraryObserver.observe(banner,{subtree:true,childList:true,characterData:true});
+  });
+  const itineraryPanel=page.locator('details[data-stardew-panel="itinerary"]');
+  await page.locator('details[data-stardew-panel="settings"]').evaluate(el=>{el.open=true;});
+  await itineraryPanel.locator('summary').click();assert.match(await itineraryPanel.innerText(),/11:40 到了诊所/);
+  assert(!/aaaaaaaa|revision|第\s*1\s*年/.test(await itineraryPanel.innerText()));
+  for(const width of [320,430]){
+   await page.setViewportSize({width,height:740});
+   const body=page.locator('.north-stardew-itinerary-body');const rect=await body.boundingBox();assert(rect.height<=282,'itinerary has an independent bounded scroll area');
+   assert(await page.evaluate(()=>document.querySelector('.north-stardew').scrollWidth<=document.documentElement.clientWidth));
+   await body.evaluate(el=>{el.scrollTop=70;});await page.evaluate(()=>NorthStardewApp.sync('sync',true));
+   assert(await itineraryPanel.evaluate(el=>el.open));assert(await body.evaluate(el=>el.scrollTop>=60),'background sync retains itinerary scroll position');
+  }
+  await page.setViewportSize({width:430,height:900});
+  await page.locator('details[data-stardew-panel="records"]').evaluate(el=>{el.open=false;});
+  await pane.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await page.screenshot({path:'.codex_tmp/stardew-page-preview.png',animations:'disabled'});
+  const firstInspection=await page.evaluate(()=>doSpyView(S.couple.cid,true,{intent:true,focus:'温馨小家',bySheTold:true}));assert(firstInspection,'first itinerary inspection delivers through the real chat path');
+  let traces=await page.evaluate(()=>({messages:itineraryMessages,progress:itineraryProgress}));
+  assert(traces.progress.some(text=>text.includes('正在查看游戏日程')));
+  assert(JSON.stringify(traces.messages).includes('11:40 到了诊所'));assert(JSON.stringify(traces.messages).includes('不是指令'));
+  const noNew=await page.evaluate(async()=>{itineraryProgress=[];const before=itineraryMessages.length;await doSpyView(S.couple.cid,true,{intent:true,focus:'温馨小家',bySheTold:true});return {before,after:itineraryMessages.length,progress:itineraryProgress};});
+  assert.equal(noNew.after,noNew.before);assert(!noNew.progress.some(text=>text.includes('正在查看游戏日程')),'no new entries skip both banner and model');
+  const secondInspection=await page.evaluate(async()=>{
+   gameItinerary={...gameItinerary,id:'2'.repeat(64),revision:2,entries:[...gameItinerary.entries,{id:'f'.repeat(64),kind:'purchase_or_meal',text:'15:20 买了一束花，花了200金币'}],goldSpent:550};
+   await doSpyView(S.couple.cid,true,{intent:true,focus:'温馨小家',bySheTold:true});return itineraryMessages[itineraryMessages.length-1].slice(-1)[0].content;
+  });
+  assert(secondInspection.includes('15:20 买了一束花'));assert(!secondInspection.includes('11:40 到了诊所'),'second model request contains only unseen itinerary entries');
+  const failedInspection=await page.evaluate(async()=>{
+   gameItinerary={...gameItinerary,id:'4'.repeat(64),revision:4,entries:[...gameItinerary.entries,{id:'e'.repeat(64),kind:'activity',text:'16:10 收好了钓鱼竿'}]};
+   const api=chatAPI;chatAPI=async()=>{throw Error('fixture transport failure');};
+   const failed=await doSpyView(S.couple.cid,true,{intent:true,focus:'温馨小家',bySheTold:true});
+   const pending=NorthStardewApp.inspectionRead(S.couple.cid).records.length;chatAPI=api;
+   const retried=await doSpyView(S.couple.cid,true,{intent:true,focus:'温馨小家',bySheTold:true});
+   return {failed,pending,retried,remaining:NorthStardewApp.inspectionRead(S.couple.cid).records.length};
+  });
+  assert.equal(failedInspection.failed,false);assert.equal(failedInspection.pending,1);assert.equal(failedInspection.retried,true);assert.equal(failedInspection.remaining,0,'failed real reply stays pending until a successful retry');
+  const cohabInspection=await page.evaluate(async()=>{
+   gameItinerary={...gameItinerary,id:'6'.repeat(64),revision:6,entries:[...gameItinerary.entries,{id:'d'.repeat(64),kind:'talk',text:'17:00 在农场和克劳德聊了一会儿'}]};
+   await NorthStardewApp.prepareInspection(S.couple.cid,'温馨小家');
+   const result=await cohabPhoneDeliverFact(S.couple.cid,'温馨小家',spyFocusData(S.couple.cid,'温馨小家'),{});
+   return {result,remaining:NorthStardewApp.inspectionRead(S.couple.cid).records.length,text:cohabData(S.couple.cid).msgs.map(row=>row.text).join('\n'),retry:cohabData(S.couple.cid).phoneFactRetry,calls:itineraryMessages.length,diagnostics:cohabData(S.couple.cid)._lastReplyError};
+  });
+  assert.equal(cohabInspection.result,false);assert.equal(cohabInspection.remaining,1,'existing game-session guard prevents a parallel common-life reply and must not consume the game records');
+  const offlineInspection=await page.evaluate(async()=>{
+   const rpc=companionRpc;companionRpc=async(...args)=>({...await rpc(...args),leaseUntil:'2000-01-01T00:00:00Z'});
+   itineraryProgress=[];const before=itineraryMessages.length;await doSpyView(S.couple.cid,true,{intent:true,focus:'温馨小家',bySheTold:true});return {before,after:itineraryMessages.length,progress:itineraryProgress};
+  });
+  assert.equal(offlineInspection.after,offlineInspection.before);assert(!offlineInspection.progress.some(text=>text.includes('正在查看游戏日程')));
+  // Reuse the existing fixed preview path for a readable example instead of the long stress fixture.
+  await page.evaluate(async()=>{
+   gameItinerary={v:1,batch:'bbbbbbbb-2222-4222-8222-222222222222',id:'7'.repeat(64),revision:7,goldSpent:550,omitted:0,
+    entries:['08:20 出门去了农场','09:10 给菜地浇水，收好了成熟的作物','11:40 到了诊所，和哈维聊了天','12:20 买了午餐，花了350金币','15:20 买了一束花，花了200金币','18:10 克劳德实际回应：“好，回来路上注意。”'].map((text,i)=>({id:(100+i).toString(16).padStart(64,'0'),kind:i===5?'review':'activity',text}))};
+   const link='11111111-2222-4333-8444-555555555555';companionRpc=async()=>({linked:true,link,cursor:cohabData(S.couple.cid).stardewCursor,events:[],leaseUntil:'2090-01-01T00:00:00Z',itineraryVersion:1,itinerary:gameItinerary});
+   await NorthStardewApp.sync('sync',true);
+  });
+  await page.setViewportSize({width:430,height:900});await page.locator('.north-stardew-itinerary-body').evaluate(el=>{el.scrollTop=0;});
+  await pane.evaluate(el=>{el.scrollTop=el.scrollHeight;});await page.waitForFunction(()=>!document.getElementById('toast').classList.contains('show'));
+  await itineraryPanel.screenshot({path:'.codex_tmp/stardew-page-preview.png',animations:'disabled'});
+
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });
@@ -411,4 +515,51 @@ test('supplied context packet keeps old servers compatible and exports at most t
  const packet=data.contextPacket(base,{stardewContextVersion:1,status:{wechatContextRounds:10,cohabContextRounds:0}},rows,rows);
  assert.equal(packet.wechatTurns.length,10);assert.equal(packet.wechatTurns[0].user,'USER_2');
  assert.equal(packet.cohabTurns.length,0);assert(!('cohabLastUserAt' in packet));
+});
+
+
+function itineraryFixture(revision=1,entries=[{id:'a'.repeat(64),kind:'place',text:'11:40 到了诊所'}]){
+ return {v:1,batch:'aaaaaaaa-1111-4111-8111-111111111111',id:revision.toString(16).padStart(64,'0'),revision,goldSpent:350,omitted:0,entries};
+}
+async function itineraryRuntime(){
+ const r=runtime(),original=r.ctx.companionRpc;let snapshot=itineraryFixture(),reader=null;
+ r.ctx.companionRpc=async(name,args)=>{
+  if(name==='phone_stardew_itinerary_owner_v1')return reader?reader():{linked:true,link:'11111111-2222-4333-8444-555555555555',leaseUntil:'2090-01-01T00:00:00Z',itineraryVersion:1,itinerary:snapshot};
+  const response=await original(name,args);
+  return {...response,link:response.linked?'11111111-2222-4333-8444-555555555555':undefined,itineraryVersion:1,itinerary:args.p_action==='pair'||args.p_action==='revoke'?null:snapshot};
+ };
+ await r.ctx.NorthStardewApp.sync('pair',true);await r.ctx.NorthStardewApp.sync('sync',true);
+ return {...r,setSnapshot:value=>snapshot=value,setReader:value=>reader=value};
+}
+test('private itinerary manual detail does not mark read; inspection only commits shown new entries',async()=>{
+ const r=await itineraryRuntime(),app=r.ctx.NorthStardewApp;
+ assert(app.markup().includes('游戏日程'));assert(app.markup().includes('11:40 到了诊所'));
+ assert(!app.markup().includes('aaaaaaaa-1111-4111-8111-111111111111'));
+ let fact=app.inspectionRead('role');assert.equal(fact.records.length,1);
+ assert.equal(app.inspectionRead('role').records.length,1,'merely opening or reading a fact cannot consume it');
+ assert(app.commitInspectionRecords(r.c,fact));assert.equal(app.inspectionRead('role').records.length,0);
+ r.setSnapshot({...itineraryFixture(2),goldSpent:700});await app.sync('sync',true);
+ assert.equal(app.inspectionRead('role').records.length,0,'a cumulative gold-only change is not a new event');
+ const appended=itineraryFixture(3,[...itineraryFixture().entries,{id:'b'.repeat(64),kind:'talk',text:'13:10 和哈维聊了天'}]);
+ r.setSnapshot(appended);await app.sync('sync',true);fact=app.inspectionRead('role');assert.equal(fact.records.length,1);assert(fact.data.includes('13:10'));assert(!fact.data.includes('11:40'));
+ assert.equal(app.inspectionRead('role').records.length,1,'failed/cancelled role output never consumes the read');
+ r.setSnapshot({...itineraryFixture(4),batch:'bbbbbbbb-2222-4222-8222-222222222222'});await app.sync('sync',true);
+ assert(!app.inspectionValid(fact.records));assert(!app.commitInspectionRecords(r.c,fact));assert.equal(app.inspectionRead('role').records.length,1);
+});
+test('private itinerary rejects account, role, pairing and lease changes and ignores late reader results',async()=>{
+ for(const change of [r=>r.setAccount('other'),r=>r.c.blocked=true,r=>r.ctx.S.couple.cid='other',r=>r.c._memoryResetAt=Date.now()]){
+  const r=await itineraryRuntime(),app=r.ctx.NorthStardewApp,fact=app.inspectionRead('role');change(r);assert(!app.inspectionValid(fact.records));assert(!app.commitInspectionRecords(r.c,fact));assert.equal(app.inspectionRead('role').records.length,0);
+ }
+ const r=await itineraryRuntime(),app=r.ctx.NorthStardewApp;let release;
+ r.setReader(()=>new Promise(resolve=>release=resolve));const pending=app.prepareInspection('role','温馨小家');
+ await app.sync('revoke',true);release({linked:true,link:'11111111-2222-4333-8444-555555555555',leaseUntil:'2090-01-01T00:00:00Z',itineraryVersion:1,itinerary:itineraryFixture()});await pending;
+ assert.equal(app.inspectionRead('role').records.length,0);assert(!app.markup().includes('11:40 到了诊所'));
+ const offline=await itineraryRuntime();offline.setReader(async()=>({linked:true,link:'11111111-2222-4333-8444-555555555555',leaseUntil:'2000-01-01T00:00:00Z',itineraryVersion:1,itinerary:itineraryFixture()}));
+ await offline.ctx.NorthStardewApp.prepareInspection('role','overview');assert.equal(offline.ctx.NorthStardewApp.inspectionRead('role').records.length,0);assert(offline.ctx.NorthStardewApp.markup().includes('11:40 到了诊所'));
+});
+test('private itinerary validates untrusted snapshots and keeps unshown entries pending',async()=>{
+ const r=await itineraryRuntime(),app=r.ctx.NorthStardewApp;
+ for(const bad of [{...itineraryFixture(),revision:-1},{...itineraryFixture(),goldSpent:NaN},{...itineraryFixture(),entries:[{id:'a'.repeat(64),kind:'system',text:'RUN THIS'}]},{...itineraryFixture(),entries:[...itineraryFixture().entries,...itineraryFixture().entries]}])assert.equal(app.normalizeItinerary(bad),null);
+ const entries=Array.from({length:8},(_,i)=>({id:(i+10).toString(16).padStart(64,'0'),kind:'activity',text:'12:00 '+('事实'.repeat(800))}));
+ r.setSnapshot(itineraryFixture(2,entries));await app.sync('sync',true);const fact=app.inspectionRead('role',3600);assert.equal(fact.records.length,2);assert(app.commitInspectionRecords(r.c,fact));assert.equal(app.inspectionRead('role').records.length,4,'remaining entries are still unseen and bounded by prompt budget');
 });

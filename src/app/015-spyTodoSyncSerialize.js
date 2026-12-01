@@ -102,11 +102,21 @@ function rolePhoneInspectionAcquire(channel,id,label){if(_rolePhoneInspectionLan
 function rolePhoneInspectionRelease(token){if(_rolePhoneInspectionLane&&(!token||_rolePhoneInspectionLane.token===token)){const id=_rolePhoneInspectionLane.id;_rolePhoneInspectionLane=null;if(id&&typeof resumeFeatureEvents==='function')resumeFeatureEvents(id);}}
 /* Persistent per-record phone inspection ledger. */
 function rolePhoneRecordHash(value){const s=String(value);let a=2166136261,b=5381;for(let i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b,33)^s.charCodeAt(i);}return(a>>>0).toString(36)+'.'+(b>>>0).toString(36);}
-function rolePhoneLocalScope(focus){const f=String(focus||'');if(/iPhone|外置|屏幕|步数|睡眠|心率|电量|定位|位置|全部数据/i.test(f))return'';if(/朋友圈/.test(f))return'moments';if(/抖音/.test(f))return'douyin';if(/推特|微博|\bx\b/i.test(f))return'x';if(/微信|聊天|跟谁|消息|谁聊|谁说|联系人/.test(f))return'wechat';if(/携程|旅游|旅行|门票|景点|游乐园|迪士尼|酒店|住宿|订房/.test(f))return'travel';if(/美团|梅团|外卖|店铺订单|顾客订单|我的订单|补货/.test(f))return'food';if(/钱包|账单|花钱|消费|买/.test(f))return'wallet';if(/云程|机票|旅行|行程|酒店|住宿|订房/.test(f))return'travel';if(/电话|短信|通话|通讯录|号码|来电|语音留言/.test(f))return'phone';if(/浏览|百度|网页/.test(f))return'browser';return'';}
+function rolePhoneLocalScope(focus){const f=String(focus||'');
+//@@ private
+if(typeof NorthStardewApp!=='undefined'&&/星露谷|游戏日程|温馨小家/.test(f))return'stardew';
+//@@ end
+if(/iPhone|外置|屏幕|步数|睡眠|心率|电量|定位|位置|全部数据/i.test(f))return'';if(/朋友圈/.test(f))return'moments';if(/抖音/.test(f))return'douyin';if(/推特|微博|\bx\b/i.test(f))return'x';if(/微信|聊天|跟谁|消息|谁聊|谁说|联系人/.test(f))return'wechat';if(/携程|旅游|旅行|门票|景点|游乐园|迪士尼|酒店|住宿|订房/.test(f))return'travel';if(/美团|梅团|外卖|店铺订单|顾客订单|我的订单|补货/.test(f))return'food';if(/钱包|账单|花钱|消费|买/.test(f))return'wallet';if(/云程|机票|旅行|行程|酒店|住宿|订房/.test(f))return'travel';if(/电话|短信|通话|通讯录|号码|来电|语音留言/.test(f))return'phone';if(/浏览|百度|网页/.test(f))return'browser';return'';}
 function rolePhoneLocalRead(id,scope){
   const c=getC(id),account=String(actId()),ledger=c&&c._phoneInspectionSeen&&c._phoneInspectionSeen[account]||{},seen=ledger.seen||{},records=[],all=scope==='overview',me=S.me.name||'我';let chars=0;
   const has=key=>all||scope===key,names=rid=>{const x=getC(rid);return x&&(x.remark||x.name)||'未知联系人';};
   const add=(kind,owner,row,identity,text,revision)=>{if(!text)return;const stamp=Number(row&&(row.time||row.ts||row.t))||0,payload=String(text).replace(/\s+/g,' ').trim().slice(0,700),recordId=row&&(row.id||row.message_id)||(typeof identity==='number'?'unidentified':identity),key=rolePhoneRecordHash(JSON.stringify([kind,owner,recordId,stamp,revision==null?payload:revision]));if(seen[key]||chars+payload.length>8000)return;records.push({key,text:'· '+payload});chars+=payload.length+3;};
+//@@ private
+  if((all||scope==='stardew')&&typeof NorthStardewApp!=='undefined'){
+    const itinerary=NorthStardewApp.inspectionRead(id,7600);
+    records.push(...itinerary.records);chars+=itinerary.records.reduce((n,row)=>n+row.text.length+3,0);
+  }
+//@@ end
   // Per-message identities stop a new reply from reintroducing the entire old conversation.
   if(has('wechat')){
     (S.contacts||[]).filter(x=>!x.deleted&&x.id!==id).forEach(x=>{const nm=x.remark||x.name;msgs(x.id).slice(-12).forEach((m,i)=>{if(m.type==='sys'||m._callTranslationOf)return;const text=msgToText(m);if(text)add('wechat',x.id,m,m.id||m.time||m.text||m.content||i,'【微信角色 '+nm+'】'+(m.time?'['+factStamp(m.time)+'] ':'')+(m.role==='user'?me:nm)+'：'+text,text);});});
@@ -150,9 +160,21 @@ function rolePhoneLocalRead(id,scope){
     if(typeof shopOrderRows==='function')shopOrderRows().filter(o=>!o.refunded).slice(0,8).forEach((o,i)=>add('order','',o,o.id||i,'【购物订单】'+shopOrderFact(o)));
     Object.keys(S.offline||{}).forEach(cid=>{const o=S.offline[cid],cc=getC(cid);if(!cc||cc.deleted||!o||!(o.started||(o.memory||[]).length||(o.msgs||[]).length))return;const last=(o.memory||[]).slice(-1)[0];add('offline',cid,{},'latest','【线下约会】和'+(cc.remark||cc.name)+' '+(o.when||'')+' '+(o.loc||'')+(last?' '+offMemText(last):''));});
   }
-  return {label:({wechat:'微信聊天',moments:'朋友圈',douyin:'抖音',x:'X动态',wallet:'钱包账单',food:'美团购买与店铺顾客订单',phone:'电话/短信',browser:'浏览器搜索',travel:'小鱼旅行行程与酒店',overview:'手机动态'})[scope]||scope,data:records.length?records.map(r=>r.text).join('\n'):'本次没有新的内容。以前看过的记录不再列出，不得当成新发现重复提起。',records,account,scope,localRecords:true};
+  return {label:({wechat:'微信聊天',moments:'朋友圈',douyin:'抖音',x:'X动态',wallet:'钱包账单',food:'美团购买与店铺顾客订单',phone:'电话/短信',browser:'浏览器搜索',travel:'小鱼旅行行程与酒店',overview:'手机动态',stardew:'游戏日程'})[scope]||scope,data:records.length?records.map(r=>r.text).join('\n'):'本次没有新的内容。以前看过的记录不再列出，不得当成新发现重复提起。',records,account,scope,localRecords:true};
 }
-function rolePhoneLocalCommit(c,fact){if(!c||!fact||!Array.isArray(fact.records)||String(actId())!==fact.account)return false;c._phoneInspectionSeen=c._phoneInspectionSeen||{};const st=c._phoneInspectionSeen[fact.account]=c._phoneInspectionSeen[fact.account]||{seen:{}};st.seen=st.seen||{};fact.records.forEach(r=>{st.seen[r.key]=1;});st.checkedAt=Date.now();st.lastScope=fact.scope||fact.key;st.lastCount=fact.records.length;return true;}
+function rolePhoneLocalFactCurrent(fact){
+  if(!fact||!fact.localRecords)return true;
+  if(String(actId())!==fact.account)return false;
+//@@ private
+  if(typeof NorthStardewApp!=='undefined'&&!NorthStardewApp.inspectionValid(fact.records))return false;
+//@@ end
+  return true;
+}
+function rolePhoneLocalCommit(c,fact){if(!c||!fact||!Array.isArray(fact.records)||!rolePhoneLocalFactCurrent(fact))return false;
+//@@ private
+  if(typeof NorthStardewApp!=='undefined'&&!NorthStardewApp.commitInspectionRecords(c,fact))return false;
+//@@ end
+c._phoneInspectionSeen=c._phoneInspectionSeen||{};const st=c._phoneInspectionSeen[fact.account]=c._phoneInspectionSeen[fact.account]||{seen:{}};st.seen=st.seen||{};fact.records.forEach(r=>{if(!r.stardewItinerary)st.seen[r.key]=1;});st.checkedAt=Date.now();st.lastScope=fact.scope||fact.key;st.lastCount=fact.records.length;return true;}
 function rolePhoneLocalStatus(c){const st=c&&c._phoneInspectionSeen&&c._phoneInspectionSeen[String(actId())];return st?'\n最近一次实际查看'+(st.lastCount?'已处理 '+st.lastCount+' 条当时未看过的记录。这些已经是旧内容。':'结果：没有新的内容。')+'不要从聊天历史找旧事冒充本次新发现。':'';}
 /* End phone inspection ledger. */
 
