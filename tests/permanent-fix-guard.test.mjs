@@ -2355,3 +2355,8 @@ test('private Stardew itinerary stays separate, scoped, incremental and bounded'
  assert(read(base+'app.js').includes('正在查看游戏日程'));
  assert(!read('app.js').includes('正在查看游戏日程'));
 });
+
+
+test('WeChat recorded voice and inspection contact resets retain both bundle entrypoints',()=>{
+ for(const file of [WEB,PRIVATE]){const source=read(file);for(const marker of ['WECHAT_HOLD_VOICE_V1','SPY_ARCHIVE_CONTACT_RESET_V1','function chatVoiceSeconds','function chatVoiceMessageText'])assert(source.includes(marker),file+': '+marker);}
+});

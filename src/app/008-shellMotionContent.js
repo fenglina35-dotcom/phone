@@ -141,6 +141,7 @@ function render(){
 //@@ private
   const c=cur();wxMarkPageSeen(c);if(typeof licenseNoteRouteActivity==='function')licenseNoteRouteActivity();const app=$('#app'),_renderStarted=privateNativeAppOn()?(typeof performance!=='undefined'&&performance.now?performance.now():Date.now()):0;
 //@@ end
+  if(typeof _chatVoiceSession!=='undefined'&&_chatVoiceSession&&!chatVoiceCurrent(_chatVoiceSession,true))chatVoiceDiscard();
   hisPaymentsExpire();
   if(typeof coupleWatchTick==='function')coupleWatchTick();
   if(typeof pixelHomeKeepFrame==='function'&&pixelHomeKeepFrame())return;

@@ -148,3 +148,18 @@ for(const file of ['app.js','native/private-small-phone/XcodeProject/PhoneCompan
   fields.spyAppearanceName={value:'Role display name',dataset:{}};ctx.spyAppearanceNameSave('a');assert.equal(c._spyAppearance.name,'Role display name');assert.equal(JSON.stringify({me:S.me,settings:S.settings,other}),before);
  });
 }
+
+// The phone snapshot and the role-login address book previously survived different reset boundaries.
+for(const file of ['app.js','native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/app.js']){
+ test(file+' archive reset clears unintroduced generated friends but preserves introduced contacts and ordinary chat',async()=>{
+  const {read,fnSource}=await import('./_helpers.mjs'),code=read(file),c={id:'a',_gotFromMe:['介绍给他的朋友'],_pushedToMe:['他推荐给我的朋友'],memory:['KEEP_MEMORY']};
+  const state={spy:{a:{contacts:[{name:'旧同事'}]},b:{contacts:[{name:'OTHER'}]}},hisWx:{a:{seeded:true,friends:[{name:'旧同事',msgs:[{c:'OLD'}]},{name:'介绍给他的朋友',msgs:[{c:'KEEP'}]},{name:'他推荐给我的朋友',msgs:[{c:'KEEP_2'}]}]},b:{friends:[{name:'OTHER'}]}},messages:{a:[{content:'KEEP_CHAT'}]}};
+  let account='main';const ctx=vm.createContext({S:state,Date,Set,String,actId:()=>account,getC:()=>c,uiConfirm:async()=>true,save(){},render(){},toast(){}});
+  vm.runInContext(fnSource(code,'spyReset')+'\n'+fnSource(code,'spyNewFriendRows'),ctx);
+  await ctx.spyReset('a');assert.equal(state.spy.a,undefined);assert.deepEqual(Array.from(state.hisWx.a.friends,f=>f.name),['介绍给他的朋友','他推荐给我的朋友']);
+  assert.equal(state.messages.a[0].content,'KEEP_CHAT');assert.equal(c.memory[0],'KEEP_MEMORY');assert.equal(state.spy.b.contacts[0].name,'OTHER');assert.equal(state.hisWx.b.friends[0].name,'OTHER');
+  state.hisWx.a.friends.push({name:'历史坏重置遗留'});assert(!ctx.spyNewFriendRows('a').some(f=>f.name==='历史坏重置遗留'),'old saved role-login rows cannot repopulate the new-friends screen');
+  state.spy.a={contacts:[{name:'NOT_RESET'}]};ctx.uiConfirm=async()=>false;await ctx.spyReset('a');assert.equal(state.spy.a.contacts[0].name,'NOT_RESET');
+  ctx.uiConfirm=async()=>{account='other';return true;};await ctx.spyReset('a');assert.equal(state.spy.a.contacts[0].name,'NOT_RESET','account switched while confirmation was open');
+ });
+}

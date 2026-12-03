@@ -88,7 +88,7 @@ function vtoggle(mid){let m,owner;for(const k in S.messages){const x=S.messages[
   voiceBarWant(mid);speakMsg(m,m.role==='user'?S.me:getC(owner));   // 点一下就播放，可重复点重复听
   const el=document.querySelector('[data-vid="'+mid+'"]');
   if(el){
-    if(!m.showText){m.showText=true;save();const wrap=el.parentNode,c=getC(owner),me=m.role==='user';if(wrap&&!wrap.querySelector('.vtext'))wrap.insertAdjacentHTML('beforeend','<div class="vtext" style="'+voiceTranslationLook(c,me)+'">'+esc(m.content||'')+(m.trans?'<br><span>译：'+esc(m.trans)+'</span>':'')+'</div>');}}}
+    if(!m.showText&&!m._recordedVoice){m.showText=true;save();const wrap=el.parentNode,c=getC(owner),me=m.role==='user';if(wrap&&!wrap.querySelector('.vtext'))wrap.insertAdjacentHTML('beforeend','<div class="vtext" style="'+voiceTranslationLook(c,me)+'">'+esc(m.content||'')+(m.trans?'<br><span>译：'+esc(m.trans)+'</span>':'')+'</div>');}}}
 const EMOJIS=['😀','😄','😅','😂','🥲','😊','😍','🥰','😘','😋','😜','🤪','😎','🥳','😏','😴','🤤','😭','😢','😤','😡','🥺','🙄','😬','😳','🥹','😱','🤔','🫡','🤗','🤭','😶','🙃','👍','👎','👌','🙏','👏','🤝','💪','🫶','❤️','🧡','💛','💚','💙','💜','🖤','🤍','💔','💕','💞','💯','🔥','✨','🎉','🌸','🐱','🍰','☕','🍻','🎀'];
 let _stkBusy=false;
 function emojiPanel(id){const stk=S.me.stickers||[];
@@ -346,9 +346,9 @@ function afterChat(id){
   maybeProactive(id);maybeSpyIdle(id);}
 
 //@@ web
-function pushMsg(id,m){m.time=Date.now();if(m.role==='user'){if(!m.id)m.id=uid();if(m.type!=='sys')replyTouch(id);suspicionOnUserMsg(id,m);coupleGoalOnUserMsg(id,m);}msgs(id).push(m);if(m.role==='user'&&m.type!=='sys')wechatTailJournalWrite(id,actId());save();if(m.role==='user'&&m.type!=='sys'){roleBackgroundCancel(id,['one_minute_test','app_watch_test']);roleServerPushTouchSoon(id,m.time,900);roleBackgroundPrepare(id,'reply_handoff',{userText:String(msgToText(m)||'').slice(0,2000),messageId:String(m.id||''),accountId:String(actId()),sessionId:String(accountMessageKey(id,actId())||'')});}
+function pushMsg(id,m){m.time=Date.now();if(m.role==='user'){if(!m.id)m.id=uid();if(m.type!=='sys')replyTouch(id);suspicionOnUserMsg(id,m);coupleGoalOnUserMsg(id,m);}msgs(id).push(m);if(m.role==='user'&&m.type!=='sys')wechatTailJournalWrite(id,actId());save();if(m.role==='user'&&m.type!=='sys'){roleBackgroundCancel(id,['one_minute_test','app_watch_test']);roleServerPushTouchSoon(id,m.time,900);if(!m._voiceAwaitingText)roleBackgroundPrepare(id,'reply_handoff',{userText:String(msgToText(m)||'').slice(0,2000),messageId:String(m.id||''),accountId:String(actId()),sessionId:String(accountMessageKey(id,actId())||'')});}
 //@@ private
-function pushMsg(id,m){m.time=Date.now();if(m.role==='user'){if(!m.id)m.id=uid();if(m.type!=='sys')replyTouch(id);suspicionOnUserMsg(id,m);coupleGoalOnUserMsg(id,m);}msgs(id).push(m);save();if(m.role==='user'&&m.type!=='sys'){roleBackgroundCancel(id,['one_minute_test','app_watch_test']);roleServerPushTouchSoon(id,m.time,900);roleBackgroundPrepare(id,'reply_handoff',{userText:String(msgToText(m)||'').slice(0,2000),messageId:String(m.id||''),accountId:String(actId()),sessionId:String(accountMessageKey(id,actId())||'')});}
+function pushMsg(id,m){m.time=Date.now();if(m.role==='user'){if(!m.id)m.id=uid();if(m.type!=='sys')replyTouch(id);suspicionOnUserMsg(id,m);coupleGoalOnUserMsg(id,m);}msgs(id).push(m);save();if(m.role==='user'&&m.type!=='sys'){roleBackgroundCancel(id,['one_minute_test','app_watch_test']);roleServerPushTouchSoon(id,m.time,900);if(!m._voiceAwaitingText)roleBackgroundPrepare(id,'reply_handoff',{userText:String(msgToText(m)||'').slice(0,2000),messageId:String(m.id||''),accountId:String(actId()),sessionId:String(accountMessageKey(id,actId())||'')});}
 //@@ end
   if(m.role==='user'){behaviorOnUserMsg(id,m);lifeNoteOnUserMsg(id,m);emotionOnUserMsg(id,m);}
   if(cur().p==='chat'&&cur().id===id){const cb=$('#chatbg');if(cb){const stick=nearBottom(cb),c=getC(id),prev=chatPrevVisibleBefore(id,m);cb.insertAdjacentHTML('beforeend',chatBoundaryHTML(prev,m)+bubbleRow(c,m));if(stick)chatPinBottom(cb);}}}
@@ -359,14 +359,210 @@ function chatPanelSetPage(page){_panelPage=page==='emoji'?'emoji':'fn';const p=$
 function chatPanelOpen(page){chatPanelKeyboardDismiss();chatPanelSetPage(page);const p=$('#panel');if(p)p.classList.add('show');}
 function chatPanelToggle(page){const p=$('#panel');if(!p)return;const next=page==='emoji'?'emoji':'fn';if(p.classList.contains('show')&&p.dataset.page===next){p.classList.remove('show');return;}chatPanelOpen(next);}
 function chatFunctionPanelScroll(el){if(!el||el._pageRaf)return;el._pageRaf=requestAnimationFrame(()=>{el._pageRaf=0;_chatFnPage=Math.max(0,Math.min(1,Math.round(el.scrollLeft/Math.max(1,el.clientWidth))));const p=el.closest('.chat-tools-panel');if(p)p.querySelectorAll('.chat-panel-dot').forEach((x,i)=>x.classList.toggle('on',i===_chatFnPage));});}
-function chatVoiceToggle(){_voiceMode=!_voiceMode;const ta=$('#cinput'),bar=ta&&ta.closest('.chat-inputbar'),send=bar&&bar.querySelector('.chat-send');if(bar)bar.classList.toggle('voice-on',_voiceMode);if(ta)ta.placeholder=_voiceMode?'输入文字，发送为语音条…':'发消息…';if(send)send.textContent=_voiceMode?'发语音':'发送';if(ta)chatComposerStateSync(ta);}
-function sendText(id){if(wxLoginActive()){toast('微信被ta登录中，你暂时不能操作');return;}const c=getC(id);if(!c)return;if(c.blocked){toast('已拉黑，先解除吧');return;}
-  const ta=$('#cinput');if(!chatComposerOwnsRoute(ta,cur())||ta._chatId!==id)return;
+/* WECHAT_HOLD_VOICE_V1：真实录音复用现有语音条、识别设置和发送路径；取消不上传。 */
+let _chatVoiceSession=null;
+const _chatVoiceTextTasks=new WeakMap();
+let _chatVoicePreviewDemo=true;
+function chatVoicePreviewActive(){return typeof NORTH_PREVIEW!=='undefined'&&NORTH_PREVIEW&&NORTH_PREVIEW_PARAMS==='voice-hold';}
+let _chatVoicePreviewStatus='',_chatVoicePreviewPreparing=false;
+function chatVoicePreviewLabel(){return _chatVoicePreviewDemo?'模拟练习：示例音频和文字，不使用麦克风':(_chatVoicePreviewStatus||'真实试录：录音交给已配置的识别接口；不连接真实角色');}
+function chatVoicePreviewControlsHTML(){if(!chatVoicePreviewActive())return '';return '<div class="chat-voice-preview-controls"><p id="chatVoicePreviewStatus" role="status">'+esc(chatVoicePreviewLabel())+'</p><div><button type="button" aria-pressed="'+_chatVoicePreviewDemo+'" onclick="chatVoicePreviewSet(true)">模拟练习</button><button type="button" aria-pressed="'+!_chatVoicePreviewDemo+'" onclick="chatVoicePreviewSet(false)">用麦克风试录</button><button type="button" onclick="chatVoicePreviewConfigure()">识别设置</button></div></div>';}
+function chatVoicePreviewUpdate(text){if(!chatVoicePreviewActive())return;_chatVoicePreviewStatus=text;const status=document.getElementById('chatVoicePreviewStatus');if(status)status.textContent=chatVoicePreviewLabel();}
+async function chatVoicePreviewSet(demo){
+ if(!chatVoicePreviewActive())return;chatVoiceDiscard();_chatVoicePreviewDemo=!!demo;render();if(demo)return;
+ if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){chatVoicePreviewUpdate('当前预览容器不能打开麦克风，请用 Safari 或 Chrome 打开同一预览地址');return;}
+ if(_chatVoicePreviewPreparing)return;_chatVoicePreviewPreparing=true;chatVoicePreviewUpdate('正在启用麦克风，请允许系统权限…');
+ try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});stream.getTracks().forEach(t=>t.stop());if(!_chatVoicePreviewDemo)chatVoicePreviewUpdate(sttConfigured()?(S.settings.chat&&S.settings.chat.key?'麦克风已就绪 · 真实识别与测试角色已连接，请按住说话':'麦克风已就绪 · 真实识别接口已配置，请按住说话'):'麦克风已就绪 · 将使用系统听写，也可在识别设置中配置接口');}
+ catch(_){if(!_chatVoicePreviewDemo)chatVoicePreviewUpdate('麦克风未能开启，请在系统或浏览器设置中允许麦克风后重试');}finally{_chatVoicePreviewPreparing=false;}
+}
+function chatVoicePreviewConfigure(){if(!chatVoicePreviewActive())return;chatVoiceDiscard();const a=sttCfg();openModal('<header style="display:flex;align-items:center;justify-content:space-between;gap:16px"><h3>真实语音联调</h3><button class="chat-voice-close" aria-label="关闭" onclick="closeModal()">×</button></header><p class="hint">只用于本次预览，刷新后清除；录音会发送至你填写的识别服务。</p><div class="field"><label for="voicePreviewBase">识别接口地址</label><input id="voicePreviewBase" value="'+esc(a.base||'')+'" autocomplete="off"></div><div class="field"><label for="voicePreviewKey">识别 API Key</label><input id="voicePreviewKey" type="password" autocomplete="off" value="'+esc(a.key||'')+'"></div><div class="field"><label for="voicePreviewModel">识别模型</label><input id="voicePreviewModel" value="'+esc(a.model||'')+'" autocomplete="off"></div><div class="field"><label for="voicePreviewChatOn"><input id="voicePreviewChatOn" type="checkbox" '+(S.settings.chat&&S.settings.chat.key?'checked':'')+'> 连接同一接口的临时测试角色</label></div><div class="field"><label for="voicePreviewChatModel">临时聊天模型</label><input id="voicePreviewChatModel" value="'+esc(S.settings.chat&&S.settings.chat.model||'')+'" autocomplete="off" placeholder="填写该接口可用的聊天模型"></div><button class="btn p" onclick="chatVoicePreviewConfigureSave()">应用到本次试录</button>');}
+function chatVoicePreviewConfigureSave(){if(!chatVoicePreviewActive())return;const base=String((document.getElementById('voicePreviewBase')||{}).value||'').trim().replace(/\/+$/,''),key=String((document.getElementById('voicePreviewKey')||{}).value||'').trim(),model=String((document.getElementById('voicePreviewModel')||{}).value||'').trim();if(!/^https:\/\//i.test(base)||!key||!model){toast('请填好 HTTPS 地址、密钥和模型');return;}const chatOn=!!(document.getElementById('voicePreviewChatOn')||{}).checked,chatModel=String((document.getElementById('voicePreviewChatModel')||{}).value||'').trim();if(chatOn&&!chatModel){toast('请填写临时聊天模型');return;}S.settings.stt={base,key,model,lang:'zh-CN',relay:false};if(chatOn){S.settings.chat={base,key,model:chatModel,maxTokens:1536,temp:.5};S.settings.chatRoutes=[];S.settings.manualReply=false;S.settings.manualReplyScenes={wechat:false};S.settings.replyDelay=0;const c=getC(cur().id);if(c){c.persona='你是独立的语音体验测试角色，用中文简短自然地回复刚收到的话；这是隔离的测试聊天，不是任何真实私人角色。';c.msgMin=1;c.msgMax=2;c.noSticker=true;c.model='';}}else{S.settings.chat={base:'',key:'',model:''};S.settings.manualReply=true;S.settings.manualReplyScenes={wechat:true};}const field=document.getElementById('voicePreviewKey');if(field)field.value='';closeModal();const sheet=document.getElementById('modalSheet');if(sheet)sheet.innerHTML='';chatVoicePreviewUpdate('真实识别接口已配置；点“用麦克风试录”后按住说话');}
+function chatVoicePreviewOpen(){
+ if(!chatVoicePreviewActive())return;document.documentElement.classList.add('north-real-preview','north-voice-preview');
+ const c=S.contacts.find(x=>!x.deleted);if(!c)return;c.name='语音体验';c.remark='';c.proactive={enabled:false};c.spy={granted:false};S.me.locked=false;S.jail=null;
+ S.settings.manualReply=true;S.settings.manualReplyScenes={wechat:true};S.settings.sound=true;S.settings.chat={base:'',key:'',model:''};S.settings.chatRoutes=[];
+ S.messages[accountMessageKey(c.id,actId())]=[{id:'voice_preview_intro',role:'assistant',type:'text',content:'按住下面的按钮试试：松手发语音，上滑取消，滑向右侧转文字。',time:Date.now()-10000},{id:'voice_preview_notice',role:'user',type:'sys',content:'这是独立演示，不会发给真实角色或覆盖你的存档',time:Date.now()-5000}];
+ stack=[{p:'chat',id:c.id}];_voiceMode=true;render();
+}
+/* 临时语音角色只验证识别与语义；不带正式角色的大量功能规则，也不改 buildSystem。 */
+let _chatVoicePreviewReplyQueue=Promise.resolve();
+function chatVoicePreviewReply(id,msg){
+ if(!chatVoicePreviewActive()||!(S.settings.chat&&S.settings.chat.key)||!(msg&&msg.content))return false;
+ if(msg._previewReplyBusy)return true;msg._previewReplyBusy=true;const scope=chatVoiceContext(id),config=S.settings.chat;
+ const chatVoicePreviewReplyRun=async()=>{if(!chatVoiceCurrent(scope,false)||S.settings.chat!==config){delete msg._previewReplyBusy;return;}
+  chatVoicePreviewUpdate('真实语音已识别，临时角色正在回复…');
+  try{const rows=msgsForAccount(id,scope.account),end=rows.indexOf(msg),recent=rows.slice(0,end+1).filter(m=>['text','voice'].includes(m.type)&&['user','assistant'].includes(m.role)&&String(m.content||'').trim()).slice(-4).map(m=>({role:m.role,content:String(m.content).slice(0,300)}));
+   const result=await chatAPI([{role:'system',content:'你是独立的临时语音测试角色。请认真理解最后一句话，用一两句自然的中文回应其中的具体意思。不输出格式标签，不解释测试过程。'},...recent],{max:1536,stream:false,complete:false,timeout:30000,independentRoleModel:true});
+   if(!chatVoiceCurrent(scope,false)||S.settings.chat!==config)return;const text=cleanReply(String(result||''));if(!text)throw Error('模型没有返回可显示的文字');
+   pushMsg(id,{id:uid(),role:'assistant',type:'text',content:text,time:Date.now()});chatVoicePreviewUpdate('临时角色已回复 · 真实语音识别与回复完成');
+  }catch(error){if(chatVoiceCurrent(scope,false))chatVoicePreviewUpdate('临时角色回复失败：'+String(error.message||'请求失败').slice(0,180));}finally{delete msg._previewReplyBusy;}
+ };_chatVoicePreviewReplyQueue=_chatVoicePreviewReplyQueue.then(chatVoicePreviewReplyRun,chatVoicePreviewReplyRun);return true;
+}
+function chatVoicePreviewStream(job){
+ const Audio=window.AudioContext||window.webkitAudioContext,ctx=new Audio(),dest=ctx.createMediaStreamDestination(),osc=ctx.createOscillator(),gain=ctx.createGain(),mod=ctx.createOscillator(),modGain=ctx.createGain();
+ gain.gain.value=.3;osc.frequency.value=360;mod.frequency.value=4;modGain.gain.value=.24;mod.connect(modGain);modGain.connect(gain.gain);osc.connect(gain);gain.connect(dest);osc.start();mod.start();ctx.resume().catch(()=>{});job.previewAudioContext=ctx;return dest.stream;
+}
+
+function chatVoiceKeyboardIcon(){return '<svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1M7 15h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';}
+function chatVoiceToggle(){
+ if(_chatVoiceSession)chatVoiceDiscard();_voiceMode=!_voiceMode;
+ const ta=$('#cinput'),bar=ta&&ta.closest('.chat-inputbar'),toggle=bar&&bar.querySelector('.chat-voice-toggle');
+ if(bar)bar.classList.toggle('voice-on',_voiceMode);
+ if(toggle){toggle.innerHTML=_voiceMode?chatVoiceKeyboardIcon():chatVoiceButtonIcon();toggle.setAttribute('aria-label',_voiceMode?'切换键盘输入':'切换语音输入');}
+ if(ta){ta.placeholder='发消息…';chatComposerStateSync(ta);if(_voiceMode)ta.blur();else ta.focus();}
+}
+function chatVoiceHoldHTML(id,disabled){return `<button type="button" class="chat-voice-hold" aria-label="按住说话" ${disabled?'disabled':''} onpointerdown="chatVoiceBegin(event,'${id}')" ontouchstart="if(!window.PointerEvent)chatVoiceBegin(event,'${id}')" onkeydown="if((event.key===' '||event.key==='Enter')&&!event.repeat)chatVoiceBegin(event,'${id}')" onkeyup="if(event.key===' '||event.key==='Enter')chatVoiceFinish()" oncontextmenu="event.preventDefault()">按住 说话</button>`;}
+function chatVoicePendingFor(id){const rows=msgsForAccount(id,actId())||[];for(let i=rows.length-1;i>=0;i--){const m=rows[i];if(m&&m.role==='user'&&m.type!=='sys')return m._recordedVoice&&!String(m.content||'').trim()?(_chatVoiceTextTasks.has(m)?'pending':'failed'):false;}return false;}
+function chatVoiceContext(id){const c=getC(id);return {id:String(id),character:c,state:S,account:String(actId()),memoryResetAt:c&&c._memoryResetAt,stt:Object.assign({},sttCfg())};}
+function chatVoiceCurrent(job,route){
+ const c=job&&getC(job.id);return !!(job&&c&&!job.discarded&&S===job.state&&String(actId())===job.account&&c===job.character&&!c.deleted&&!c.blocked&&c._memoryResetAt===job.memoryResetAt&&
+  (!route||cur().p==='chat'&&String(cur().id)===job.id&&!wxLoginActive()&&!S.me.locked&&!_call));
+}
+function chatVoiceSheet(job,phase){
+ let sheet=document.getElementById('chatVoiceSheet');if(!sheet){sheet=document.createElement('div');sheet.id='chatVoiceSheet';sheet.className='chat-voice-sheet';document.body.appendChild(sheet);}
+ sheet.dataset.phase=phase;sheet.dataset.mode=job.mode||'voice';
+ if(phase==='recording')sheet.innerHTML='<div class="chat-voice-card" role="status" aria-live="polite"><div class="chat-voice-wave" aria-hidden="true">'+Array.from({length:25},()=>'<i></i>').join('')+'</div><span class="chat-voice-clock">00:00</span></div><p class="chat-voice-hint">正在准备麦克风…</p><div class="chat-voice-targets"><span data-target="cancel">取消</span><span data-target="text">滑到这里 转文字</span></div>';
+ else sheet.innerHTML='<div class="chat-voice-review" role="dialog" aria-modal="true" aria-labelledby="chatVoiceTitle"><header><h3 id="chatVoiceTitle">语音转文字</h3><button class="chat-voice-close" aria-label="关闭" onclick="chatVoiceDiscard()">×</button></header><p class="chat-voice-review-status" role="status">正在识别…</p><textarea id="chatVoiceTranscript" aria-label="识别文字，可修改" placeholder="识别后可修改再发送" oninput="chatVoiceReviewInput(this)" disabled></textarea><footer><button class="btn g" onclick="chatVoiceReviewRetry()">重新识别</button><button class="btn p" onclick="chatVoiceSendReview()" disabled>发送文字</button></footer></div>';
+}
+function chatVoiceClearMedia(job){
+ if(job.frame)cancelAnimationFrame(job.frame);clearTimeout(job.limit);clearTimeout(job.stopTimeout);
+ try{job.speech&&job.speech.stop();}catch(_){}
+ try{job.source&&job.source.disconnect();}catch(_){}
+ try{job.analyser&&job.analyser.disconnect();}catch(_){}
+ if(job.previewAudioContext)try{const p=job.previewAudioContext.close();if(p&&p.catch)p.catch(()=>{});}catch(_){}
+ if(job.audioContext)try{const p=job.audioContext.close();if(p&&p.catch)p.catch(()=>{});}catch(_){}
+ if(job.stream)job.stream.getTracks().forEach(track=>track.stop());
+}
+function chatVoiceClose(job){
+ chatVoiceClearMedia(job);if(_chatVoiceSession===job){_chatVoiceSession=null;{const sheet=document.getElementById('chatVoiceSheet');if(sheet)sheet.remove();}}
+ if(job.button)job.button.classList.remove('recording');try{if(job.button&&job.pointerId!=null&&job.button.hasPointerCapture(job.pointerId))job.button.releasePointerCapture(job.pointerId);}catch(_){}
+}
+function chatVoiceDiscard(){const job=_chatVoiceSession;if(!job)return;job.discarded=true;try{if(job.recognitionAbort)job.recognitionAbort.abort();}catch(_){}
+ try{if(job.recorder&&job.recorder.state!=='inactive')job.recorder.stop();}catch(_){}
+ chatVoiceClose(job);
+}
+function chatVoiceSeconds(job){return job&&job.started?Math.min(60,Math.max(1,Math.ceil(((job.finishedAt||Date.now())-job.started)/1000))):0;}
+function chatVoiceMove(event){const job=_chatVoiceSession;if(!job||job.finishing||job.discarded||job.pointerId!=null&&event.pointerId!=null&&job.pointerId!==event.pointerId)return;
+ const point=event.touches&&event.touches[0]||event,sheet=document.getElementById('chatVoiceSheet');job.mode='voice';
+ if(sheet)for(const target of sheet.querySelectorAll('[data-target]')){const r=target.getBoundingClientRect();if(point.clientX>=r.left&&point.clientX<=r.right&&point.clientY>=r.top&&point.clientY<=r.bottom){job.mode=target.dataset.target;break;}}
+ if(sheet){sheet.dataset.mode=job.mode;const hint=sheet.querySelector('.chat-voice-hint');if(hint)hint.textContent=job.mode==='cancel'?'松手 取消发送':job.mode==='text'?'松手 转文字':'松手 发语音';}
+ if(event.cancelable)event.preventDefault();
+}
+function chatVoiceFrame(job){
+ if(_chatVoiceSession!==job||job.finishing)return;if(!chatVoiceCurrent(job,true)){chatVoiceDiscard();return;}
+ const sheet=document.getElementById('chatVoiceSheet');
+ if(sheet&&job.started){const sec=chatVoiceSeconds(job);const clock=sheet.querySelector('.chat-voice-clock');if(clock)clock.textContent='00:'+String(sec).padStart(2,'0');
+  if(job.analyser){job.analyser.getByteFrequencyData(job.levels);const bars=sheet.querySelectorAll('.chat-voice-wave i');bars.forEach((bar,i)=>{const v=job.levels[Math.min(job.levels.length-1,Math.floor(i*job.levels.length/bars.length))]/255;bar.style.height=(5+v*36)+'px';});}}
+ job.frame=requestAnimationFrame(()=>chatVoiceFrame(job));
+}
+async function chatVoiceBegin(event,id){
+ if(event&&event.button!=null&&event.button!==0||_chatVoiceSession)return;
+ if(chatVoicePreviewActive()&&_chatVoicePreviewPreparing){toast('请先完成麦克风授权，再按住说话');return;}
+ const ta=$('#cinput');if(!ta||!chatComposerOwnsRoute(ta,cur())||String(ta._chatId)!==String(id)||!_voiceMode)return;
+ const job=Object.assign(chatVoiceContext(id),{button:event.currentTarget,pointerId:event.pointerId,x:event.clientX||innerWidth/2,y:event.clientY||innerHeight-55,mode:'voice',chunks:[],seed:'',pending:true,demo:chatVoicePreviewActive()&&_chatVoicePreviewDemo});
+ if(!chatVoiceCurrent(job,true))return;if(_rec){toast('麦克风正在使用中');return;}
+ if(!job.demo&&!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)||typeof MediaRecorder==='undefined'){toast('当前环境不能录音，请用支持麦克风的浏览器或私人 App');return;}
+ if(event.cancelable)event.preventDefault();{const selection=window.getSelection();if(selection)selection.removeAllRanges();}ta.blur();chatPanelKeyboardDismiss();{const panel=document.getElementById('panel');if(panel)panel.classList.remove('show');}audioUnlock();
+ _chatVoiceSession=job;chatVoiceSheet(job,'recording');job.button.classList.add('recording');
+ try{if(job.pointerId!=null)job.button.setPointerCapture(job.pointerId);}catch(_){}
+ if(!chatVoiceBegin.bound){chatVoiceBegin.bound=true;
+  document.addEventListener('pointermove',chatVoiceMove,{passive:false});
+  document.addEventListener('pointerup',e=>{const j=_chatVoiceSession;if(j&&!j.finishing&&(j.pointerId==null||e.pointerId===j.pointerId)){if(e.cancelable)e.preventDefault();chatVoiceMove(e);chatVoiceFinish();}});
+  document.addEventListener('pointercancel',()=>chatVoiceDiscard());
+  document.addEventListener('selectstart',e=>{if(_chatVoiceSession&&!_chatVoiceSession.finishing)e.preventDefault();});
+  document.addEventListener('contextmenu',e=>{if(_chatVoiceSession&&!_chatVoiceSession.finishing)e.preventDefault();});
+  if(!window.PointerEvent){document.addEventListener('touchmove',chatVoiceMove,{passive:false});document.addEventListener('touchend',e=>{if(e.changedTouches&&e.changedTouches[0])chatVoiceMove(e.changedTouches[0]);chatVoiceFinish();});document.addEventListener('touchcancel',()=>chatVoiceDiscard());}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)chatVoiceDiscard();});window.addEventListener('pagehide',()=>chatVoiceDiscard());window.addEventListener('blur',()=>{if(_chatVoiceSession&&!_chatVoiceSession.finishing)chatVoiceDiscard();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')chatVoiceDiscard();});
+ }
+ job.frame=requestAnimationFrame(()=>chatVoiceFrame(job));
+ try{
+  const stream=job.demo?chatVoicePreviewStream(job):await navigator.mediaDevices.getUserMedia({audio:true});job.stream=stream;
+  if(_chatVoiceSession!==job||!chatVoiceCurrent(job,true)||job.discarded||job.finishing){chatVoiceClearMedia(job);return;}
+  _audioMicGranted=true;job.pending=false;
+  const types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'],mime=types.find(x=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(x));
+  const recorder=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream);job.recorder=recorder;
+  recorder.ondataavailable=e=>{if(e.data&&e.data.size)job.chunks.push(e.data);};
+  recorder.onerror=()=>{job.discarded=true;chatVoiceClose(job);toast('录音中断，请重新按住说话');};
+  recorder.onstop=()=>chatVoiceStopped(job);
+  try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio){job.audioContext=new Audio();job.source=job.audioContext.createMediaStreamSource(stream);job.analyser=job.audioContext.createAnalyser();job.analyser.fftSize=128;job.levels=new Uint8Array(job.analyser.frequencyBinCount);job.source.connect(job.analyser);job.audioContext.resume().catch(()=>{});}}catch(_){}
+  const speech=job.demo||sttConfigured()?null:makeSR();if(speech){job.speech=speech;job.speechDone=new Promise(resolve=>job.speechResolve=resolve);speech.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;job.seed=t;};speech.onend=()=>job.speechResolve&&job.speechResolve();speech.onerror=()=>job.speechResolve&&job.speechResolve();try{speech.start();}catch(_){job.speechResolve();}}
+  recorder.start(120);job.started=Date.now();const hint=document.querySelector('#chatVoiceSheet .chat-voice-hint');if(hint)hint.textContent='松手 发语音';
+  job.limit=setTimeout(()=>{if(_chatVoiceSession===job&&!job.finishing)chatVoiceFinish();},60000);
+ }catch(_){if(_chatVoiceSession===job){job.discarded=true;chatVoiceClose(job);toast('未能开启麦克风，请允许录音权限后再按住说话');}else chatVoiceClearMedia(job);}
+}
+function chatVoiceFinish(){
+ const job=_chatVoiceSession;if(!job||job.finishing)return;if(!chatVoiceCurrent(job,true)){chatVoiceDiscard();return;}
+ if(job.pending||!job.started||Date.now()-job.started<600||job.mode==='cancel'){const short=!job.pending&&job.mode!=='cancel';chatVoiceDiscard();if(short)toast('说话时间太短');return;}
+ job.finishedAt=Date.now();job.finishing=true;job.duration=chatVoiceSeconds(job);clearTimeout(job.limit);if(job.frame)cancelAnimationFrame(job.frame);job.button.classList.remove('recording');
+ try{job.speech&&job.speech.stop();}catch(_){}
+ if(job.mode==='text')chatVoiceSheet(job,'review');else {const sheet=document.getElementById('chatVoiceSheet');if(sheet)sheet.remove();}
+ try{job.recorder.stop();job.stopTimeout=setTimeout(()=>{if(!job.stopped){job.discarded=true;chatVoiceClose(job);toast('录音未能完成，请重新录制');}},2500);}catch(_){job.discarded=true;chatVoiceClose(job);}
+}
+async function chatVoiceRecognize(blob,seed,duration,demo,job){
+ if(job&&!chatVoiceCurrent(job,false))throw Error('录音所属账号或角色已改变');
+ if(demo&&chatVoicePreviewActive()){await new Promise(resolve=>setTimeout(resolve,450));return '这是一条模拟语音，用来体验发送效果。';}
+ if(String(seed||'').trim())return String(seed).trim();
+ if(!(job?job.stt&&job.stt.base&&job.stt.key:sttConfigured()))throw Error('未识别到文字，请在设置里的“语音转文字”配置现有识别接口');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);if(job)job.recognitionAbort=controller;const ownerWatch=job?setInterval(()=>{if(!chatVoiceCurrent(job,false))controller.abort();},200):null;let value;
+ try{value=await sttRequest(blob,{purpose:'wechat_voice',durationSeconds:duration,signal:controller.signal,config:job&&job.stt});}finally{clearTimeout(timer);if(ownerWatch)clearInterval(ownerWatch);if(job&&job.recognitionAbort===controller)job.recognitionAbort=null;}
+ const text=String(value&&value.text||'').trim();if(!text)throw Error('没有识别出文字，可重新识别或重新录制');return text;
+}
+async function chatVoiceStopped(job){
+ if(job.stopped)return;job.stopped=true;chatVoiceClearMedia(job);
+ if(job.discarded||!chatVoiceCurrent(job,false))return;
+ const blob=new Blob(job.chunks,{type:job.recorder.mimeType||'audio/webm'});job.blob=blob;
+ if(!blob.size){chatVoiceClose(job);toast('没有录到声音，请重新录制');return;}
+ if(job.mode==='text'){if(!chatVoiceCurrent(job,true)||_chatVoiceSession!==job){chatVoiceClose(job);return;}await chatVoiceReviewRecognize(job);return;}
+ chatVoiceClose(job);const audio=await blobB64(blob);if(!chatVoiceCurrent(job,false))return;
+ const msg={role:'user',type:'voice',audio,content:'',dur:job.duration,id:uid(),showText:false,_recordedVoice:true,_voiceAwaitingText:true};
+ pushMsg(job.id,msg);if(S.settings.sound)playMessageDing();if(chatVoicePreviewActive()&&!job.demo)chatVoicePreviewUpdate('真实录音已发送，正在识别…');
+ const task=chatVoiceResolveMessage(job,msg,blob);_chatVoiceTextTasks.set(msg,task);try{await task;}finally{_chatVoiceTextTasks.delete(msg);}
+}
+async function chatVoiceResolveMessage(job,msg,blob){
+ try{
+  if(job.speechDone)await Promise.race([job.speechDone,new Promise(resolve=>setTimeout(resolve,350))]);
+  const text=await chatVoiceRecognize(blob,job.seed,job.duration,job.demo,job);
+  if(!chatVoiceCurrent(job,false)||!msgsForAccount(job.id,job.account).includes(msg))return;
+  msg.content=text;delete msg._voiceAwaitingText;delete msg._voiceTextError;if(chatVoicePreviewActive()&&!job.demo){chatVoicePreviewUpdate('真实语音已识别；长按语音条可查看文字');}save();if(cur().p==='chat'&&String(cur().id)===job.id)refreshChatMessages(job.id);
+  if(chatVoicePreviewActive()&&job.demo)return;
+  if(!msg._voiceReplyStarted){msg._voiceReplyStarted=true;sendText(job.id,{existingMessage:msg});}
+ }catch(error){if(!chatVoiceCurrent(job,false)||!msgsForAccount(job.id,job.account).includes(msg))return;delete msg._voiceAwaitingText;msg._voiceTextError=true;save();if(chatVoicePreviewActive()&&!job.demo)chatVoicePreviewUpdate('识别失败：'+String(error.message||'请检查接口后重试').slice(0,180));toast('原语音已发送，文字未识别成功；可长按语音条转文字');}
+}
+async function chatVoiceReviewRecognize(job){
+ if(job.recognizing)return;job.recognizing=true;
+ const field=document.getElementById('chatVoiceTranscript'),status=document.querySelector('#chatVoiceSheet .chat-voice-review-status');if(status)status.textContent=job.demo?'正在生成模拟文字…':'正在识别真实录音…';
+ try{if(job.speechDone)await Promise.race([job.speechDone,new Promise(resolve=>setTimeout(resolve,350))]);const text=await chatVoiceRecognize(job.blob,job.seed,job.duration,job.demo,job);
+  if(!chatVoiceCurrent(job,true)||_chatVoiceSession!==job)return;if(field){field.value=text;field.disabled=false;}if(status)status.textContent='可修改后发送，不会同时发送录音';const send=document.querySelector('#chatVoiceSheet footer .p');if(send)send.disabled=false;
+ }catch(error){if(_chatVoiceSession===job){if(status)status.textContent=String(error.message||'识别失败，请重试');if(field)field.disabled=false;}}
+ finally{job.recognizing=false;}
+}
+function chatVoiceReviewInput(field){const send=document.querySelector('#chatVoiceSheet footer .p');if(send)send.disabled=!String(field.value||'').trim();}
+function chatVoiceReviewRetry(){const job=_chatVoiceSession;if(job&&job.blob&&chatVoiceCurrent(job,true))void chatVoiceReviewRecognize(job);}
+function chatVoiceSendReview(){const job=_chatVoiceSession,field=document.getElementById('chatVoiceTranscript'),text=String(field&&field.value||'').trim();
+ if(!job||!text||!chatVoiceCurrent(job,true))return;const msg={role:'user',type:'text',content:text,id:uid()};chatVoiceClose(job);pushMsg(job.id,msg);if(S.settings.sound)playMessageDing();sendText(job.id,{existingMessage:msg});
+}
+async function chatVoiceMessageText(id,mid){
+ closeModal();const msg=msgs(id).find(m=>m.id===mid);if(!msg||msg.type!=='voice')return;
+ if(msg.content){msg.showText=!msg.showText;save();if(cur().p==='chat'&&cur().id===id)refreshChatMessages(id);return;}
+ if(!msg.audio){toast('这条语音没有可识别的原始录音');return;}
+ if(_chatVoiceTextTasks.has(msg)){await _chatVoiceTextTasks.get(msg);if(msg.content){msg.showText=true;save();if(cur().p==='chat'&&cur().id===id)refreshChatMessages(id);}return;}
+ const job=chatVoiceContext(id),task=(async()=>{try{toast('正在转文字…');const blob=await (await fetch(msg.audio)).blob(),text=await chatVoiceRecognize(blob,'',msg.dur,false,job);
+  if(!chatVoiceCurrent(job,false)||!msgsForAccount(id,job.account).includes(msg))return;msg.content=text;msg.showText=true;delete msg._voiceAwaitingText;delete msg._voiceTextError;save();if(cur().p==='chat'&&cur().id===id)refreshChatMessages(id);
+ }catch(error){if(chatVoiceCurrent(job,false))toast(String(error.message||'语音转文字失败，请重试'));}finally{_chatVoiceTextTasks.delete(msg);}})();
+ _chatVoiceTextTasks.set(msg,task);return task;
+}
+
+function sendText(id,opt){if(wxLoginActive()){toast('微信被ta登录中，你暂时不能操作');return;}const c=getC(id);if(!c)return;if(c.blocked){toast('已拉黑，先解除吧');return;}
+  const existing=opt&&opt.existingMessage;if(existing&&(!msgsForAccount(id,actId()).includes(existing)||existing.role!=='user'||!['text','voice'].includes(existing.type)))return;
+  const ta=$('#cinput');if(!existing&&(!chatComposerOwnsRoute(ta,cur())||ta._chatId!==id))return;
   if(c._cbTries)c._cbTries=0;// 她主动发消息=重新搭理ta，回拨追逐结束、计数清零
-  const t=ta.value.trim();if(!t)return;ta.value='';ta.style.height='auto';chatComposerStateSync(ta);
+  const t=String(existing?existing.content:ta.value).trim();if(!t)return;if(!existing){ta.value='';ta.style.height='auto';chatComposerStateSync(ta);
   const q=(S.settings.quoteOn!==false&&_quoting&&_quoting.id===id)?{text:_quoting.text,who:_quoting.who}:null;_quoting=null;quoteComposerRefresh(id);
   if(_voiceMode)pushMsg(id,{role:'user',type:'voice',content:t,dur:Math.max(1,Math.round(t.length/3)),id:uid(),quote:q});
-  else pushMsg(id,{role:'user',type:'text',content:t,quote:q});
+  else pushMsg(id,{role:'user',type:'text',content:t,quote:q});}
+  if(chatVoicePreviewActive()&&chatVoicePreviewReply(id,existing||msgs(id).filter(m=>m.role==='user').slice(-1)[0]))return;
+  if(existing)roleBackgroundPrepare(id,'reply_handoff',{userText:t.slice(0,2000),messageId:String(existing.id||''),accountId:String(actId()),sessionId:String(accountMessageKey(id,actId())||'')});
 //@@ private
   if(window.NorthPrivateDeviceSyncClient)NorthPrivateDeviceSyncClient.authorizeReply(id,actId(),replyEpoch(id,actId()));
   wechatContinueUserText(id,t);}
