@@ -2267,3 +2267,15 @@ test('native core durability survives an unavailable mirror without competing fa
 test('manual web update, targeted regeneration and delivered pursuit remain available',()=>{
  for(const prefix of ['',PRIVATE_DIR]){const app=read(prefix+'app.js');assert(app.includes('PURSUIT_DELIVERY_TRANSACTION_V1'));assert(read(prefix+'photo-album.js').includes('PHOTO_ALBUM_COMMENT_REGENERATE_V1'));assert(read(prefix+'task-notes.js').includes('GLOBE_LETTER_REGENERATE_V1'));}assert(read('app.js').includes('WEB_MANUAL_UPDATE_V1'));
 });
+
+
+test('public private-home withdrawal keeps the native home and cannot restore the public entry',()=>{
+ const web=read('app.js');assert(web.includes('WEB_PRIVATE_HOME_REMOVED_V1'));assert(!read(PRIVATE).includes('WEB_PRIVATE_HOME_REMOVED_V1'));
+ for(const f of ['小手机.html','sw.js'])assert(!/north-stardew\.(?:js|css)|stardew-sync-data\.js|stardew-cozy-cover/.test(read(f)),f);
+ assert(read(PRIVATE_DIR+'cozy-home.js').includes('APPDEFS.cozyhome'));
+});
+
+
+test('WeChat recorded voice and inspection contact resets retain both bundle entrypoints',()=>{
+ for(const file of [WEB,PRIVATE]){const source=read(file);for(const marker of ['WECHAT_HOLD_VOICE_V1','SPY_ARCHIVE_CONTACT_RESET_V1','function chatVoiceSeconds','function chatVoiceMessageText'])assert(source.includes(marker),file+': '+marker);}
+});

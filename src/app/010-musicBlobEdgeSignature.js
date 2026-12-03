@@ -261,7 +261,7 @@ function appIconPack(){const pack=S&&S.me&&S.me.appIconPack;return ['blue','pink
 function appIconRim(){return S&&S.me&&S.me.appIconRim==='black'?'black':'white';}
 function appIconRimSet(tone){S.me=S.me||{};S.me.appIconRim=tone==='black'?'black':'white';applyGlassTheme();save();render();toast('已切换'+(appIconRim()==='black'?'黑色':'白色')+'图标包边');}
 //@@ web
-function appIconPackAsset(key){if(key==='stardewhome')return 'assets/stardew-cozy-cover.jpg';if(key==='album')return 'assets/app-icons/glass/'+appIconPack()+'/album.png?v=album20261005';const pack=appIconPack();const aliases={contacts:'couple',pixelhome:'tale',pet:'dread'},asset=aliases[key]||key;if(!APPDEFS[asset]&&!APPDEFS[key])return '';return 'assets/app-icons/glass/'+pack+'/'+asset+'.webp?v=20261008games';}
+function appIconPackAsset(key){if(key==='album')return 'assets/app-icons/glass/'+appIconPack()+'/album.png?v=album20261005';const pack=appIconPack();const aliases={contacts:'couple',pixelhome:'tale',pet:'dread'},asset=aliases[key]||key;if(!APPDEFS[asset]&&!APPDEFS[key])return '';return 'assets/app-icons/glass/'+pack+'/'+asset+'.webp?v=20261008games';}
 //@@ private
 function appIconPackAsset(key){if(key==='album')return 'assets/app-icons/glass/'+appIconPack()+'/album.png?v=album20261005';if(key==='cozyhome')return 'games/cozy-home/icon.png';const pack=appIconPack();const aliases={contacts:'couple',pixelhome:'tale',pet:'dread'},asset=aliases[key]||key;if(!APPDEFS[asset]&&!APPDEFS[key])return '';return 'assets/app-icons/glass/'+pack+'/'+asset+'.webp?v=20261008games';}
 //@@ end
@@ -305,9 +305,6 @@ function homeAppAppearanceSet(key,value){const n=Math.round(+value||0);if(key===
 function homeAppAppearanceReset(){S.me.appIconTone=100;S.me.appTextTone=100;save();const a=$('#homeAppIconTone'),b=$('#homeAppTextTone'),av=$('#homeAppIconToneVal'),bv=$('#homeAppTextToneVal');if(a)a.value=100;if(b)b.value=100;if(av)av.textContent='100%';if(bv)bv.textContent='100%';toast('已恢复 App 图标和文字默认深浅');}
 // ===== 主屏 App（数据驱动 + 长按拖拽换位/换页）=====
 const APPDEFS={
-//@@ web
-  stardewhome:{e:'',c:'#f7f7f7',t:'温馨小家'},
-//@@ end
   wechat:{e:'💬',c:'#07c160',t:'微信'},phoneapp:{e:'',c:'#0a84ff',t:'电话',icon:'phoneapp',lk:1},settings:{e:'⚙️',c:'#8e8e93',t:'设置'},worldbook:{e:'📖',c:'#ff9f43',t:'世界书'},
   browser:{e:'🌐',c:'#3a7bd5',t:'浏览器',lk:1},spy:{e:'🔍',c:'#5b6b9c',t:'查他手机',lk:1},
   shop:{e:'🛒',c:'#ff6b6b',t:'购物',lk:1},calendar:{e:'📅',c:'#4ecdc4',t:'日历',lk:1},x:{e:'𝕏',c:'#1a1a1f',t:'X',lk:1},
@@ -317,11 +314,7 @@ const APPDEFS={
   pixelhome:{e:'',c:'#17171c',t:'像素少女',lk:1},pet:{e:'',c:'#17171c',t:'电子宠物',lk:1},
   travel:{e:'✈',c:'linear-gradient(135deg,#26324a,#5a6b8c)',t:'小鱼旅行',lk:1},cinema:{e:'',c:'linear-gradient(145deg,#17131d,#75546a)',t:'放映室',icon:'cinema',lk:1},
   album:{e:'',c:'linear-gradient(135deg,#748baa,#b6cfdf)',t:'相册',icon:'album',lk:true}};
-//@@ web
-const APPRUN={stardewhome:()=>{if(typeof NorthStardewApp!=='undefined')NorthStardewApp.open();},wechat:()=>openWeChat(),phoneapp:()=>openApp('phoneapp'),settings:()=>openSettings(),worldbook:()=>go('worldbook'),browser:()=>openApp('browser'),spy:()=>openApp('spy'),shop:()=>openApp('shop'),calendar:()=>openApp('calendar'),x:()=>openApp('x'),douyin:()=>openApp('douyin'),food:()=>openApp('food'),couple:()=>openCouple(),tasks:()=>go('tasks'),games:()=>openApp('games'),mail:()=>openApp('mail'),offline:()=>openApp('offline'),music:()=>openApp('music'),cinema:()=>openApp('cinema'),roleplay:()=>openApp('roleplay'),pixelhome:()=>openApp('pixelhome'),pet:()=>openApp('pet'),travel:()=>openApp('travel'),album:()=>openApp('album')};
-//@@ private
 const APPRUN={wechat:()=>openWeChat(),phoneapp:()=>openApp('phoneapp'),settings:()=>openSettings(),worldbook:()=>go('worldbook'),browser:()=>openApp('browser'),spy:()=>openApp('spy'),shop:()=>openApp('shop'),calendar:()=>openApp('calendar'),x:()=>openApp('x'),douyin:()=>openApp('douyin'),food:()=>openApp('food'),couple:()=>openCouple(),tasks:()=>go('tasks'),games:()=>openApp('games'),mail:()=>openApp('mail'),offline:()=>openApp('offline'),music:()=>openApp('music'),cinema:()=>openApp('cinema'),roleplay:()=>openApp('roleplay'),pixelhome:()=>openApp('pixelhome'),pet:()=>openApp('pet'),travel:()=>openApp('travel'),album:()=>openApp('album')};
-//@@ end
 const APP_PAGES=3;
 const APP_DEFLAYOUT=[['wechat','phoneapp','settings','album','worldbook','browser','spy','shop','calendar','x','douyin','food','couple','tasks','games'],['mail','offline','roleplay','travel','music','cinema','pixelhome','pet'],[]];
 const HOME_DOCK_DEFAULT=['calendar','games','mail','settings'];

@@ -409,6 +409,7 @@ async function chatReadDiagnosticResponse(res,row,stream,timeout){if(typeof Nort
    每行：[功能键, 中文名, 分组, 原来用副模型(0/1/'spy'=跟查他手机开关/'game'=跟游戏开关), 1=放进清单的开关 或 一句「在哪里切换」（功能自己已有主/副切换的不放开关，避免两处打架）, 调用它的函数名…（同名函数写成 文件名:函数名）]
    新加会调用模型的功能必须在这里登记一行，tests/model-call-ledger.test.mjs 会扫两版代码，漏登记就报错。 */
 const MODEL_FEATURES=[
+ ['voice_preview','语音联调（仅预览）','聊天与通话',0,'独立测试角色，不影响正式角色','chatVoicePreviewReplyRun'],
  ['mcp_tools','MCP·角色工具调用','聊天与通话',0,'跟随获授权角色当前主/副模型路线','roleReply','modelTurn','modelRequest'],
  ['wechat','微信聊天','聊天与通话',0,'在角色资料「主模型 / 副模型」切换','aiReply','wechatPrimaryReply','wechatRoleRepair'],
  ['call','通话','聊天与通话',0,'跟角色资料「主模型 / 副模型」','callChatWithRetry'],

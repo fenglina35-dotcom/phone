@@ -1510,3 +1510,5 @@ PURSUIT_DELIVERY_TRANSACTION_V1：src/app/030-summarizeJail.js。旧实现到点
 - APK 加载公开网页。仅更新网页时，朋友重新打开体验版即可加载网页更新。改安卓权限或原生代码时，再发新版 APK。私人版、体验版和自建云的资料各自保留。
 
 参考 [安卓站外分发说明](https://developer.android.com/distribute/marketing-tools/alternative-distribution) 和 [安卓更新规则](https://developer.android.com/google/play/app-updates)。
+
+2026-12-03 公开温馨小家撤除：见温馨小家指南v1954候选段；私人606分支/签名包保护不变，撤除公开入口/模块/缓存，保留历史存档。

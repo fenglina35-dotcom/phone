@@ -1,20 +1,18 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import {read,fnSource,BUNDLES} from './_helpers.mjs';
 
-const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
-const html=fs.readFileSync(new URL('../小手机.html',import.meta.url),'utf8');
-
-assert.match(app,/onclick="chatVoiceToggle\(\)"/);
-assert.match(app,/function chatVoiceButtonIcon\(\)/);
-assert.match(app,/function chatVoiceToggle\(\)/);
-assert.doesNotMatch(app.match(/function chatVoiceToggle\(\)[\s\S]*?function sendText/)?.[0]??'',/render\(\)/);
-assert.match(app,/_voiceMode\?'输入文字，发送为语音条…':'发消息…'/);
-assert.match(app,/>\$\{_voiceMode\?'发语音':'发送'\}<\/button>/);
-assert.match(app,/let _voiceMode=false;let _panelPage='fn';let _chatFnPage=0;/);
-assert.match(app,/if\(_voiceMode\)pushMsg\(id,\{role:'user',type:'voice',content:t,dur:Math\.max\(1,Math\.round\(t\.length\/3\)\),id:uid\(\),quote:q\}\);/);
-assert.match(app,/else pushMsg\(id,\{role:'user',type:'text',content:t,quote:q\}\);/);
-assert.doesNotMatch(app,/id="holdbtn"|class="holdtalk"|onpointerdown="recDown/);
-assert.doesNotMatch(app,/function toggleChatVoiceMode\(|function finishChatRec\(|function recDown\(|function recUp\(/);
-assert.doesNotMatch(html,/\.inputbar \.holdtalk|\.voice-toggle/);
-
-console.log('wechat v600 text-to-voice input tests passed');
+// The former typed-text-as-voice input was explicitly replaced by real hold-to-talk.
+// Real recorder, cancellation, ASR and text review are exercised in voice-android-recovery.
+for(const [kind,file] of BUNDLES){
+ const app=read(file),toggle=fnSource(app,'chatVoiceToggle');
+ assert.match(app,/onclick="chatVoiceToggle\(\)"/);
+ assert.match(toggle,/chatVoiceKeyboardIcon\(\)/);
+ assert.doesNotMatch(toggle,/render\(\)/,kind+': mode toggle preserves the textarea node and draft');
+ assert.match(fnSource(app,'chatVoiceHoldHTML'),/onpointerdown="chatVoiceBegin/);
+ assert.match(fnSource(app,'chatVoiceBegin'),/new MediaRecorder/);
+ assert.match(fnSource(app,'chatVoiceFinish'),/job\.duration=chatVoiceSeconds\(job\)/);
+ assert.match(fnSource(app,'chatVoiceStopped'),/type:'voice',audio,content:'',dur:job\.duration/);
+ assert.match(fnSource(app,'chatVoiceClearMedia'),/stream\.getTracks\(\)\.forEach/);
+ assert.match(app,/aria-label="按住说话"/);
+}
+console.log('real WeChat hold-to-talk input checks passed');

@@ -141,6 +141,7 @@ function render(){
 //@@ private
   const c=cur();wxMarkPageSeen(c);if(typeof licenseNoteRouteActivity==='function')licenseNoteRouteActivity();const app=$('#app'),_renderStarted=privateNativeAppOn()?(typeof performance!=='undefined'&&performance.now?performance.now():Date.now()):0;
 //@@ end
+  if(typeof _chatVoiceSession!=='undefined'&&_chatVoiceSession&&!chatVoiceCurrent(_chatVoiceSession,true))chatVoiceDiscard();
   hisPaymentsExpire();
   if(typeof coupleWatchTick==='function')coupleWatchTick();
   if(typeof pixelHomeKeepFrame==='function'&&pixelHomeKeepFrame())return;
@@ -153,10 +154,11 @@ function render(){
   const _sb=$('#statusbar');if(_sb)_sb.className='statusbar'+(c.p==='home'?'':' dark');
   const _scrollState=captureRenderScroll(c),_composerState=captureChatComposer(c);
   let html='';
-  if(c.p==='home')html=renderHome();
 //@@ web
-  else if(c.p==='stardewhome'&&typeof NorthStardewApp!=='undefined')html=NorthStardewApp.markup();
+  /* WEB_PRIVATE_HOME_REMOVED_V1: old desktop routes return home without touching saved game records. */
+  if(c.p==='stardewhome'||c.p==='cozyhome')c.p='home';
 //@@ end
+  if(c.p==='home')html=renderHome();
   else if(c.p==='music')html=renderMusic();
   else if(c.p==='cinema')html=renderCinema();
   else if(c.p==='cinemawatch')html=renderCinemaWatch();

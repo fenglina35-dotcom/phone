@@ -919,11 +919,10 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
 //@@ end
     replyNoVisibleReasonSet(id,replyAccount,replyToken,got?'':replyNoVisibleReasonFromContent(_replyCandidate));
   }catch(e){if(typingEl)typingEl.remove();if((replyStale(id,replyToken,replyAccount)||(typeof rolePreciseTimeNoteValid==='function'&&!rolePreciseTimeNoteValid(note,id)))||actId()!==replyAccount)return;
-//@@ web
     if(e&&e.mcpStatus){replyNoVisibleReasonSet(id,replyAccount,replyToken,'工具操作未完成，详情见 MCP 回执');if(cur().p==='chat'&&cur().id===id)toast('工具操作未完成，请在 MCP 回执查看详情');return false;}
+//@@ web
     const em=String(e&&e.message||'请求失败').slice(0,90);replyNoVisibleReasonSet(id,replyAccount,replyToken,em);chatRequestDiagnostic('turnError',id,replyAccount,em);if(e&&e.code==='reasoning-only'&&cur().p==='chat'&&cur().id===id)toast(em,10000);else if(cur().p==='chat'&&cur().id===id&&!friendAcceptedAutoNote(note))toast('模型未回复：'+em,10000);}finally{if(replyHandoffMarkLocal(_handoffTurn))save();replyHandoffRelease(_handoffTurn);roleInterceptDiagnosticTurnOutcome(_replyAudit,{handled:_replyAuditHandled?1:0,failed:_replyAuditPartial?1:0});roleInterceptDiagnosticTurnFinish(_replyAudit,_replyAuditFinal,{delivered:delivered||_replyAuditHandled,partial:_replyAuditPartial});}
 //@@ private
-    if(e&&e.mcpStatus){replyNoVisibleReasonSet(id,replyAccount,replyToken,'工具操作未完成，详情见 MCP 回执');if(cur().p==='chat'&&cur().id===id)toast('工具操作未完成，请在 MCP 回执查看详情');return false;}
     const em=String(e&&e.message||'请求失败').slice(0,90);replyNoVisibleReasonSet(id,replyAccount,replyToken,em);chatRequestDiagnostic('turnError',id,replyAccount,em);if(cur().p==='chat'&&cur().id===id&&!friendAcceptedAutoNote(note))toast((e&&(e.code==='robot-chinese-conversion'||e.code==='reasoning-only')?'':'模型未回复：')+em,10000);}finally{if(replyHandoffMarkLocal(_handoffTurn))save();replyHandoffRelease(_handoffTurn);}
 //@@ end
   if(actId()===replyAccount)maybeSummarize(id,replyAccount);return delivered;

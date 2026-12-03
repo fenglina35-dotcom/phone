@@ -88,7 +88,15 @@ function spySaveOffMem(id,i){const o=S.offline&&S.offline[id],e=$('#off_mem_edit
 async function spyDelOffMem(id,i){const o=S.offline&&S.offline[id];if(!o||!o.memory)return;if(!await uiConfirm('删除这条约会重点？'))return;offMemoryRemoveAt(id,i);save();render();}
 // 查手机：你在抖音点赞过的视频（取消点赞就没记录了）
 function spyDouyinSec(id){const data=spyMonitorData(id);return data?spyMonitorLikeRows(id,'dy',12):'';}
-async function spyReset(id){if(!await uiConfirm('重置他手机内容？\n会清掉这份查手机的旧存档，下次刷新重新生成全新的（不影响聊天/记忆）。'))return;delete S.spy[id];save();render();toast('已重置，点右上角刷新重新生成');}
+/* SPY_ARCHIVE_CONTACT_RESET_V1: the generated login-address-book cache shares the phone archive lifetime. */
+async function spyReset(id){
+ const state=S,account=String(actId()),c=getC(id);if(!c)return;
+ if(!await uiConfirm('重置他手机内容？\n会清掉这份查手机的旧存档和未推荐的生成联系人，已推荐的朋友、正常聊天和记忆保留。'))return;
+ if(S!==state||String(actId())!==account||getC(id)!==c)return;
+ c._spyArchiveEpoch=(Number(c._spyArchiveEpoch)||0)+1;
+ const keep=new Set([...(c._gotFromMe||[]),...(c._pushedToMe||[])].map(x=>String(x||'').trim()).filter(Boolean)),login=S.hisWx&&S.hisWx[id];
+ if(login){login.friends=(login.friends||[]).filter(f=>f&&[f.name,...(Array.isArray(f.alias)?f.alias:[])].some(n=>keep.has(String(n||'').trim())));login.seeded=true;}
+ if(S.spy)delete S.spy[id];save();render();toast('已重置，点右上角刷新重新生成');}
 // 情侣空间监控到的「你今日各App使用时长」——查手机里也能看到（只显示授权的软件）
 function spyUsageSec(id){const data=spyMonitorData(id);return data?spyMonitorUsageRows(data,0):'';}
 function stripJSON(t){t=(t||'').trim();const m=t.match(/```(?:json)?\s*([\s\S]*?)```/);if(m)t=m[1];const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a)t=t.slice(a,b+1);return t;}
@@ -201,7 +209,7 @@ function spyRawShow(){const r=_spyLastRaw;if(!r){toast('没有失败记录');ret
    存之前理顺成列表；读的时候遇到旧存档里已经存坏的，也就地修好。 */
 function spyListFix(v,kind){if(Array.isArray(v))return v;if(v==null||v==='')return[];if(typeof v==='string')return v.trim()?[v]:[];if(typeof v!=='object')return[];if(kind==='wechat'){if('who' in v||'lines' in v)return[v];return Object.entries(v).map(([k,x])=>Array.isArray(x)?{who:k,lines:x}:(x&&typeof x==='object'?Object.assign({who:k},x):{who:k,lines:[String(x)]}));}if('item' in v||'name' in v||'text' in v||'who' in v)return[v];return Object.values(v);}
 function spyContentRepair(sp){if(!sp||typeof sp!=='object')return false;let ch=false;['wechat','album','browser','calls','contacts','friends','groups','orders','sms','wallet'].forEach(k=>{if(sp[k]!=null&&!Array.isArray(sp[k])){sp[k]=spyListFix(sp[k],k);ch=true;}});if(Array.isArray(sp.wechat)&&sp.wechat.some(w=>!w||typeof w!=='object'||w.lines!=null&&!Array.isArray(w.lines))){sp.wechat=sp.wechat.filter(w=>w&&typeof w==='object').map(w=>w.lines==null||Array.isArray(w.lines)?w:Object.assign({},w,{lines:typeof w.lines==='string'?w.lines.split('\n'):Object.values(w.lines).map(String)}));ch=true;}return ch;}
-async function spyRefresh(id){if(_spyBusy){toast('正在刷新，别急~');return;}const c=getC(id);if(!c)return;hisSeed(id);_spyBusy=true;if(cur().p==='spy')render();
+async function spyRefresh(id){if(_spyBusy){toast('正在刷新，别急~');return;}const c=getC(id);if(!c)return;const _spyState=S,_spyAccount=String(actId()),_spyArchiveEpoch=Number(c._spyArchiveEpoch)||0;hisSeed(id);_spyBusy=true;if(cur().p==='spy')render();
   try{/* 转账回执不能以 system 身份夹在对话中间：部分接口会直接拒绝整次请求。 */const hist=msgs(id).slice(-16).map(m=>({role:m.role==='assistant'&&!m._transferReceipt?'assistant':'user',content:msgToText(m)})).filter(x=>x.content!=null);
     const wn=whereNow(c);const tnote='现在是'+hm()+'。'+(wn?'按你的作息，你此刻应该：'+wn+'。location 必须符合这个时间点，别老是在公司/开会——上班才在单位，午休在吃饭，下班后到处跑、晚上回家。':'');
     const prev=S.spy[id];const pnote=prev?('\n上次偷看时你手机里的状态：地点「'+(prev.location||'')+'」；日记「'+(prev.diary||'')+'」；'+(prev.friends&&prev.friends.length?'最近加的人「'+prev.friends.join('、')+'」。':'')+'\n这次在上次基础上自然往前推进、有连续性，别整个推翻重来。'):'';
@@ -246,6 +254,7 @@ async function spyRefresh(id){if(_spyBusy){toast('正在刷新，别急~');retur
     {const _ak=Object.keys(S.alter||{}).filter(k=>k.split('@')[1]===id&&(S.alter[k]||[]).length);
       const _real=_ak.map(k=>{const xId=k.split('@')[0];const xc=getC(xId);const nm=xc?(xc.remark||xc.name):'某人';return {who:nm,lines:(S.alter[k]||[]).slice(-8).map(m=>(m.role==='user'?nm:'他')+'：'+(m.content||'').replace(/\n/g,' ').slice(0,60))};});
       if(_real.length)data.wechat=_real.concat(data.wechat||[]);}
+    if(S!==_spyState||String(actId())!==_spyAccount||getC(id)!==c||(Number(c._spyArchiveEpoch)||0)!==_spyArchiveEpoch){_spyBusy=false;return;}
     S.spy[id]=data;hisSeed(id);if(typeof phSyncRolePhoneRecords==='function')phSyncRolePhoneRecords(id);save();_spyBusy=false;
     if(cur().p==='spy')render();toast('刷新好了 👀');
   }catch(e){_spyBusy=false;if(cur().p==='spy')render();toast('生成失败了，再点一次刷新试试');}}
