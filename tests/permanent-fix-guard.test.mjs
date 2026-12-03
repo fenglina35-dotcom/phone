@@ -2282,3 +2282,12 @@ test('WeChat recorded voice and inspection contact resets retain both bundle ent
 
 
 test('role phone keeps one compact refresh entry after a reset',()=>{for(const file of [WEB,PRIVATE]){const source=read(file);assert(source.includes('SPY_SINGLE_REFRESH_ENTRY_V1'));assert(!source.includes('spy-first-refresh'));}});
+
+
+test('role video starts visuals independently of narration and protects late playback work',()=>{
+  for(const file of ['role-video.js',PRIVATE_DIR+'role-video.js']){
+    const source=read(file);
+    assert(source.includes('ROLE_VIDEO_PLAYBACK_START_V1'));
+    assert(source.includes('P===player&&wrap.isConnected'));
+  }
+});

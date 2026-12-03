@@ -355,8 +355,8 @@ const MOODS=[
  {id:'quiet',n:'安静陪伴',d:'没有旋律，只有很轻、慢慢起伏的和声，适合配旁白、不想打扰。',bpm:50,div:1,bars:[[48,55,64,71],[45,52,60,67],[41,48,57,64],[43,50,59,62]],
   play(s,t,ch,bar,st){if(s%4===0)INST.pad(ch,t,st*4,.035,800)}},
 ];
-function musStop(){clearInterval(MUS.timer);MUS.timer=0;MUS.mood=null;if(MUS.out&&SND.ac){const g=MUS.out.gain,now=SND.ac.currentTime;g.cancelScheduledValues(now);g.setValueAtTime(g.value,now);g.linearRampToValueAtTime(0,now+.6);setTimeout(()=>{if(!MUS.mood&&MUS.out)MUS.out.gain.value=.55},700)}if(MUS.crk){try{MUS.crk.stop()}catch(_){}MUS.crk=null}}
-function musStart(id){const mood=MOODS.find(x=>x.id===id);if(!mood)return;musStop();const ac=musInit();if(!ac)return;if(ac.state==='suspended')ac.resume();setTimeout(()=>{MUS.out.gain.cancelScheduledValues(ac.currentTime);MUS.out.gain.value=.55;MUS.mood=mood;MUS.step=0;MUS.next=ac.currentTime+.1;
+function musStop(){MUS.epoch=(MUS.epoch||0)+1;clearInterval(MUS.timer);MUS.timer=0;MUS.mood=null;if(MUS.out&&SND.ac){const g=MUS.out.gain,now=SND.ac.currentTime;g.cancelScheduledValues(now);g.setValueAtTime(g.value,now);g.linearRampToValueAtTime(0,now+.6);setTimeout(()=>{if(!MUS.mood&&MUS.out)MUS.out.gain.value=.55},700)}if(MUS.crk){try{MUS.crk.stop()}catch(_){}MUS.crk=null}}
+function musStart(id){const mood=MOODS.find(x=>x.id===id);if(!mood)return;musStop();const ac=musInit();if(!ac)return;if(ac.state==='suspended')Promise.resolve(ac.resume()).catch(()=>{});const epoch=MUS.epoch;setTimeout(()=>{if(epoch!==MUS.epoch)return;MUS.out.gain.cancelScheduledValues(ac.currentTime);MUS.out.gain.value=.55;MUS.mood=mood;MUS.step=0;MUS.next=ac.currentTime+.1;
   if(mood.crackle){const s=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()<.0009?(Math.random()-.5)*.8:(Math.random()-.5)*.012;s.buffer=b;s.loop=true;const g=ac.createGain();g.gain.value=.5;s.connect(g);g.connect(SND.master);s.start();MUS.crk=s}
   const st=60/mood.bpm/mood.div,per=(mood.beats||4)*mood.div;MUS.timer=setInterval(()=>{while(MUS.mood===mood&&MUS.next<ac.currentTime+.25){const s=MUS.step,bar=Math.floor(s/per),ch=mood.bars[bar%mood.bars.length],sw=mood.swing&&s%2===1?mood.swing*st*2:0;try{mood.play(s,MUS.next+sw,ch,bar,st)}catch(e){console.warn(e)}MUS.next+=st;MUS.step++}},40)},MUS.timer?0:30)}
 
@@ -667,32 +667,39 @@ function tap(cid,mid){const m=msgOf(cid,mid);if(!m||!m.video)return;if(m.video.s
 
 /* ---------- 全屏播放 ---------- */
 let P=null;
-async function open(cid,mid){const m=msgOf(cid,mid);if(!m||!m.video||m.video.status!=='done')return;close();styleOnce();const ac=sndInit();if(!ac&&typeof toast==='function')toast('这台设备放不了声音');
+/* ROLE_VIDEO_PLAYBACK_START_V1：视觉时钟不依赖声音启动；配音迟到/损坏也能操作和播放。 */
+function playerTime(p){return p?Math.min(p.tl.total,p.position+(p.paused||p.ended?0:(performance.now()-p.t0)/1000)):0}
+async function open(cid,mid){const m=msgOf(cid,mid);if(!m||!m.video||m.video.status!=='done')return;close();styleOnce();let ac=null;try{ac=sndInit()}catch(_){}if(!ac&&typeof toast==='function')toast('这台设备放不了声音');
   const v=m.video,tl=timeline(v),wrap=document.createElement('div');wrap.id='rvPlayer';wrap.innerHTML='<canvas></canvas><button class="rv-mic" aria-label="背景音乐" aria-pressed="true"></button><button class="rv-x" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button><button class="rv-replay" hidden>重新播放</button><div class="rv-bar"><button class="rv-pp" aria-label="暂停">❚❚</button><span class="rv-cur">0:00</span><input type="range" min="0" max="'+tl.total.toFixed(2)+'" step="0.05" value="0" aria-label="进度"><span>'+fmtT(tl.total)+'</span></div>';document.body.appendChild(wrap);
   const cv=wrap.querySelector('canvas'),bar=wrap.querySelector('.rv-bar'),pp=wrap.querySelector('.rv-pp'),rg=wrap.querySelector('input'),curT=wrap.querySelector('.rv-cur');
   const H=Math.round(Math.min(1920,window.innerHeight*(window.devicePixelRatio||1))),W=Math.round(H*9/16);cv.width=W;cv.height=H;
   const bufs=[];let musicOn=true;try{musicOn=localStorage.getItem('rvMusicOff')!=='1'}catch(_){}
-  P={wrap,ac,musicOn,ended:false,t0:ac?ac.currentTime:performance.now()/1000,cur:-1,prev:0,src:null,raf:0,paused:false,hideAt:Date.now()+3000,tl,v,bufs,music:v.script.music};
-  if(ac){await ac.resume();for(let i=0;i<v.voice.length;i++){const x=v.voice[i];if(!x){bufs[i]=null;continue}try{const du=await imgGet(x.key),ab=await fetch(du).then(r=>r.arrayBuffer());bufs[i]=await ac.decodeAudioData(ab)}catch(_){bufs[i]=null}}if(!P||P.wrap!==wrap)return;P.t0=ac.currentTime;if(P.musicOn)musStart(P.music)}
-  const now=()=>P.ac?P.ac.currentTime-P.t0:performance.now()/1000-P.t0;
-  const seek=T=>{if(P.ac)P.t0=P.ac.currentTime-T;else P.t0=performance.now()/1000-T;stopVoice();P.cur=-1};
-  const stopVoice=()=>{if(P.src){try{P.src.stop()}catch(_){}P.src=null}};
+  const player=P={wrap,ac,musicOn,ended:false,t0:performance.now(),position:0,cur:-1,voiceScene:-1,prev:0,src:null,raf:0,paused:false,hideAt:Date.now()+3000,tl,v,bufs,music:v.script.music,cancels:new Set(),resumeJob:null,audioWarned:false};
+  const active=()=>P===player&&wrap.isConnected;
+  const now=()=>playerTime(player);
+  const stopVoice=()=>{if(player.src){try{player.src.stop()}catch(_){}player.src=null}player.voiceEnd=0;player.voiceScene=-1};
+  const seek=T=>{player.position=Math.max(0,Math.min(tl.total,T));player.t0=performance.now();stopVoice();player.cur=-1};
+  /* 超时只降级当前播放，不改已存配音，不重新生成；关闭时立即结束本轮等待。 */
+  const audioWait=(work,ms)=>new Promise(resolve=>{let done=false,timer;const finish=value=>{if(done)return;done=true;clearTimeout(timer);player.cancels.delete(cancel);resolve(value)},cancel=()=>finish(null);player.cancels.add(cancel);timer=setTimeout(cancel,ms);try{Promise.resolve(work()).then(finish,cancel)}catch(_){cancel()}});
+  const audioWarn=()=>{if(active()&&!player.audioWarned){player.audioWarned=true;if(typeof toast==='function')toast('部分声音暂时无法播放，画面和字幕照常')}};
+  const resumeAudio=()=>{if(!ac||!active()||player.paused||player.ended)return;if(player.resumeJob)return player.resumeJob;
+    player.resumeJob=audioWait(()=>ac.resume(),4000).then(()=>{if(!active()||player.paused||player.ended)return;if(ac.state==='running'){if(player.musicOn){try{musStart(player.music)}catch(_){audioWarn()}}}else audioWarn()}).finally(()=>{player.resumeJob=null});return player.resumeJob};
   wrap.querySelector('.rv-x').onclick=e=>{e.stopPropagation();close()};
   const mic=wrap.querySelector('.rv-mic'),rp=wrap.querySelector('.rv-replay');
   /* 左上角话筒：关上就不放背景音乐，特效的声音和旁白照常 */
   const micPaint=()=>{mic.classList.toggle('off',!P.musicOn);mic.setAttribute('aria-pressed',String(P.musicOn));mic.innerHTML='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'+(P.musicOn?'':'<path d="M4 4l16 16" stroke="#ff8a8a"/>')+'</svg>'};micPaint();
-  mic.onclick=e=>{e.stopPropagation();P.musicOn=!P.musicOn;try{localStorage.setItem('rvMusicOff',P.musicOn?'0':'1')}catch(_){}if(P.musicOn){if(!P.ended&&!P.paused)musStart(P.music)}else musStop();micPaint();P.hideAt=Date.now()+3000};
+  mic.onclick=e=>{e.stopPropagation();P.musicOn=!P.musicOn;try{localStorage.setItem('rvMusicOff',P.musicOn?'0':'1')}catch(_){}if(P.musicOn){resumeAudio()}else musStop();micPaint();P.hideAt=Date.now()+3000};
   /* 放完了：停在最后，点画面、点▶、点「重新播放」都从头再放（以前放完再点只会马上又停住） */
-  const replay=()=>{P.ended=false;P.paused=false;rp.hidden=true;seek(0);pp.textContent='❚❚';if(P.ac)P.ac.resume();if(P.musicOn)musStart(P.music);P.hideAt=Date.now()+3000};
-  const toggle=()=>{if(!P.ac)return;if(P.ended){replay();return}P.paused=!P.paused;pp.textContent=P.paused?'▶':'❚❚';P.paused?P.ac.suspend():P.ac.resume();P.hideAt=Date.now()+3000};
+  const replay=()=>{P.ended=false;P.paused=false;rp.hidden=true;seek(0);pp.textContent='❚❚';resumeAudio();P.hideAt=Date.now()+3000};
+  const toggle=()=>{if(P.ended){replay();return}const T=now();P.paused=!P.paused;P.position=T;P.t0=performance.now();pp.textContent=P.paused?'▶':'❚❚';if(P.paused){stopVoice();sndStop();musStop()}else{P.cur=-1;resumeAudio()};P.hideAt=Date.now()+3000};
   pp.onclick=e=>{e.stopPropagation();toggle()};rp.onclick=e=>{e.stopPropagation();replay()};
-  cv.onclick=()=>{toggle();bar.classList.remove('hide')};rg.oninput=e=>{e.stopPropagation();const v=+rg.value;seek(v);if(P.ended&&v<tl.total-.3){P.ended=false;rp.hidden=true;pp.textContent='❚❚';if(P.ac)P.ac.resume();if(P.musicOn)musStart(P.music)}P.hideAt=Date.now()+3000};
+  cv.onclick=()=>{toggle();bar.classList.remove('hide')};rg.oninput=e=>{e.stopPropagation();const v=+rg.value;seek(v);if(P.ended&&v<tl.total-.3){P.ended=false;rp.hidden=true;pp.textContent='❚❚';resumeAudio()}P.hideAt=Date.now()+3000};
   const c=cv.getContext('2d');
-  function frame(){if(!P||P.wrap!==wrap)return;let T=now();if(T>=tl.total){if(!P.ended){P.ended=true;stopVoice();sndStop();musStop();if(P.ac)P.ac.suspend();pp.textContent='↺';rp.hidden=false;bar.classList.remove('hide')}T=tl.total}
+  function frame(){if(!P||P.wrap!==wrap)return;let T=now();if(T>=tl.total){if(!P.ended){P.position=tl.total;P.ended=true;stopVoice();sndStop();musStop();pp.textContent='↺';rp.hidden=false;bar.classList.remove('hide')}T=tl.total}
     let i=tl.rows.findIndex(r=>T>=r.start&&T<r.start+r.dur);if(i<0)i=tl.rows.length-1;const r=tl.rows[i],m2=shotMeta(r.o.shot),lt=T-r.start,ft=m2.hold!=null?Math.min(lt,m2.hold):lt,sh=SHOTS[r.o.shot];
-    if(i!==P.cur){P.cur=i;sndStop();stopVoice();const a=AU[r.o.shot];(a&&a.bed||[]).forEach(f=>{try{f()}catch(_){}});P.prev=ft;
-      const b=bufs[i];if(b&&P.ac&&lt<.4+b.duration){const s=P.ac.createBufferSource();s.buffer=b;const g=P.ac.createGain();g.gain.value=1;s.connect(g);g.connect(SND.master);const off=Math.max(0,lt-.4);s.start(P.ac.currentTime+Math.max(0,.4-lt),off);P.src=s;P.voiceEnd=T+Math.max(0,.4-lt)+b.duration-off}else P.voiceEnd=0}
-    else{const a=AU[r.o.shot];if(a&&a.ev&&ft>P.prev){try{a.ev(P.prev,ft)}catch(_){}}P.prev=ft}
+    if(i!==P.cur){P.cur=i;sndStop();stopVoice();const a=AU[r.o.shot];(!P.paused&&!P.ended&&a&&a.bed||[]).forEach(f=>{try{f()}catch(_){}});P.prev=ft;
+    }else{const a=AU[r.o.shot];if(a&&a.ev&&!P.paused&&!P.ended&&ft>P.prev){try{a.ev(P.prev,ft)}catch(_){}}P.prev=ft}
+    const b=bufs[i];if(b&&P.ac&&P.ac.state==='running'&&!P.paused&&!P.ended&&P.voiceScene!==i){P.voiceScene=i;const off=Math.max(0,lt-.4);if(off<b.duration){try{const s=P.ac.createBufferSource();s.buffer=b;const g=P.ac.createGain();g.gain.value=1;s.connect(g);g.connect(SND.master);s.start(P.ac.currentTime+Math.max(0,.4-lt),off);P.src=s;P.voiceEnd=T+Math.max(0,.4-lt)+b.duration-off}catch(_){audioWarn()}}}
     if(MUS.out&&P.ac&&P.musicOn){const talking=P.voiceEnd&&T<P.voiceEnd+.2,end=Math.max(0,Math.min(1,(tl.total-T)/2.5));MUS.out.gain.setTargetAtTime((talking?.22:.5)*end,P.ac.currentTime,.25)}
     c.save();try{sh.fx.draw(c,W,H,ft,r.o)}catch(e){c.fillStyle='#000';c.fillRect(0,0,W,H)}c.restore();
     if(r.o.say){const u=H/1000,a=cl((lt-.3)/.5)*cl((r.dur-.4-lt)/.4);const g=c.createLinearGradient(0,H*.7,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,'+.6*a+')');c.fillStyle=g;c.fillRect(0,H*.7,W,H*.3);
@@ -701,8 +708,16 @@ async function open(cid,mid){const m=msgOf(cid,mid);if(!m||!m.video||m.video.sta
     const edge=Math.min(lt,r.dur-lt);if(edge<.4){c.fillStyle='rgba(0,0,0,'+(1-edge/.4)+')';c.fillRect(0,0,W,H)}if(T>=tl.total-1){c.fillStyle='rgba(0,0,0,'+cl(T-(tl.total-1))+')';c.fillRect(0,0,W,H)}
     if(document.activeElement!==rg)rg.value=T.toFixed(2);curT.textContent=fmtT(T);bar.classList.toggle('hide',!P.paused&&!P.ended&&Date.now()>P.hideAt);const _dim=bar.classList.contains('hide')?'.35':'1';mic.style.opacity=_dim;wrap.querySelector('.rv-x').style.opacity=_dim;
     P.raf=requestAnimationFrame(frame)}
-  P.raf=requestAnimationFrame(frame)}
-function close(){if(!P)return;cancelAnimationFrame(P.raf);try{P.src&&P.src.stop()}catch(_){}sndStop();musStop();if(P.ac&&P.ac.state==='suspended')P.ac.resume();P.wrap.remove();P=null}
-window.RoleVideo={matches,maybeStart,replyNote,cardHTML,text,tap,retry,open,close,_collect:collect,_prompt:promptText,_check:checkScript,_parse:parseJSON,_shots:allowedShots,_meta:shotMeta,_timeline:timeline,_draw:(n,c,w,h,t,o)=>SHOTS[n].fx.draw(c,w,h,t,o),_player:()=>P?{ended:P.ended,paused:P.paused,music:P.musicOn,playing:!!(MUS.mood),t:P.ac?P.ac.currentTime-P.t0:0,total:P.tl.total}:null};
+  P.raf=requestAnimationFrame(frame);
+  /* 第一帧与控件已就绪，声音启动及最多两条配音读取在旁路进行。 */
+  resumeAudio();
+  if(ac){const voices=Array.isArray(v.voice)?v.voice:[];let next=0;
+    const load=async()=>{while(active()&&next<voices.length){const i=next++,x=voices[i];if(!x||!x.key)continue;let valid=true;const abort=typeof AbortController!=='undefined'?new AbortController():null,cancel=()=>{valid=false;if(abort)abort.abort()};player.cancels.add(cancel);
+      const b=await audioWait(async()=>{const du=await imgGet(x.key);if(!active()||!valid||!du)return null;const response=await fetch(du,abort?{signal:abort.signal}:undefined);if(!active()||!valid||!response.ok)return null;const ab=await response.arrayBuffer();if(!active()||!valid)return null;return ac.decodeAudioData(ab)},8000);
+      cancel();player.cancels.delete(cancel);if(!active())return;if(b)bufs[i]=b;else audioWarn()}};
+    load();load();
+  }}
+function close(){if(!P)return;cancelAnimationFrame(P.raf);for(const cancel of [...P.cancels])cancel();try{P.src&&P.src.stop()}catch(_){}sndStop();musStop();if(P.ac&&P.ac.state==='suspended')Promise.resolve(P.ac.resume()).catch(()=>{});P.wrap.remove();P=null}
+window.RoleVideo={matches,maybeStart,replyNote,cardHTML,text,tap,retry,open,close,_collect:collect,_prompt:promptText,_check:checkScript,_parse:parseJSON,_shots:allowedShots,_meta:shotMeta,_timeline:timeline,_draw:(n,c,w,h,t,o)=>SHOTS[n].fx.draw(c,w,h,t,o),_player:()=>P?{ended:P.ended,paused:P.paused,music:P.musicOn,playing:!!(MUS.mood),t:playerTime(P),total:P.tl.total}:null};
 
 })();
