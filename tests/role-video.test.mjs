@@ -202,3 +202,91 @@ async function runPage(label, entry) {
 
 test('web page: say the words, get the video card, watch it, see why it failed', async () => { await runPage('web', '/小手机.html'); });
 test('private page: say the words, get the video card, watch it, see why it failed', async () => { await runPage('private', '/' + PRIV_DIR + 'index.html'); });
+
+
+/* 首帧不能等待旁白：直接执行生产播放器，不替换绘制、时间轴或控件。 */
+for (const bundle of ['role-video.js', PRIV_DIR + 'role-video.js']) {
+  test(bundle + ': playback stays usable when saved audio or audio activation stalls', async () => {
+    const { createRequire } = await import('node:module'), require = createRequire(import.meta.url), { chromium } = require('playwright');
+    const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
+    try {
+      for (const mode of ['storage-wait', 'resume-wait', 'resume-reject', 'decode-wait', 'missing-voice', 'no-audio']) {
+        const page = await browser.newPage({ viewport: { width: 320, height: 640 } }), errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.setContent('<html><body></body></html>');
+        await page.evaluate(mode => {
+          const v = { status: 'done', script: { music: 'night', scenes: [{ shot: '开场 · 一道光', sign: '—— 测试' }, { shot: '细雨', say: '保留的旁白' }, { shot: '星空' }] }, voice: mode === 'missing-voice' ? undefined : [null, { key: '__test_voice', dur: 1 }, null] };
+          window.__savedVideo = JSON.stringify(v); window.msgs = () => [{ id: 'test', video: v }];
+          window.imgGet = () => mode === 'storage-wait' ? new Promise(() => {}) : Promise.resolve('data:audio/wav;base64,AAAA');
+          window.toast = () => {};
+          if (mode === 'resume-wait') AudioContext.prototype.resume = () => new Promise(() => {});
+          if (mode === 'resume-reject') AudioContext.prototype.resume = () => Promise.reject(new Error('activation blocked'));
+          if (mode === 'decode-wait') AudioContext.prototype.decodeAudioData = () => new Promise(() => {});
+          if (mode === 'no-audio') { window.AudioContext = undefined; window.webkitAudioContext = undefined; }
+        }, mode);
+        await page.addScriptTag({ content: read(bundle) });
+        await page.evaluate(() => { RoleVideo.open('role', 'test').catch(e => { window.__openError = e.message; }); });
+        await page.waitForFunction(() => Number(document.querySelector('#rvPlayer input').value) > 1, null, { timeout: 4000 });
+        const state = await page.evaluate(() => {
+          const w = document.getElementById('rvPlayer'), cv = w.querySelector('canvas'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+          let lit = 0; for (let i = 0; i < d.length; i += 1000) if (d[i] + d[i + 1] + d[i + 2] > 60) lit++;
+          return { lit, closeReady: typeof w.querySelector('.rv-x').onclick === 'function', unchanged: window.__savedVideo === JSON.stringify(msgs()[0].video), error: window.__openError };
+        });
+        assert.ok(state.lit > 0, mode + ': 首帧有画面'); assert.ok(state.closeReady, mode + ': 关闭立即可用');
+        assert.ok(state.unchanged, '已有剧本和配音记录不修改'); assert.equal(state.error, undefined);
+        await page.click('#rvPlayer .rv-pp'); const paused = await page.evaluate(() => RoleVideo._player().t);
+        await page.waitForTimeout(150); const stopped = await page.evaluate(() => RoleVideo._player().t);
+        assert.ok(Math.abs(paused - stopped) < .06, mode + ': 无声音也可暂停');
+        await page.click('#rvPlayer .rv-pp');
+        await page.evaluate(() => { const rg = document.querySelector('#rvPlayer input'); rg.value = '7'; rg.dispatchEvent(new Event('input')); });
+        await page.waitForTimeout(80); assert.ok(await page.evaluate(() => RoleVideo._player().t >= 7), mode + ': 可拖进度');
+        await page.click('#rvPlayer .rv-x'); assert.equal(await page.locator('#rvPlayer').count(), 0);
+        await page.waitForTimeout(120); assert.equal(await page.evaluate(() => RoleVideo._player()), null); assert.deepEqual(errors, []);
+        await page.close();
+      }
+    } finally { await browser.close(); }
+  });
+}
+
+
+for (const bundle of ['role-video.js', PRIV_DIR + 'role-video.js']) {
+  test(bundle + ': late narration joins its scene and closed playback cannot resume into a new player', async () => {
+    const { createRequire } = await import('node:module'), require = createRequire(import.meta.url), { chromium } = require('playwright');
+    const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
+    try {
+      const page = await browser.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
+      await page.setContent('<html><body></body></html>');
+      await page.evaluate(() => {
+        const ac = new AudioContext(), b = ac.createBuffer(1, Math.round(22050 * 3.7), 22050), d = b.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.sin(i / 8) * .1;
+        const buf = new ArrayBuffer(44 + d.length * 2), v = new DataView(buf), str = (o, s) => Array.from(s).forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+        str(0, 'RIFF'); v.setUint32(4, buf.byteLength - 8, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 22050, true); v.setUint32(28, 44100, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, d.length * 2, true);
+        for (let i = 0; i < d.length; i++) v.setInt16(44 + i * 2, d[i] * 32767, true);
+        let raw = ''; for (const x of new Uint8Array(buf)) raw += String.fromCharCode(x);
+        window.__wav = 'data:audio/wav;base64,' + btoa(raw); ac.close();
+        window.__gets = []; window.__fetches = 0; window.__voices = [];
+        const fetchOld = window.fetch; window.fetch = (...args) => { window.__fetches++; return fetchOld(...args); };
+        const sourceOld = AudioContext.prototype.createBufferSource;
+        AudioContext.prototype.createBufferSource = function () { const src = sourceOld.call(this), start = src.start; src.start = function (...args) { if (this.buffer && Math.abs(this.buffer.duration - 3.7) < .01) window.__voices.push({ offset: args[1] || 0, at: RoleVideo._player().t }); return start.apply(this, args); }; return src; };
+        window.imgGet = () => new Promise(resolve => window.__gets.push(resolve)); window.toast = () => {};
+        const video = { status: 'done', script: { music: 'night', scenes: [{ shot: '开场 · 一道光', say: '已保存的原旁白' }, { shot: '细雨' }] }, voice: [{ key: '__voice', dur: 3.7 }, null] };
+        window.__saved = JSON.stringify(video); window.msgs = () => [{ id: 'test', video }];
+      });
+      await page.addScriptTag({ content: read(bundle) });
+      await page.evaluate(() => RoleVideo.open('role', 'test'));
+      await page.waitForTimeout(50); await page.click('#rvPlayer .rv-x');
+      await page.evaluate(() => RoleVideo.open('role', 'test'));
+      await page.evaluate(() => window.__gets[0](window.__wav)); await page.waitForTimeout(150);
+      assert.equal(await page.evaluate(() => window.__fetches), 0, '已关闭那次的迟到存储结果不得读取/播放');
+      await page.waitForTimeout(600); await page.evaluate(() => window.__gets[1](window.__wav));
+      await page.waitForFunction(() => window.__voices.length === 1, null, { timeout: 4000 });
+      const voice = await page.evaluate(() => window.__voices[0]); assert.ok(voice.offset > .1, '迟到的声音从当前镜头对应位置开始');
+      assert.ok(Math.abs(voice.offset - Math.max(0, voice.at - .4)) < .1, '旁白和画面时间对齐');
+      await page.click('#rvPlayer .rv-pp'); await page.waitForTimeout(100); await page.click('#rvPlayer .rv-pp');
+      await page.waitForFunction(() => window.__voices.length === 2);
+      assert.equal(await page.evaluate(() => window.__saved === JSON.stringify(msgs()[0].video)), true);
+      await page.click('#rvPlayer .rv-x'); await page.waitForTimeout(120);
+      assert.equal(await page.evaluate(() => RoleVideo._player()), null); assert.deepEqual(errors, []);
+    } finally { await browser.close(); }
+  });
+}
