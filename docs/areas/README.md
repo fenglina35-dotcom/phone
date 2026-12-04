@@ -849,6 +849,7 @@ STICKER_EXPLICIT_FORMAT_V1：复现“好呀。[表情包：偷笑]”未拆分�
 - 副模型使用清单（modelFeatureListOpen）：每个功能一个开关，打开用副模型、关掉用主模型；只把拨过的存进 S.settings.modelFeatureAux，没拨过的按原来的做法（modelFeatureSeen 记下原来用的是主还是副，见过主模型就算主模型；查他手机跟 spyAux、游戏跟 gameUseAux）。开关在 chatAPI 里排在游戏/线路页面规则之后生效（modelFeatureApply）。
 - 功能自己已有主/副切换的不放开关，表里第 5 项写一句「在哪里切换」（她 2026-10-31 定的：里面能切换的不要加）：微信聊天、通话、共同生活、单次约会、查他手机（刷新/日记，设置→角色、时间与消息）、微信/共同生活/单次约会的总结、游戏大厅那组游戏（游戏大厅右上角按钮）、角色扮演对话（单次约会设置 offAux）、小黑屋对话（情侣空间 jailAux）。清单里残留的旧设置对这些不起作用。主模型失败后改用副模型的补救照旧。
 - 漏登记检查：tests/model-call-ledger.test.mjs 扫两版所有调用 chatAPI/aiGen/dyAuxChat/offlineReplyChatRequest 的地方，包住它的函数不在表里就报错（发布前必过），并检查两版功能表一模一样。加新的调用模型的功能时，在两版 app.js 的 MODEL_FEATURES 里加一行。
+- 2026-12-04：共同记忆功能同时登记 jointMemoryModelRun 与 jointMemoryManualStart；手动询问角色是否愿意查阅也计入原功能，跟随角色模型，不增加副模型开关。
 - 辅助模型那段提示字改成指向这个清单。
 
 验证：tests/model-call-ledger.test.mjs（两版，旧代码 12 项全失败）；真开两版截图检查过记录、明细、线路配置、清单。核对到：2026-10-31。
