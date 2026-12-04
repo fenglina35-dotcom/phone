@@ -2291,3 +2291,10 @@ test('role video starts visuals independently of narration and protects late pla
     assert(source.includes('P===player&&wrap.isConnected'));
   }
 });
+
+
+test('joint memory keeps the role veto and complete receipt in both bundles',()=>{
+ for(const file of [WEB,PRIVATE]){
+  const code=read(file);assert(code.includes('JOINT_MEMORY_AUTHORITY_V1'));assert(code.includes("function jointMemoryApply("));assert(code.includes("job.rows.filter(r=>r.read&&r.matched&&r.decision===(rewriting?'rewrite':'delete'))"));assert(code.includes("function jointMemoryConfirmRewrite("));assert(code.includes("function jointMemoryReplaceAt("));assert(code.includes("function jointMemoryVerifyRewrites("));assert(code.includes("if(!row.verified)"));assert(code.includes("jointMemoryContextValid(ctx)"));
+ }
+});

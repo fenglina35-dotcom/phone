@@ -20,7 +20,7 @@ function clearPhoneFriendChatsKeepPeople(p,now){p=p||{};now=+now||Date.now();p.m
   p.lastSync=now;p._forceFullSync=0;return p;}
 function clearMusicChatsKeepLibrary(m){if(!m)return m;m.chat=[];m.session=null;return m;}
 // 一键清空所有数据：清掉聊天/活动痕迹，保留美化、真人关系和音乐库
-async function clearAllData(){
+async function clearAllData(){if(typeof jointMemoryAnyEnabled==='function'&&jointMemoryAnyEnabled()){toast('有角色开启了共同记忆，请先在共同记忆里协商处理，或自行撤回授权后再重置');jointMemoryPermissions();return;}
   if(!await uiConfirm('确定清空所有数据吗？\n\n会清掉：角色聊天和记忆、真人私聊/群聊消息、一起听聊天、朋友圈、X/抖音、查手机、线下约会、钱包账单、日历、任务、心情、信箱等记录。\n会保留：全部美化、你和角色的人设头像、形象工作室与衣柜、API设置、真人好友和群关系、音乐/歌词/封面/背景。\n\n清空后无法恢复！建议先「导出备份」。'))return;
   if(!await uiConfirm('最后确认：真的现在清空吗？\n点确定立刻开始，不可撤销。'))return;
   if(_bootImagesPromise)try{await _bootImagesPromise;}catch(_){}

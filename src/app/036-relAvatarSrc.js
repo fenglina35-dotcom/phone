@@ -338,7 +338,7 @@ function clearContactMemoryData(c,id){const now=Date.now();c._memoryResetAt=now;
   if(S._personaOutput)Object.keys(S._personaOutput).forEach(k=>{if(Array.isArray(S._personaOutput[k]))S._personaOutput[k]=S._personaOutput[k].filter(x=>x&&x.cid!==id);});
   if(c.proactive&&c.proactive.serverPush)c._serverMemoryResetPending=now;
 }
-async function wipeContact(id){const c=getC(id);if(!c||!isMain())return;
+async function wipeContact(id){if(typeof jointMemoryGate==='function'&&jointMemoryGate(id,'all',null))return;const c=getC(id);if(!c||!isMain())return;
   if(!await uiConfirm('彻底清空和「'+(c.remark||c.name)+'」的【全部】记忆？\n\n包括：主号/小号聊天、长期记忆、对话总结、小事簿读取、记仇与情绪旧账、任务、线下约会、角色扮演、一起听、放映室、电话短信与语音留言、ta手机隐藏内容、关系小账本及记忆缓存。\n\n保留：角色人设、头像、关系设定、语音、API和美化。清空后无法恢复（建议先在 设置里导出备份）。'))return;
   clearContactMemoryData(c,id);render();toast('正在清除本机大聊天库和后台旧上下文…');
   try{const localSaved=await persistWechatMessagesNow();if(!localSaved)throw new Error('本机存档没有确认写入');const serverSaved=await roleServerPushResetMemory(c,c._memoryResetAt);if(!serverSaved&&c.proactive&&c.proactive.serverPush)throw new Error('后台旧上下文暂未清除');render();toast('已彻底清空和「'+(c.remark||c.name)+'」的全部记忆');}catch(e){render();openModal('<h3>清空尚未全部完成</h3><div class="hint" style="line-height:1.8">本机当前页面里的记忆已经移除，但'+esc(String(e&&e.message||'持久存储暂时不可用'))+'。<br><br>请保持页面开启并重试；在全部写入成功前，不会把这次操作冒充成“彻底完成”。</div><div class="btns"><button class="btn g" onclick="closeModal()">关闭</button><button class="btn p" onclick="closeModal();wipeContact(\''+id+'\')">重新清空</button></div>');}}
