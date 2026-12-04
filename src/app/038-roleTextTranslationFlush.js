@@ -571,7 +571,7 @@ function wechatContinueUserText(id,t,opt){const c=getC(id);
 //@@ end
   if(typeof window.weddingHandleInviteRequest==='function'&&window.weddingHandleInviteRequest(c,t))return;
   /* ROLE_VIDEO_V1：她说「拍一个我在你眼中的样子」这类话 → 开始做视频，同时照常回她一句（提示他已经在做了） */
-  if(jointMemoryHandle(c,t))return;
+  /* 共同记忆只由角色在本轮正常回复后主动调用，不能拦截输入关键词。 */
   if(typeof RoleVideo!=='undefined'&&RoleVideo.maybeStart(c,t)){scheduleReply(id,RoleVideo.replyNote());return;}
   /* MARKET_PIN_ROLE_V1：她问情侣角色支付密码时，这一轮把她让他记着的密码带给他 */
   {const _pinNote=typeof window.northMarketPinRoleNote==='function'?window.northMarketPinRoleNote(c,t):'';if(_pinNote){scheduleReply(id,_pinNote);return;}}
