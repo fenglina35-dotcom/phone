@@ -417,6 +417,7 @@ function quickJumpBar(items){items=(items||[]).filter(x=>companionFeatureAvailab
 function settingsDataToolsHTML(){return `${quickJumpBar([['手机号账号',"settingsJump(3,'set_private_account')"],['手机授权',"settingsJump(3,'set_license')"],['桌面布局',"settingsJump(3,'set_layout')"],['AI记忆搬家',"settingsJump(3,'set_ai_memory_move')"],['备份',"settingsJump(3,'set_backup')"],['存储',"settingsJump(3,'set_storage')"]])}
     ${privatePhoneAccountSection()}
     ${licenseStatusSection()}
+    ${jointMemorySettingsHTML()}
     ${storageMeter()}
     <div class="btns" id="set_layout" style="margin-top:10px"><button class="btn g" onclick="appLayoutEditor()">桌面应用布局（排到第几页·调顺序）</button></div>
     <div id="set_backup">

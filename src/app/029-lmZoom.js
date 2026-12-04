@@ -277,7 +277,7 @@ function tvMemoryView(){const items=[];S.contacts.forEach(c=>{if(c.deleted)retur
     return `<div data-memory-row style="background:#141a24;border:.5px solid rgba(255,255,255,.07);border-radius:14px;padding:15px 16px;margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="color:#c9a86a;font-size:12px;letter-spacing:1px">${esc(it.nm)}${loc?' · '+esc(loc):''}${label?' · '+esc(label):''}</span><span onclick="tvDelMem('${it.cid}',${it.idx})" style="color:#7c869a;font-size:12px;cursor:pointer">删除</span></div>
       <div style="color:#cfd6e2;font-size:14px;line-height:1.85">${esc(text)}</div></div>`;}).join('')+'</div>';}
-async function tvDelMem(cid,idx){const o=S.offline&&S.offline[cid];if(!o||!o.memory||!o.memory[idx])return;if(!await uiConfirm('删除这条约会回忆？'))return;o.memory.splice(idx,1);save();render();toast('已删除');}
+async function tvDelMem(cid,idx){if(typeof jointMemoryGate==='function'&&jointMemoryGate(cid,'date',idx))return;const o=S.offline&&S.offline[cid];if(!o||!o.memory||!o.memory[idx])return;if(!await uiConfirm('删除这条约会回忆？'))return;o.memory.splice(idx,1);save();render();toast('已删除');}
 function tvNormDate(s){s=(''+s).trim();let m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+tvP2(+m[2])+'-'+tvP2(+m[3]);
   m=s.match(/(\d{1,2})\s*月\s*(\d{1,2})/);if(m){const y=new Date().getFullYear();const mo=+m[1],da=+m[2];let d=new Date(y,mo-1,da);if(d<new Date(new Date().toDateString()))d=new Date(y+1,mo-1,da);return d.getFullYear()+'-'+tvP2(mo)+'-'+tvP2(da);}
   const dd=tvDays(s);return (dd!=null)?s:todayStr();}

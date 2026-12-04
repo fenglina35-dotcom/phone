@@ -430,7 +430,7 @@ function renderChat(id){const c=getC(id);if(!c)return '';
   const cohabBadge=cohabWechatNavBadge(c);
   return `<div class="nav chat-glass-nav ${cohabBadge?'cohab-wx-nav':''}"><span class="l" onclick="back()">‹</span><span class="t ${cohabBadge?'cohab-wx-title':''}"><style>/* WX_TITLE_TYPING_V1：他真在写回复时（原来三个点那段时间），顶上名字换成「对方正在输入…」，回完变回名字；聊天里不再冒三个点 */.wx-title-typing{display:none}.page:has(#chatbg #typing) .wx-title-name{display:none}.page:has(#chatbg #typing) .wx-title-typing{display:inline}#chatbg #typing{display:none!important}</style><b><span class="wx-title-name">${esc(c.remark||c.name)}</span><span class="wx-title-typing">对方正在输入…</span>${c.muted?' 🔕':''}</b>${roleBusyHeaderBadge(c)}${cohabBadge}</span><span class="r" onclick="go('contactInfo',{id:'${id}'})">⋯</span></div>
     ${mood}
-    ${chatVoicePreviewControlsHTML()}<div class="chatbg" id="chatbg" style="${bg}">${body}</div>
+    ${chatVoicePreviewControlsHTML()}${jointMemoryPreviewControlsHTML()}<div class="chatbg" id="chatbg" style="${bg}">${body}</div>
     <div class="panel chat-tools-panel" id="panel" data-page="${_panelPage}">
       <div class="chat-panel-pane chat-function-pane ${_panelPage==='emoji'?'':'on'}">${chatFunctionPanel(id)}</div>
       <div class="chat-panel-pane chat-emoji-pane ${_panelPage==='emoji'?'on':''}"><div class="ppage">${emojiPanel(id)}</div></div>
