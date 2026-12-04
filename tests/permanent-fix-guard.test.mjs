@@ -2384,3 +2384,7 @@ test('joint memory keeps the role veto and complete receipt in both bundles',()=
 test('joint memory requires a role choice and preserves resumable receipts without hijacking ordinary chat',()=>{
  for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_ROLE_CHOICE_V1','JOINT_MEMORY_CHECKPOINT_V1','function jointMemoryManualStart(','function jointMemoryRoleTake(','function jointMemoryRoleQueue(','function jointMemoryResume(','function jointMemoryAskResume(','checkpoint:{version:1,receipts:{}}'])assert(code.includes(marker),marker);assert(!code.includes('if(jointMemoryHandle(c,t))return;'));assert(!code.includes('<span class="jm-request">'));assert(code.includes("jointMemoryRoleTake(c,content,!note?_userText:'')"));}
 });
+
+test('joint memory accepts one complete JSON envelope without weakening per-item decisions',()=>{
+ for(const file of [WEB,PRIVATE]){const code=read(file);assert(code.includes('JOINT_MEMORY_JSON_ENVELOPE_V1'));assert(code.includes('const j=jointMemoryJSON(raw),map=new Map()'));assert(code.includes('const d=jointMemoryJSON(raw);'));assert(code.includes('candidates.length!==1'));assert(code.includes('j.items.length!==batch.length'));assert(code.includes('map.has(x.id)'));}
+});

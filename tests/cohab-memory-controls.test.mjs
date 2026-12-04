@@ -418,3 +418,23 @@ for(const [label,file] of BUNDLES)test(label+': a changed authorization while co
 for(const [label,file] of BUNDLES)test(label+': continue button asks the role first and refusal keeps the same checkpoint',async()=>{
  const f=jointFixture(read(file));f.c.memory=Array.from({length:20},(_,i)=>'原记忆'+i);let n=0;f.x.chatAPI=async ms=>{const batch=JSON.parse(ms[1].content);if(++n===2)throw new Error('Load failed');return JSON.stringify({items:batch.map(p=>({id:p.id,matched:true,decision:'keep',reason:'我读过这一条'}))});};const job=await f.x.jointMemoryStart('r','只查看全部',{action:'read'});assert.equal(job.read,8);const checkpoint=JSON.stringify(job.checkpoint),calls=n;f.x.chatAPI=async ms=>{n++;assert.ok(ms[0].content.includes('本次先决定是否查看'));return JSON.stringify({inspect:false,reply:'我想先停一会儿，读过的会留着。'});};await f.x.jointMemoryAskResume('r',job.id);assert.equal(n,calls+1);assert.equal(job.read,8);assert.equal(JSON.stringify(job.checkpoint),checkpoint);assert.equal(f.x.jointMemoryState(f.c).jobs.length,1);assert.equal(job.status,'failed');assert.ok(f.x.jointMemoryCardHTML(f.c,{jointMemoryId:job.id}).includes('jointMemoryAskResume('));
 });
+
+// JOINT_MEMORY_JSON_ENVELOPE_V1: 同一真实模型返回“说明 + 完整JSON围栏 + 总结”，不能把完整回执判成0条。
+for(const [label,file] of BUNDLES){
+ test(label+': real provider prose-wrapped receipts finish 73 memories and resume the same card',async()=>{
+  const f=jointFixture(read(file));f.c.memory=Array.from({length:73},(_,i)=>'联调记忆'+i);const original=JSON.stringify(f.c.memory),seen=[];let n=0,fail=true;
+  f.x.chatAPI=async ms=>{const batch=JSON.parse(ms[1].content);seen.push(batch.map(p=>p.id));if(++n===3&&fail)throw new Error('Load failed');return '我逐条读完了全部'+batch.length+'条记忆，以下是查看结果。本次只查看，不删除。\n\n```json\n'+JSON.stringify({items:batch.map(p=>({id:p.id,matched:true,decision:'keep',reason:'原文里的括号 {、}、[、] 和引号 " 与反斜线 \\ 不影响完整JSON'}))})+'\n```\n\n本批全部查看完毕，本次未删除。';};
+  const job=await f.x.jointMemoryStart('r','完整查看全部，只查看不删除',{action:'read'});assert.equal(job.read,16);assert.equal(job.status,'failed');const first=seen.slice(0,2).flat();fail=false;
+  const resumed=await f.x.jointMemoryResume('r',job.id);assert.equal(resumed.id,job.id);assert.equal(resumed.status,'viewed');assert.equal(resumed.read,73);assert.equal(resumed.found,73);assert.equal(f.x.jointMemoryState(f.c).jobs.length,1);assert.equal(JSON.stringify(f.c.memory),original);for(const id of first)assert.equal(seen.flat().filter(k=>k===id).length,1);
+ });
+ test(label+': wrapped manual decisions respect role refusal and then complete read-only inspection',async()=>{
+  const f=jointFixture(read(file));let inspect=false,reads=0;const run=f.x.chatAPI;
+  f.x.chatAPI=async(ms,opt)=>{if(ms[0].content.includes('本次先决定是否查看'))return '这是我的决定：\n```json\n'+JSON.stringify({inspect,reply:inspect?'我想现在看看。':'我想先陪你，不查看。'})+'\n```\n';reads++;return '查看结果：\n'+await run(ms,opt)+'\n这次只查看。';};
+  assert.equal(await f.x.jointMemoryManualStart('r','看全部',{action:'read'}),null);assert.equal(reads,0);assert.equal(f.x.jointMemoryState(f.c).jobs.length,0);inspect=true;const job=await f.x.jointMemoryManualStart('r','看全部',{action:'read'});assert.equal(job.status,'viewed');assert.equal(job.read,2);assert.equal(f.c.memory.length,2);
+ });
+ test(label+': wrapped JSON never accepts ambiguous, truncated, missing, duplicate or foreign receipts',()=>{
+  const f=jointFixture(read(file)),batch=[{id:'one@0'},{id:'two@0'}],one={id:'one@0',matched:true,decision:'delete',reason:'我同意'},two={id:'two@0',matched:true,decision:'keep',reason:'我保留'},good=JSON.stringify({items:[one,two]});
+  assert.equal(f.x.jointMemoryParse('看完了\n```json\n'+good+'\n```\n共2条',batch,'review').size,2);
+  for(const bad of [good+'\n'+good,good.slice(0,-1),JSON.stringify({items:[one]}),JSON.stringify({items:[one,one]}),JSON.stringify({items:[one,{...two,id:'foreign'}]}),'```json\n'+JSON.stringify({items:[one]})+'\n```\n{"items":[',JSON.stringify([{items:[one,two]}])])assert.throws(()=>f.x.jointMemoryParse(bad,batch,'review'));
+ });
+}
