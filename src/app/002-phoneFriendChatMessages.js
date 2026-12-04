@@ -237,9 +237,9 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1966 · 角色自主查阅与断点继续';
+const APP_VER='v1967 · 共同记忆完整查阅';
 //@@ private
-const APP_VER='v1965 · 角色自主查阅与断点继续';
+const APP_VER='v1966 · 共同记忆完整查阅';
 //@@ end
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
