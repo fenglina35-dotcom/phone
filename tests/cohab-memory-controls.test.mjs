@@ -184,7 +184,7 @@ for(const [label,file] of BUNDLES){
 
 async function jointMemoryBrowserFixture(browser,entry,opt={}){const path=(await import('node:path')).default;
 const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),errors=[],apiCalls=[];let memoryCalls=0;page.on('pageerror',e=>errors.push(e.message));
-   await page.route('**/*',async route=>{const u=new URL(route.request().url());if(opt.realKey&&u.origin==='https://api.groq.com')return route.continue();if(u.hostname==='api.jm.test'){const body=JSON.parse(route.request().postData()),parts=(body.messages||[]).map(m=>{try{const v=JSON.parse(m.content);return Array.isArray(v)&&v.every(p=>p&&p.id&&typeof p.text==='string')?v:null;}catch(_){return null;}}).find(Boolean),read=(body.messages||[]).some(m=>String(m.content).includes('本次只查看')),rewrite=(body.messages||[]).some(m=>String(m.content).includes('本次整理重写')),verify=(body.messages||[]).some(m=>String(m.content).includes('覆盖前事实核对')),targets=(body.messages||[]).some(m=>String(m.content).includes('这是在找对方想整理重写的对象'));apiCalls.push({memory:!!parts,ids:parts?parts.map(p=>p.id):[]});if(!parts){if(body.messages.some(m=>String(m.content).includes('本次先决定是否查看')))return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:JSON.stringify({inspect:!opt.declineManual,reply:opt.declineManual?'这会儿我想先陪你，暂时不翻旧事。':'我想先看看这几条，再决定哪些要保留。'})}}]})});const user=String((body.messages||[]).filter(m=>m.role==='user').at(-1)?.content||'');let content='好，我在。';if(user.includes('做了一个记忆按钮'))content='嗯，这是我们两个人的回忆，我也会认真决定哪些想留下。';else if(opt.declineMemory)content='这会儿我不想翻旧事，先陪你说说话。';else if(/确认|就是这些/.test(user))content='好，这些我也同意。\n[确认记忆处理|上一张]';else if(/重写|精简|简洁/.test(user))content='我想先看看你指的是哪几条，再一起确认。\n[整理共同记忆|'+user+']';else if(/清理|删除/.test(user)&&!/只查找|不删除|只查看/.test(user))content='我想先看看，珍惜的回忆我会决定留下。\n[商量删除记忆|'+user+']';else if(/记忆|回忆/.test(user)&&/找|查|看/.test(user))content='我想翻翻那段回忆，先认真看一遍。\n[查阅共同记忆|'+user+']';return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content}}]})});}memoryCalls++;if(opt.holdAtBatch===memoryCalls)await new Promise(resolve=>{page.jointMemoryRelease=resolve;});if(opt.failFromBatch&&memoryCalls>=opt.failFromBatch&&!page.jointMemoryRetryAllowed)return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'{"items":[]}'}}]})});const items=parts.map(p=>({id:p.id,matched:!read||targets||p.text.includes('雪'),decision:verify?'rewrite':rewrite?(p.text.startsWith('保留原文')?'keep':'rewrite'):/雪|约定|生日|香菜/.test(p.text)?'keep':'delete',replacement:verify?p.candidate:p.text.split('；')[0],unsafe:false,missing:[],reason:verify?'已核对重要事实完整':rewrite?(p.text.startsWith('保留原文')?'这条我想保持原文':'保留重要事实，精简重复的说法'):/雪|约定|生日|香菜/.test(p.text)?'这段对我很珍贵，我想留下':'这是已经结束的小事，我愿意放下'}));return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:JSON.stringify({items})}}]})});}
+   await page.route('**/*',async route=>{const u=new URL(route.request().url());if(opt.archiveOrigin&&u.origin===opt.archiveOrigin&&u.pathname.endsWith('/chat/completions')){const body=JSON.parse(route.request().postData()||'{}');if(!(body.messages||[]).some(m=>String(m.content).includes('这是你们共同拥有的记忆')))return route.abort();let response;try{response=await route.fetch({timeout:190000});}catch(error){const code=(String(error&&error.message||'').match(/ENOTFOUND|ECONNRESET|ETIMEDOUT|ECONNREFUSED/)||['NETWORK_FAILURE'])[0];page.archiveNetworkErrors=page.archiveNetworkErrors||[];page.archiveNetworkErrors.push(code);try{await page.evaluate(code=>{window.__jointArchiveNetworkFailure=code;},code);await route.abort('failed');}catch(_){}return;}try{const j=await response.json();page.archiveResponses=page.archiveResponses||[];page.archiveResponses.push(j.choices?.[0]?.message?.content||'');}catch(_){}return route.fulfill({response});}if(opt.realKey&&u.origin==='https://api.groq.com')return route.continue();if(u.hostname==='api.jm.test'){const body=JSON.parse(route.request().postData()),parts=(body.messages||[]).map(m=>{try{const v=JSON.parse(m.content);return Array.isArray(v)&&v.every(p=>p&&p.id&&typeof p.text==='string')?v:null;}catch(_){return null;}}).find(Boolean),read=(body.messages||[]).some(m=>String(m.content).includes('本次只查看')),rewrite=(body.messages||[]).some(m=>String(m.content).includes('本次整理重写')),verify=(body.messages||[]).some(m=>String(m.content).includes('覆盖前事实核对')),targets=(body.messages||[]).some(m=>String(m.content).includes('这是在找对方想整理重写的对象'));apiCalls.push({memory:!!parts,ids:parts?parts.map(p=>p.id):[]});if(!parts){if(body.messages.some(m=>String(m.content).includes('本次先决定是否查看')))return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:JSON.stringify({inspect:!opt.declineManual,reply:opt.declineManual?'这会儿我想先陪你，暂时不翻旧事。':'我想先看看这几条，再决定哪些要保留。'})}}]})});const user=String((body.messages||[]).filter(m=>m.role==='user').at(-1)?.content||'');let content='好，我在。';if(user.includes('做了一个记忆按钮'))content='嗯，这是我们两个人的回忆，我也会认真决定哪些想留下。';else if(opt.declineMemory)content='这会儿我不想翻旧事，先陪你说说话。';else if(/^(?:对[，, ]|就是|确认(?:这|覆盖|整理)|我确认|同意覆盖|可以覆盖|就这)/.test(user))content='好，这些我也同意。\n[确认记忆处理|上一张]';else if(/重写|精简|简洁/.test(user))content='我想先看看你指的是哪几条，再一起确认。\n[整理共同记忆|'+user+']';else if(/清理|删除/.test(user)&&!/只查找|不删除|只查看/.test(user))content='我想先看看，珍惜的回忆我会决定留下。\n[商量删除记忆|'+user+']';else if(/记忆|回忆/.test(user)&&/找|查|看/.test(user))content='我想翻翻那段回忆，先认真看一遍。\n[查阅共同记忆|'+user+']';return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content}}]})});}memoryCalls++;if(opt.holdAtBatch===memoryCalls)await new Promise(resolve=>{page.jointMemoryRelease=resolve;});if(opt.failFromBatch&&memoryCalls>=opt.failFromBatch&&!page.jointMemoryRetryAllowed)return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'{"items":[]}'}}]})});const items=parts.map(p=>({id:p.id,matched:!read||targets||p.text.includes('雪'),decision:verify?'rewrite':rewrite?(p.text.startsWith('保留原文')?'keep':'rewrite'):/雪|约定|生日|香菜/.test(p.text)?'keep':'delete',replacement:verify?p.candidate:p.text.split('；')[0],unsafe:false,missing:[],reason:verify?'已核对重要事实完整':rewrite?(p.text.startsWith('保留原文')?'这条我想保持原文':'保留重要事实，精简重复的说法'):/雪|约定|生日|香菜/.test(p.text)?'这段对我很珍贵，我想留下':'这是已经结束的小事，我愿意放下'}));return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:JSON.stringify({items})}}]})});}
     if(u.origin!=='http://joint-memory.test')return route.fulfill({status:200,body:'{}'});const f=path.join(ROOT,decodeURIComponent(u.pathname.slice(1)));if(!f.startsWith(ROOT+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return route.fulfill({status:404,body:''});return route.fulfill({status:200,contentType:f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':f.endsWith('.html')?'text/html':'application/octet-stream',body:fs.readFileSync(f)});});
    await page.goto('http://joint-memory.test/'+encodeURI(entry)+'?northPreview=joint-memory');await page.waitForFunction(()=>window.__northBootReady&&document.querySelector('.jm-preview'),null,{timeout:60000});
    await page.evaluate(opt=>{S.settings.chat={base:opt.realKey?'https://api.groq.com/openai/v1':'https://api.jm.test/v1',key:opt.realKey||'test-only',model:opt.realKey?'openai/gpt-oss-20b':'test'};S.settings.chatRoutes=[];S.settings.manualReplyScenes=Object.assign({},manualReplyScenes(),{wechat:!!opt.manual});S.settings.manualReply=!!opt.manual;},opt);
@@ -198,8 +198,8 @@ for(const entry of ['小手机.html',PRIV_DIR+'index.html']){
    const cid=await page.evaluate(()=>cur().id);assert.match(cid,/^joint_preview_/);assert.equal(await page.evaluate(()=>jointMemoryCollect(getC(cur().id)).length),13);
    await page.getByRole('button',{name:'试试口头查找',exact:true}).click();await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.some(j=>j.status==='viewed'),null,{timeout:30000});
    const card=page.getByRole('button',{name:'查看共同记忆详情',exact:true}).last();const box=await card.boundingBox();assert.ok(box.width<=340&&box.height<250,'卡面保持紧凑');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'窄屏不横向撑开');
-   await card.click();await page.locator('.jm-tabs').getByRole('button',{name:'找到的',exact:true}).click();assert.equal(await page.locator('.jm-detail-list article').count(),5);await page.locator('.jm-detail-list summary').first().click();assert.ok((await page.locator('.jm-original').first().innerText()).includes('雪'));
-   await page.locator('.jm-tabs').getByRole('button',{name:'全部',exact:true}).click();await page.locator('.jm-modal footer').getByRole('button',{name:'下一页'}).click();assert.equal(await page.locator('.jm-detail-list article').count(),3);await page.locator('.jm-modal').getByRole('button',{name:'关闭',exact:true}).click();
+   await card.click();await page.locator('.jm-tabs').getByRole('button',{name:'找到的',exact:true}).click();assert.equal(await page.locator('.jm-detail-list article').count(),1,'普通查找命中后只返回少量结果');await page.locator('.jm-detail-list summary').first().click();assert.ok((await page.locator('.jm-original').first().innerText()).includes('雪'));
+   await page.locator('.jm-modal').getByRole('button',{name:'关闭',exact:true}).click();await page.evaluate(()=>jointMemoryManualStart(cur().id,'明确查看全部13条记忆，只查阅',{action:'read',modal:true}));await page.locator('.jm-tabs').getByRole('button',{name:'全部',exact:true}).click();await page.locator('.jm-modal footer').getByRole('button',{name:'下一页'}).click();assert.equal(await page.locator('.jm-detail-list article').count(),3,'明确看全部仍保留分页');await page.locator('.jm-modal').getByRole('button',{name:'关闭',exact:true}).click();
    await page.getByRole('button',{name:'试试共同整理',exact:true}).click();await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.some(j=>j.status==='done'),null,{timeout:30000});assert.equal(await page.evaluate(()=>jointMemoryCollect(getC(cur().id)).length),8,'只删除模型也同意的五条琐事');
    await page.locator('.jm-modal').getByRole('button',{name:'关闭',exact:true}).click();await page.evaluate(()=>jointMemoryPreviewAsk('我想把剩下的这些记忆全部删除，但是你也可以保留你珍惜的。'));await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.some(j=>j.status==='kept'),null,{timeout:30000});assert.equal(await page.evaluate(()=>jointMemoryCollect(getC(cur().id)).length),8,'用户要求全删也不能越过角色拒绝');
    assert.deepEqual(errors,[]);
@@ -305,7 +305,7 @@ for(const entry of ['小手机.html',PRIV_DIR+'index.html'])test(entry+': oral a
  try{for(const manual of [false,true]){const {page,errors}=await jointMemoryBrowserFixture(browser,entry);await page.evaluate(()=>{const c=getC(cur().id);c.memory=[{id:'a',text:'看雪约定：每年一起去；那天聊了很久，同一句约定反复记了好几遍，后来又重复写了一遍',ts:Date.UTC(2025,11,24,12),imp:5},{id:'b',text:'生日愿望：一直在一起；说了好几遍同样的愿望，后面又记下了一遍相同的意思',ts:Date.UTC(2026,7,15,12),imp:4},{id:'c',text:'保留原文：这条我不想改，已经表达得很清楚',ts:Date.UTC(2026,11,1,12)}];c.summaries=[];S.cohabitation.homes[c.id].summaries=[];S.offline[c.id].memory=[];});const before=await page.evaluate(()=>JSON.stringify(getC(cur().id).memory));
   if(manual){await page.getByRole('button',{name:'查看演示记忆',exact:true}).click();await page.getByRole('button',{name:'全选当前 3 条',exact:true}).click();assert.match(await page.locator('.jm-modal').innerText(),/已选 3 条/);await page.getByRole('button',{name:'请Ta整理并覆盖选中记忆',exact:true}).click();await page.locator('#cfmNo').click();assert.equal(await page.evaluate(()=>jointMemoryState(getC(cur().id)).jobs.length),0);await page.getByRole('button',{name:'请Ta整理并覆盖选中记忆',exact:true}).click();await page.locator('#cfmYes').click();}
   else{await page.evaluate(()=>jointMemoryPreviewAsk('请把所有记忆重写简洁些'));await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.status==='targets');assert.equal(await page.evaluate(()=>JSON.stringify(getC(cur().id).memory)),before);await page.getByRole('button',{name:'确认这 3 条，整理并覆盖',exact:true}).click();}
-  await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.status==='done');assert.deepEqual(await page.evaluate(()=>{const c=getC(cur().id),j=jointMemoryState(c).jobs.at(-1);return{rewritten:j.rewritten,kept:j.kept,deleted:j.deleted,length:c.memory.length,ts:c.memory[0].ts};}),{rewritten:2,kept:1,deleted:0,length:3,ts:Date.UTC(2025,11,24,12)});assert.equal(await page.locator('.jm-detail-query').count(),0,'展开结果不显示操作原话');await page.locator('.jm-detail-list summary').first().click();await page.locator('.jm-before summary').first().click();assert.equal(await page.locator('.jm-original').first().innerText(),'看雪约定：每年一起去；那天聊了很久，同一句约定反复记了好几遍，后来又重复写了一遍');assert.equal(await page.locator('.jm-original').nth(1).innerText(),'看雪约定：每年一起去');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);if(process.env.NORTH_JOINT_PROOF&&entry==='小手机.html'&&!manual){await page.locator('.jm-before summary').first().click();await page.screenshot({path:'.codex_tmp/joint-memory-rewrite-preview.png',animations:'disabled'});}assert.deepEqual(errors,[]);await page.close();}
+  await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.status==='done');assert.deepEqual(await page.evaluate(()=>{const c=getC(cur().id),j=jointMemoryState(c).jobs.at(-1);return{rewritten:j.rewritten,kept:j.kept,deleted:j.deleted,length:c.memory.length,ts:c.memory[0].ts};}),{rewritten:2,kept:1,deleted:0,length:3,ts:Date.UTC(2025,11,24,12)});if(await page.locator('.jm-modal').isVisible())await page.getByRole('button',{name:'关闭',exact:true}).click();await page.locator('.joint-memory-card').last().getByRole('button',{name:'查看共同记忆详情'}).click();assert.equal(await page.locator('.jm-detail-query').count(),0,'展开结果不显示操作原话');await page.locator('.jm-detail-list summary').first().click();await page.locator('.jm-before summary').first().click();assert.equal(await page.locator('.jm-original').first().innerText(),'看雪约定：每年一起去；那天聊了很久，同一句约定反复记了好几遍，后来又重复写了一遍');assert.equal(await page.locator('.jm-original').nth(1).innerText(),'看雪约定：每年一起去');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);if(process.env.NORTH_JOINT_PROOF&&entry==='小手机.html'&&!manual){await page.locator('.jm-before summary').first().click();await page.screenshot({path:'.codex_tmp/joint-memory-rewrite-preview.png',animations:'disabled'});}assert.deepEqual(errors,[]);await page.close();}
  }finally{await browser.close();}
 });
 
@@ -417,4 +417,366 @@ for(const [label,file] of BUNDLES)test(label+': a changed authorization while co
 
 for(const [label,file] of BUNDLES)test(label+': continue button asks the role first and refusal keeps the same checkpoint',async()=>{
  const f=jointFixture(read(file));f.c.memory=Array.from({length:20},(_,i)=>'原记忆'+i);let n=0;f.x.chatAPI=async ms=>{const batch=JSON.parse(ms[1].content);if(++n===2)throw new Error('Load failed');return JSON.stringify({items:batch.map(p=>({id:p.id,matched:true,decision:'keep',reason:'我读过这一条'}))});};const job=await f.x.jointMemoryStart('r','只查看全部',{action:'read'});assert.equal(job.read,8);const checkpoint=JSON.stringify(job.checkpoint),calls=n;f.x.chatAPI=async ms=>{n++;assert.ok(ms[0].content.includes('本次先决定是否查看'));return JSON.stringify({inspect:false,reply:'我想先停一会儿，读过的会留着。'});};await f.x.jointMemoryAskResume('r',job.id);assert.equal(n,calls+1);assert.equal(job.read,8);assert.equal(JSON.stringify(job.checkpoint),checkpoint);assert.equal(f.x.jointMemoryState(f.c).jobs.length,1);assert.equal(job.status,'failed');assert.ok(f.x.jointMemoryCardHTML(f.c,{jointMemoryId:job.id}).includes('jointMemoryAskResume('));
+});
+
+// JOINT_MEMORY_JSON_ENVELOPE_V1: 同一真实模型返回“说明 + 完整JSON围栏 + 总结”，不能把完整回执判成0条。
+for(const [label,file] of BUNDLES){
+ test(label+': real provider prose-wrapped receipts finish 73 memories and resume the same card',async()=>{
+  const f=jointFixture(read(file));f.c.memory=Array.from({length:73},(_,i)=>'联调记忆'+i);const original=JSON.stringify(f.c.memory),seen=[];let n=0,fail=true;
+  f.x.chatAPI=async ms=>{const batch=JSON.parse(ms[1].content);seen.push(batch.map(p=>p.id));if(++n===3&&fail)throw new Error('Load failed');return '我逐条读完了全部'+batch.length+'条记忆，以下是查看结果。本次只查看，不删除。\n\n```json\n'+JSON.stringify({items:batch.map(p=>({id:p.id,matched:true,decision:'keep',reason:'原文里的括号 {、}、[、] 和引号 " 与反斜线 \\ 不影响完整JSON'}))})+'\n```\n\n本批全部查看完毕，本次未删除。';};
+  const job=await f.x.jointMemoryStart('r','完整查看全部，只查看不删除',{action:'read'});assert.equal(job.read,16);assert.equal(job.status,'failed');const first=seen.slice(0,2).flat();fail=false;
+  const resumed=await f.x.jointMemoryResume('r',job.id);assert.equal(resumed.id,job.id);assert.equal(resumed.status,'viewed');assert.equal(resumed.read,73);assert.equal(resumed.found,73);assert.equal(f.x.jointMemoryState(f.c).jobs.length,1);assert.equal(JSON.stringify(f.c.memory),original);for(const id of first)assert.equal(seen.flat().filter(k=>k===id).length,1);
+ });
+ test(label+': wrapped manual decisions respect role refusal and then complete read-only inspection',async()=>{
+  const f=jointFixture(read(file));let inspect=false,reads=0;const run=f.x.chatAPI;
+  f.x.chatAPI=async(ms,opt)=>{if(ms[0].content.includes('本次先决定是否查看'))return '这是我的决定：\n```json\n'+JSON.stringify({inspect,reply:inspect?'我想现在看看。':'我想先陪你，不查看。'})+'\n```\n';reads++;return '查看结果：\n'+await run(ms,opt)+'\n这次只查看。';};
+  assert.equal(await f.x.jointMemoryManualStart('r','看全部',{action:'read'}),null);assert.equal(reads,0);assert.equal(f.x.jointMemoryState(f.c).jobs.length,0);inspect=true;const job=await f.x.jointMemoryManualStart('r','看全部',{action:'read'});assert.equal(job.status,'viewed');assert.equal(job.read,2);assert.equal(f.c.memory.length,2);
+ });
+ test(label+': wrapped JSON never accepts ambiguous, truncated, missing, duplicate or foreign receipts',()=>{
+  const f=jointFixture(read(file)),batch=[{id:'one@0'},{id:'two@0'}],one={id:'one@0',matched:true,decision:'delete',reason:'我同意'},two={id:'two@0',matched:true,decision:'keep',reason:'我保留'},good=JSON.stringify({items:[one,two]});
+  assert.equal(f.x.jointMemoryParse('看完了\n```json\n'+good+'\n```\n共2条',batch,'review').size,2);
+  for(const bad of [good+'\n'+good,good.slice(0,-1),JSON.stringify({items:[one]}),JSON.stringify({items:[one,one]}),JSON.stringify({items:[one,{...two,id:'foreign'}]}),'```json\n'+JSON.stringify({items:[one]})+'\n```\n{"items":[',JSON.stringify([{items:[one,two]}])])assert.throws(()=>f.x.jointMemoryParse(bad,batch,'review'));
+ });
+}
+
+for(const [label,file] of BUNDLES){
+ test(label+': an accepted organize request cannot silently become another plain read card',async()=>{
+  const f=jointFixture(read(file));f.c.memory=Array.from({length:20},(_,i)=>'记忆'+i+'一起看雪的原始内容');const first=await f.x.jointMemoryStart('r','查看所有记忆',{action:'read'});let n=0;
+  f.x.chatAPI=async ms=>{n++;const batch=JSON.parse(ms[1].content);return JSON.stringify({items:batch.map(p=>({id:p.id,matched:/记忆[12]一起/.test(p.text),decision:'keep',reason:'这一条表达重复，先列为候选'}))});};
+  assert.equal(jointMemoryDecided(f,'你现在整理一份，把啰嗦的精简，先给我看','read'),true);await new Promise(setImmediate);const j=f.x.jointMemoryState(f.c).jobs.at(-1);assert.equal(j.nextAction,'rewrite');assert.equal(j.status,'targets');assert.equal(j.cachedReadId,first.id);assert.equal(j.reusedRead,20);assert.equal(j.found,2);assert.equal(f.c.memory.length,20);assert.match(f.x.jointMemoryCardHTML(f.c,{jointMemoryId:j.id}),/待整理|整理对象/);assert(!f.x.jointMemoryCardHTML(f.c,{jointMemoryId:j.id}).includes('只查阅，记忆保持原样'));
+ });
+ test(label+': showing already selected memories posts their real card without another model call or scan',async()=>{
+  const f=jointFixture(read(file));const source=await f.x.jointMemoryStart('r','看全部',{action:'read'});const run=f.x.chatAPI;f.x.chatAPI=async ms=>{const batch=JSON.parse(ms[1].content);return JSON.stringify({items:batch.map(p=>({id:p.id,matched:p.text.includes('琐事'),decision:'keep',reason:'这条重复表达可以精简'}))});};jointMemoryDecided(f,'把啰嗦的整理一下，先让我看哪些','rewrite');await new Promise(setImmediate);const j=f.x.jointMemoryState(f.c).jobs.at(-1);assert.equal(j.status,'targets');const jobs=f.x.jointMemoryState(f.c).jobs.length,before=f.messages.length;
+  f.x.chatAPI=async()=>{throw new Error('展示候选不应该请求模型');};const plan=f.x.jointMemoryRoleTake(f.c,'我把刚才筛出的候选发给你看。\n[展示记忆候选|上一张]','把那几条重复的发给我看');assert.equal(plan.items.length,1);assert.equal(await f.x.jointMemoryRoleRun(plan),true);assert.equal(f.messages.length,before+1);assert.equal(f.messages.at(-1).jointMemoryId,j.id);assert.equal(f.x.jointMemoryState(f.c).jobs.length,jobs);assert.equal(f.c.memory.length,2);
+ });
+ test(label+': status distinguishes read-only completion from selected targets and actual rewriting',async()=>{
+  const f=jointFixture(read(file));const job=await f.x.jointMemoryStart('r','看全部',{action:'read'});const prompt=f.x.jointMemoryChatPrompt(f.c);assert.match(prompt,/没有.*候选|尚未.*候选|未生成.*候选/);assert.match(prompt,/不能.*标记|不得.*标记/);assert.match(f.x.jointMemoryCardHTML(f.c,{jointMemoryId:job.id}),/未整理|没有整理|尚未整理/);assert.match(prompt,/展示记忆候选/);
+ });
+}
+
+for(const [label,file] of BUNDLES){
+ test(label+': a single-memory search stops at its first confirmed match and returns only that record',async()=>{
+  const f=jointFixture(read(file));f.c.memory=Array.from({length:73},(_,i)=>i===55?'蓝色雨伞放在南山书店，特定的准确记录':'别的日常记忆'+i);let calls=0;
+  f.x.chatAPI=async ms=>{calls++;const batch=JSON.parse(ms[1].content);return JSON.stringify({items:batch.map(p=>({id:p.id,matched:p.text.includes('南山书店'),decision:'keep',reason:'原文明确提到蓝色雨伞与南山书店'}))});};
+  jointMemoryDecided(f,'找那一条蓝色雨伞放在南山书店的记忆，找到了给我看','read');await new Promise(setImmediate);const j=f.x.jointMemoryState(f.c).jobs.at(-1);assert.equal(j.status,'viewed');assert.equal(j.rows.length,1);assert.equal(j.total,1);assert.equal(j.found,1);assert(j.rows[0].text.includes('南山书店'));assert.equal(calls,1,'本地相关性排序后首批找到，不继续扫剩余批次');assert.equal(f.messages.filter(m=>m.type==='jointmemory').length,1);assert.equal(f.c.memory.length,73);
+ });
+ test(label+': a precise timestamp retrieves cached original evidence, preserves ambiguity and never floods ordinary chat',async()=>{
+  const f=jointFixture(read(file)),at=Date.UTC(2026,10,26,2,24,34);f.x.roleTimeParts=ts=>{const d=new Date(ts);return{year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:d.getUTCHours(),minute:d.getUTCMinutes(),second:d.getUTCSeconds(),zone:'UTC'};};f.c.memory=[{id:'a',text:'第一条准确原文：南山书店蓝色雨伞',ts:at},{id:'b',text:'同一时间的另一条独立原文',ts:at},{id:'c',text:'绝不能混进来的其他时间原文',ts:at+1000}];await f.x.jointMemoryStart('r','查看全部记忆',{action:'read'});
+  const normal=f.x.jointMemoryChatPrompt(f.c,'早上好');assert(!normal.includes('第一条准确原文'));const prompt=f.x.jointMemoryChatPrompt(f.c,'2026/11/26 02:24:34这条为什么不让删？');assert(prompt.includes('第一条准确原文'));assert(prompt.includes('同一时间的另一条独立原文'));assert(!prompt.includes('绝不能混进来的'));assert.match(prompt,/不等于.*否决|未作.*删除决定|尚未.*删除/);
+  const before=f.calls.length,plan=f.x.jointMemoryRoleTake(f.c,'这个时间有两条，我把它们发给你辨认。\n[定位记忆|2026/11/26 02:24:34]','这条是哪条');assert.equal(plan.items.length,1);await f.x.jointMemoryRoleRun(plan);const j=f.x.jointMemoryState(f.c).jobs.at(-1);assert.equal(j.rows.length,2);assert.equal(j.lookup,true);assert.equal(f.calls.length,before);assert.equal(f.c.memory.length,3);
+ });
+ test(label+': read-only keep receipts are never presented as a character veto of deletion',async()=>{
+  const f=jointFixture(read(file)),j=await f.x.jointMemoryStart('r','只看全部，不处理',{action:'read'});f.x.jointMemoryDetails('r',j.id);let html='';f.x.openModal=x=>html=x;f.x.jointMemoryDetails('r',j.id);assert(!html.includes('>同意删除</button>'));assert(!html.includes('>决定保留</button>'));assert.match(html,/尚未.*删除|未作.*删除/);
+ });
+}
+
+for(const [label,file] of BUNDLES){
+ test(label+': a role accepting an explicitly confirmed pair rewrites only that pair instead of selecting all again',async()=>{
+  const f=jointRewriteFixture(read(file));f.c.memory.push({id:'untouched',text:'另一个未选对象，完整原文必须保留',ts:12347});jointMemoryDecided(f,'请把所有记忆重写一下','rewrite');await new Promise(setImmediate);const selected=f.x.jointMemoryState(f.c).jobs.at(-1);assert.equal(selected.status,'targets');selected.rows[2].matched=false;selected.found=2;const ids=Array.from(selected.rows.filter(r=>r.matched),r=>r.id);const before=f.c.memory[2].text;
+  jointMemoryDecided(f,'就是这两条，请现在精简整理，先给我看稿不覆盖','rewrite');await new Promise(setImmediate);const result=f.x.jointMemoryState(f.c).jobs.at(-1);assert.equal(result.action,'rewrite');assert.equal(result.status,'ready');assert.equal(result.total,2);assert.deepEqual(Array.from(result.rows,r=>r.id),ids);assert.equal(f.c.memory[2].text,before);assert.equal(f.c.memory.length,3);
+ });
+ test(label+': a changed cached memory never silently falls back to a new whole-library scan',async()=>{
+  const f=jointFixture(read(file));await f.x.jointMemoryStart('r','查看所有',{action:'read'});const count=f.calls.length;f.c.memory[0]='后来修改的新内容';jointMemoryDecided(f,'把啰嗦的筛出来','rewrite');await new Promise(setImmediate);assert.equal(f.calls.length,count);assert.equal(f.x.jointMemoryState(f.c).jobs.length,1);assert.equal(f.c.memory[0],'后来修改的新内容');
+ });
+}
+
+for(const entry of ['小手机.html',PRIV_DIR+'index.html'])test(entry+': precise-result cards stay small and an approved pair shows only its completed rewrites',async()=>{
+ const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright'),browser=await chromium.launch({headless:true,args:['--mute-audio']});
+ try{const {page,errors,apiCalls}=await jointMemoryBrowserFixture(browser,entry);await page.evaluate(()=>{const c=getC(cur().id);c.memory=Array.from({length:73},(_,i)=>({id:'other-'+i,text:'其他生活记录'+i,ts:Date.UTC(2026,10,1,12)}));c.memory[55]={id:'one',text:'南山书店的蓝色雨伞和看雪记录',ts:Date.UTC(2026,10,26,2,24,34)};c.memory[30]={id:'pair-a',text:'北山银色围巾看雪；啰嗦重复重复重复重复重复',ts:Date.UTC(2025,11,24,12)};c.memory[60]={id:'pair-b',text:'北山银色围巾每年一起看雪；啰嗦重复重复重复重复重复',ts:Date.UTC(2025,11,24,13)};c.summaries=[];S.offline[c.id].memory=[];S.cohabitation.homes[c.id].summaries=[];window.untouchedMemory=JSON.stringify(c.memory.filter(x=>!x.id.startsWith('pair-')));jointMemoryPreviewAsk('找那一条南山书店蓝色雨伞的记忆，找到给我看。');});await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.searchFinished);assert.equal(apiCalls.filter(x=>x.memory).length,1);assert.equal(await page.evaluate(()=>jointMemoryState(getC(cur().id)).jobs.at(-1).rows.length),1);await page.locator('.joint-memory-card').last().getByRole('button',{name:'查看共同记忆详情'}).click();assert.equal(await page.locator('.jm-detail-list article').count(),1);await page.getByRole('button',{name:'关闭',exact:true}).click();
+ await page.evaluate(()=>jointMemoryPreviewAsk('把北山银色围巾的那两条啰嗦记忆整理精简，先给我确认是哪两条。'));await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.status==='targets');const selected=await page.evaluate(()=>jointMemoryState(getC(cur().id)).jobs.at(-1).rows.map(r=>r.originalId));assert.deepEqual(selected.sort(),['pair-a','pair-b']);await page.locator('.joint-memory-card').last().getByRole('button',{name:'确认这 2 条，整理并覆盖',exact:true}).click();await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.status==='done');assert.deepEqual(await page.evaluate(()=>{const c=getC(cur().id),j=jointMemoryState(c).jobs.at(-1);return{total:j.total,rewritten:j.rewritten,unchanged:untouchedMemory===JSON.stringify(c.memory.filter(x=>!x.id.startsWith('pair-'))),count:c.memory.length};}),{total:2,rewritten:2,unchanged:true,count:73});assert.match(await page.locator('.joint-memory-card').last().innerText(),/已整理 2 条记忆/);if(await page.locator('.jm-modal').isVisible())await page.getByRole('button',{name:'关闭',exact:true}).click();
+ for(const width of [320,430]){await page.setViewportSize({width,height:760});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));const box=await page.locator('.jm-card-face').last().boundingBox();assert(box.width<width&&box.height<280);await page.locator('.joint-memory-card').last().getByRole('button',{name:'查看共同记忆详情'}).click();assert.equal(await page.locator('.jm-detail-list article').count(),2);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.getByRole('button',{name:'关闭',exact:true}).click();}
+ if(process.env.NORTH_JOINT_PROOF&&entry===PRIV_DIR+'index.html'){await page.setViewportSize({width:390,height:844});await page.locator('.joint-memory-card').last().screenshot({path:'.codex_tmp/joint-memory-card.png',animations:'disabled'});}assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
+for(const [label,file] of BUNDLES)test(label+': an explicit draft tool prepares each selected record without covering originals',async()=>{
+ const f=jointRewriteFixture(read(file));jointMemoryDecided(f,'请把所有记忆重写一下','rewrite');await new Promise(setImmediate);const targets=f.x.jointMemoryState(f.c).jobs.at(-1),before=JSON.stringify(f.c.memory);const p=f.x.jointMemoryRoleTake(f.c,'我愿意先把这两条分别整理成稿给你看。\n[准备记忆整理稿|上一张]','就是这两条，先给我看整理稿，不覆盖');assert.equal(p.items.length,1);assert.equal(await f.x.jointMemoryRoleRun(p),true);await new Promise(setImmediate);const j=f.x.jointMemoryState(f.c).jobs.at(-1);assert.notEqual(j.id,targets.id);assert.equal(j.action,'rewrite');assert.equal(j.status,'ready');assert.equal(j.total,2);assert.equal(j.userApproved,false);assert.equal(JSON.stringify(f.c.memory),before);
+});
+
+for(const [label,file] of BUNDLES)test(label+': explicit followup can see the two actual drafts while ordinary chat never receives their audit',async()=>{
+ const f=jointRewriteFixture(read(file));jointMemoryDecided(f,'请把所有记忆重写一下','rewrite');await new Promise(setImmediate);const target=f.x.jointMemoryState(f.c).jobs.at(-1);f.x.jointMemoryConfirmRewrite('r',target.id,true);await new Promise(setImmediate);const j=f.x.jointMemoryState(f.c).jobs.at(-1);assert.equal(j.status,'ready');const plain=f.x.jointMemoryChatPrompt(f.c,'我们聊聊今天的天气');assert(!plain.includes('重要约定：每年一起看雪'));assert(!f.x.jointMemoryChatPrompt(f.c,'这条消息内容可以吗？').includes('重要约定：每年一起看雪'));const specific=f.x.jointMemoryChatPrompt(f.c,'刚才这两条记忆整理后的内容是什么？');assert(specific.includes('重要约定：每年一起看雪'));assert(specific.includes('replacement'));assert(specific.includes(j.id));assert.equal(f.c.memory.length,2);
+});
+
+for(const [label,file] of BUNDLES)test(label+': a recent single-item manual read never replaces the complete cached scope',async()=>{
+ const f=jointFixture(read(file));const full=await f.x.jointMemoryStart('r','查看全部',{action:'read'});await f.x.jointMemoryStart('r','只看选中的这一条',{ids:[full.rows[0].id],action:'read'});assert.equal(f.x.jointMemoryCachedRead(f.c).id,full.id);
+});
+
+// JOINT_MEMORY_BOUND_RECORD_V1: lookup -> rewrite must keep the displayed record identity.
+function jointBoundFixture(code){
+ const f=jointRewriteFixture(code);f.x.roleTimeParts=ts=>{const d=new Date(ts);return{year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:d.getUTCHours(),minute:d.getUTCMinutes(),second:d.getUTCSeconds(),zone:'UTC'};};
+ f.c.memory=[{id:'flower',text:'喜欢郁金香；重复重复重复重复重复重复重复',ts:Date.UTC(2026,11,1)}];
+ f.c.summaries=[{id:'child',text:'我们约定一起照顾孩子；重复重复重复重复重复重复重复',ts:Date.UTC(2026,10,15,17,28,53)}];return f;
+}
+for(const [label,file] of BUNDLES){
+ for(const tool of ['准备记忆整理稿','整理共同记忆','确认记忆处理'])test(label+': bound lookup survives stale candidate for '+tool,async()=>{
+  const f=jointBoundFixture(read(file)),all=f.x.jointMemoryCollect(f.c),flower=all.find(r=>r.originalId==='flower');
+  await f.x.jointMemoryStart('r','先看花的记忆',{ids:[flower.id],action:'read',nextAction:'rewrite'});
+  assert.equal(f.x.jointMemoryShowLookup(f.c,'2026/11/15 17:28:53'),true);
+  const located=f.x.jointMemoryState(f.c).jobs.at(-1),before=JSON.stringify(f.c.memory);
+  const plan=f.x.jointMemoryRoleTake(f.c,'我愿意整理刚才找到的这一条。\n['+tool+'|上一张]','这次对了，就是这条记忆，整理它，先给我看稿不覆盖');
+  assert.equal(await f.x.jointMemoryRoleRun(plan),true);await new Promise(setImmediate);
+  const result=f.x.jointMemoryState(f.c).jobs.at(-1);assert.notEqual(result.id,located.id);assert.equal(result.action,'rewrite');assert.equal(result.status,'ready');assert.equal(result.total,1);assert.equal(result.rows[0].originalId,'child');assert.equal(result.rows[0].id,located.rows[0].id);assert.equal(JSON.stringify(f.c.memory),before);assert.equal(f.c.summaries[0].text,located.rows[0].text);
+ });
+ test(label+': explicit month day overrides wrong model date and previous flower card',async()=>{
+  const f=jointBoundFixture(read(file));f.x.jointMemoryShowLookup(f.c,'2026/12/1');
+  const plan=f.x.jointMemoryRoleTake(f.c,'我愿意定位。\n[定位记忆|2026/12/1]','找11月15日17:28:53那条记忆');
+  assert.equal(await f.x.jointMemoryRoleRun(plan),true);const j=f.x.jointMemoryState(f.c).jobs.at(-1);assert.equal(j.total,1);assert.equal(j.rows[0].originalId,'child');
+  const evidence=f.x.jointMemoryEvidence(f.c,'整理11月15日17:28:53这条记忆');assert(evidence.includes('一起照顾孩子'));assert(!evidence.includes('喜欢郁金香'));
+ });
+ test(label+': an explicit missing date never rewrites the last located record',async()=>{
+  const f=jointBoundFixture(read(file));f.x.jointMemoryShowLookup(f.c,'2026/12/1');const before=JSON.stringify([f.c.memory,f.c.summaries]),n=f.x.jointMemoryState(f.c).jobs.length;
+  jointMemoryDecided(f,'整理2026/10/20这一条记忆，先给我看稿','rewrite');await new Promise(setImmediate);
+  const jobs=f.x.jointMemoryState(f.c).jobs;assert(jobs.length===n||jobs.at(-1).total===0);assert.equal(JSON.stringify([f.c.memory,f.c.summaries]),before);assert(!jobs.slice(n).some(j=>j.rows.some(r=>r.originalId==='flower')));
+ });
+}
+
+for(const [label,file] of BUNDLES){
+ test(label+': single summary rewrites after one bounded schema repair without inventing consent',async()=>{
+  const f=jointRewriteFixture(read(file));f.c.memory=[];f.c.summaries=[{id:'summary',text:'照顾孩子的重要约定；'+('重复表述'.repeat(90)),ts:Date.UTC(2026,10,15)}];const id=f.x.jointMemoryCollect(f.c)[0].id,run=f.x.chatAPI;let attempts=0;
+  f.x.chatAPI=async(ms,opt)=>{if(ms[0].content.includes('本次整理重写')&&++attempts===1){const parts=JSON.parse(ms[1].content);return JSON.stringify({items:parts.map(p=>({id:p.id,decision:'rewrite',replacement:'照顾孩子的重要约定',reason:'保留约定，去掉重复'}))});}return run(ms,opt);};
+  const original=f.c.summaries[0].text,j=await f.x.jointMemoryManualStart('r','整理选中的这一条，先看稿不覆盖',{ids:[id],action:'rewrite',userApproved:false});assert.equal(j.status,'ready');assert.equal(j.read,1);assert.equal(j.rows[0].verified,true);assert.equal(attempts,2);assert.equal(f.c.summaries[0].text,original);
+ });
+ test(label+': malformed receipts stop after one repair and expose only a safe diagnostic code',async()=>{
+  const f=jointRewriteFixture(read(file)),before=JSON.stringify(f.c.memory);let n=0;f.x.chatAPI=async()=>{n++;return JSON.stringify({items:[{id:'wrong-id',matched:true,decision:'rewrite',reason:'private raw must not enter diagnostics',replacement:'draft'}]});};
+  const j=await f.x.jointMemoryStart('r','整理所有',{ids:[f.x.jointMemoryCollect(f.c)[0].id],action:'rewrite'});assert.equal(j.status,'failed');assert.equal(n,2);assert.match(j.protocolError,/ID/);assert.equal(JSON.stringify(f.c.memory),before);assert(!j.error.includes('private raw'));
+ });
+ test(label+': memory processing follows the selected auxiliary role model',async()=>{
+  const f=jointRewriteFixture(read(file));f.c.model='aux';const run=f.x.chatAPI,options=[];f.x.chatAPI=async(ms,opt)=>{options.push(opt);return run(ms,opt);};await f.x.jointMemoryManualStart('r','查看选中的这一条',{ids:[f.x.jointMemoryCollect(f.c)[0].id],action:'read'});assert(options.length>=2);assert(options.every(x=>x.aux===true));
+ });
+}
+
+for(const [label,file] of BUNDLES){
+ test(label+': same month-day ambiguity cannot silently rewrite one record',async()=>{
+  const f=jointBoundFixture(read(file));f.c.summaries.push({...f.c.summaries[0],id:'other-year',ts:Date.UTC(2025,10,15,17,28,53)});f.x.jointMemoryShowLookup(f.c,'11月15日17:28:53');const card=f.x.jointMemoryState(f.c).jobs.at(-1),n=f.x.jointMemoryState(f.c).jobs.length;assert.equal(card.total,2);assert.equal(f.x.jointMemoryConfirmRewrite('r',card.id,true,'就是这一条，整理它'),false);assert.equal(f.x.jointMemoryState(f.c).jobs.length,n);
+  f.x.jointMemoryShowLookup(f.c,'2026/11/15 17:28:53');const j=f.x.jointMemoryState(f.c).jobs.at(-1);f.c.summaries[0].text='后来新编辑';assert.equal(f.x.jointMemoryConfirmRewrite('r',j.id,true),false);assert.equal(f.c.summaries[0].text,'后来新编辑');
+ });
+ test(label+': explicit date does not expose unread originals or parse decimal speech',()=>{
+  const f=jointBoundFixture(read(file));assert(!f.x.jointMemoryEvidence(f.c,'找11月15日那条记忆').includes('一起照顾孩子'));assert.equal(f.x.jointMemoryDateQuery('语速1.5倍'),null);
+ });
+ for(const mode of ['single','selected','all'])test(label+': full manual rewrite matrix preserves other records for '+mode,async()=>{
+  const f=jointRewriteFixture(read(file));f.c.summaries=[{id:'sum',text:'去南山书店的约定；重复重复重复重复重复重复重复',ts:12348,custom:'metadata'}];f.state.cohabitation.homes.r.summaries=[{id:'home',text:'共同生活看雪的约定；重复重复重复重复重复重复重复',ts:12349,imp:4}];const all=f.x.jointMemoryCollect(f.c),ids=mode==='single'?[all[2].id]:mode==='selected'?[all[0].id,all[3].id]:all.map(r=>r.id);const j=await f.x.jointMemoryManualStart('r','请分别整理选中的记忆，我确认整理并覆盖，不愿改的保留原文',{ids,action:'rewrite',userApproved:true});assert.equal(j.status,'done');assert.equal(j.total,ids.length);assert(j.rewritten>0);assert.deepEqual(Array.from(j.rows,r=>r.id),Array.from(ids));const after=f.x.jointMemoryCollect(f.c);for(const r of all.filter(r=>!ids.includes(r.id)))assert(after.some(x=>x.fingerprint===r.fingerprint));for(const r of j.rows){const current=after.find(x=>x.originalId===r.originalId&&x.kind===r.kind);assert.equal(current.ts,r.ts);assert.equal(current.text,r.decision==='rewrite'?r.replacement:r.text);}
+ });
+}
+for(const entry of ['小手机.html',PRIV_DIR+'index.html'])test(entry+': actual conversation keeps located summary through draft and save',async()=>{
+ const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright'),browser=await chromium.launch({headless:true,args:['--mute-audio']});
+ try{const {page,errors}=await jointMemoryBrowserFixture(browser,entry);await page.evaluate(async()=>{const c=getC(cur().id);c.memory=[{id:'flower',text:'喜欢郁金香；重复重复重复重复重复重复重复',ts:Date.UTC(2026,11,1)}];c.summaries=[{id:'child',text:'一起照顾孩子的约定；重复重复重复重复重复重复重复',ts:Date.UTC(2026,10,15,17,28,53)}];S.settings.timeZone='UTC';S.cohabitation.homes[c.id].summaries=[];S.offline[c.id].memory=[];const id=jointMemoryCollect(c).find(r=>r.originalId==='flower').id;await jointMemoryStart(c.id,'花的候选',{ids:[id],action:'read',nextAction:'rewrite'});window.flowerBefore=JSON.stringify(c.memory);jointMemoryPreviewAsk('找2026/11/15那条记忆');});
+ await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.lookup===true);const located=await page.evaluate(()=>{const j=jointMemoryState(getC(cur().id)).jobs.at(-1);return{id:j.id,record:j.rows[0].id,original:j.rows[0].originalId};});assert.equal(located.original,'child');
+ await page.evaluate(()=>jointMemoryPreviewAsk('就是这条，精简整理，先给我看稿不覆盖'));await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.status==='ready');assert.deepEqual(await page.evaluate(()=>{const c=getC(cur().id),j=jointMemoryState(c).jobs.at(-1);return{bound:j.boundCardId,id:j.rows[0].id,original:j.rows[0].originalId,unchanged:j.rows[0].text===c.summaries[0].text,flower:flowerBefore===JSON.stringify(c.memory)};}),{bound:located.id,id:located.record,original:'child',unchanged:true,flower:true});
+ if(await page.locator('.jm-modal').isVisible())await page.getByRole('button',{name:'关闭',exact:true}).click();await page.evaluate(()=>jointMemoryPreviewAsk('确认覆盖'));await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.status==='done');assert.deepEqual(await page.evaluate(()=>{const c=getC(cur().id),j=jointMemoryState(c).jobs.at(-1);return{rewritten:j.rewritten,original:j.rows[0].originalId,flower:flowerBefore===JSON.stringify(c.memory),saved:c.summaries[0].text===j.rows[0].replacement};}),{rewritten:1,original:'child',flower:true,saved:true});assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
+for(const [label,file] of BUNDLES){
+ for(const sentence of ['我确认用这张卡里的整理稿覆盖原文，你也同意的话现在保存。','就按这个整理稿改吧','可以，保存吧'])test(label+': natural cover consent completes the existing draft: '+sentence,async()=>{
+  const f=jointRewriteFixture(read(file)),j=await f.x.jointMemoryStart('r','先出稿不覆盖',{ids:[f.x.jointMemoryCollect(f.c)[0].id],action:'rewrite'});assert.equal(j.status,'ready');const plan=f.x.jointMemoryRoleTake(f.c,'我也同意，现在保存。\n[确认记忆处理|上一张]',sentence);await f.x.jointMemoryRoleRun(plan);await new Promise(setImmediate);assert.equal(j.status,'done');assert.equal(j.rewritten,1);assert.equal(f.c.memory[0].text,j.rows[0].replacement);
+ });
+ for(const sentence of ['我没确认，为什么覆盖了？','不要覆盖，先给我看','你觉得可以覆盖吗？'])test(label+': ambiguous or negative cover consent never writes: '+sentence,async()=>{
+  const f=jointRewriteFixture(read(file)),before=JSON.stringify(f.c.memory),j=await f.x.jointMemoryStart('r','先出稿',{ids:[f.x.jointMemoryCollect(f.c)[0].id],action:'rewrite'}),plan=f.x.jointMemoryRoleTake(f.c,'先保留。\n[确认记忆处理|上一张]',sentence);await f.x.jointMemoryRoleRun(plan);await new Promise(setImmediate);assert.equal(j.status,'ready');assert.equal(JSON.stringify(f.c.memory),before);
+ });
+}
+
+for(const [label,file] of BUNDLES)for(const target of ['上一张','explicit'])test(label+': role selected card identity works without fixed organize keywords '+target,async()=>{
+ const f=jointBoundFixture(read(file));f.x.jointMemoryShowLookup(f.c,'2026/11/15 17:28:53');const selected=f.x.jointMemoryState(f.c).jobs.at(-1),body=target==='explicit'?selected.id:target,plan=f.x.jointMemoryRoleTake(f.c,'我愿意把这段理得清楚些，先给你过目。\n[整理共同记忆|'+body+']','把刚找到的这段弄清爽一点，先让我瞧瞧');await f.x.jointMemoryRoleRun(plan);await new Promise(setImmediate);const j=f.x.jointMemoryState(f.c).jobs.at(-1);assert.equal(j.action,'rewrite');assert.equal(j.status,'ready');assert.equal(j.boundCardId,selected.id);assert.equal(j.rows[0].originalId,'child');assert.equal(f.c.summaries[0].text,selected.rows[0].text);
+});
+
+for(const [label,file] of BUNDLES)test(label+': missing lookup and an older late result never reselect the previous record',async()=>{
+ const f=jointBoundFixture(read(file));f.x.jointMemoryShowLookup(f.c,'2026/12/1');assert.equal(f.x.jointMemoryShowLookup(f.c,'2026/10/20'),false);const n=f.x.jointMemoryState(f.c).jobs.length,before=JSON.stringify([f.c.memory,f.c.summaries]),p=f.x.jointMemoryRoleTake(f.c,'我准备出稿。\n[准备记忆整理稿|上一张]','就是这条，整理它');assert.equal(await f.x.jointMemoryRoleRun(p),false);assert.equal(f.x.jointMemoryState(f.c).jobs.length,n);assert.equal(JSON.stringify([f.c.memory,f.c.summaries]),before);
+ const run=f.x.chatAPI;let release;f.x.chatAPI=ms=>new Promise(resolve=>{release=()=>resolve(run(ms));});const pending=f.x.jointMemoryStart('r','找花的记忆',{ids:[f.x.jointMemoryCollect(f.c).find(r=>r.originalId==='flower').id],action:'read',searchLimit:1});f.x.jointMemoryShowLookup(f.c,'2026/11/15');const selected=f.x.jointMemoryRoleCard(f.c,'上一张');release();await pending;assert.equal(f.x.jointMemoryRoleCard(f.c,'上一张').id,selected.id);assert.equal(selected.rows[0].originalId,'child');
+});
+
+// JOINT_MEMORY_REQUEST_SCOPE_V1: no autonomous writes or scope changes on display followups.
+for(const [label,file] of BUNDLES){
+ test(label+': no-user automatic event cannot create a memory task',async()=>{
+  const f=jointRewriteFixture(read(file)),p=f.x.jointMemoryRoleTake(f.c,'我看看。\n[整理共同记忆|重复的记忆]','');
+  await f.x.jointMemoryRoleRun(p);await new Promise(setImmediate);
+  assert.equal(f.calls.length,0);assert.equal(f.x.jointMemoryState(f.c).jobs.length,0);assert.equal(p.items.length,0);
+ });
+ for(const speech of ['发卡片','宝宝发出来'])test(label+': display followup never searches another scope '+speech,async()=>{
+  const f=jointBoundFixture(read(file));f.x.jointMemoryShowLookup(f.c,'2026/11/15');
+  const selected=f.x.jointMemoryRoleCard(f.c,'上一张'),n=f.x.jointMemoryState(f.c).jobs.length,before=f.calls.length,p=f.x.jointMemoryRoleTake(f.c,'好，我发。\n[筛选记忆候选|重复的记忆]',speech);
+  await f.x.jointMemoryRoleRun(p);await new Promise(setImmediate);
+  assert.equal(f.x.jointMemoryState(f.c).jobs.length,n);assert.equal(f.calls.length,before);assert.equal(f.messages.at(-1).jointMemoryId,selected.id);
+ });
+ test(label+': date organize target survives rendering without a running model context',async()=>{
+  const f=jointBoundFixture(read(file));jointMemoryDecided(f,'整理2026/11/15那条总结','rewrite');
+  const target=f.x.jointMemoryRoleCard(f.c,'上一张');assert.equal(target.status,'targets');f.x.jointMemoryCardHTML(f.c,{jointMemoryId:target.id});assert.equal(target.status,'targets');assert.equal(f.x.jointMemoryConfirmRewrite('r',target.id,true),true);await new Promise(setImmediate);assert.equal(f.x.jointMemoryState(f.c).jobs.at(-1).status,'ready');
+ });
+ test(label+': manual single rewrite pauses an old scan and is never discarded while busy',async()=>{
+  const f=jointRewriteFixture(read(file));f.c.memory=Array.from({length:20},(_,i)=>({id:'m'+i,text:'记忆'+i+'重要约定；重复重复重复重复重复重复重复',ts:100+i}));
+  const before=JSON.parse(JSON.stringify(f.c.memory)),run=f.x.chatAPI;let release,reads=0;
+  f.x.chatAPI=ms=>{if(ms[0].content.includes('本次只查看')&&++reads===2)return new Promise(resolve=>{release=()=>resolve(run(ms));});return run(ms);};
+  const previous=f.x.jointMemoryStart('r','原来的全部查阅',{action:'read'});await new Promise(setImmediate);assert(release);
+  const old=f.x.jointMemoryState(f.c).jobs[0],id=f.x.jointMemoryCollect(f.c)[18].id,pending=f.x.jointMemoryManualStart('r','只整理手动选中的这一条，确认整理并覆盖',{ids:[id],action:'rewrite',userApproved:true});
+  release();await previous;const j=await pending;assert(j,'手动请求不能在busy时被直接忽略');assert.equal(j.status,'done');assert.equal(j.total,1);assert.equal(j.rows[0].originalId,'m18');assert.equal(j.rewritten,1);assert.equal(old.status,'cancelled');assert.equal(old.read,8);
+  for(let i=0;i<20;i++)if(i!==18)assert.equal(JSON.stringify(f.c.memory[i]),JSON.stringify(before[i]));
+ });
+}
+
+for(const [label,file] of BUNDLES){
+ for(const mode of ['selected','all'])test(label+': busy manual queue keeps exactly the selected scope '+mode,async()=>{
+  const f=jointRewriteFixture(read(file)),run=f.x.chatAPI;let release,n=0,active=0,peak=0;
+  f.x.chatAPI=async(ms,opt)=>{active++;peak=Math.max(peak,active);try{if(++n===1)await new Promise(resolve=>{release=resolve;});return await run(ms,opt);}finally{active--;}};
+  const old=f.x.jointMemoryStart('r','先查阅全部',{action:'read'});await new Promise(setImmediate);
+  const ids=f.x.jointMemoryCollect(f.c).slice(0,mode==='all'?2:1).map(r=>r.id),pending=f.x.jointMemoryManualStart('r','分别整理选中的记忆并覆盖，保留重要约定',{ids,action:'rewrite',userApproved:true});release();await old;const j=await pending;
+  assert(j);assert.equal(j.status,'done');assert.equal(j.total,ids.length);assert.deepEqual(Array.from(j.rows,r=>r.id),Array.from(ids));assert.equal(peak,1);
+ });
+ for(const invalid of ['account','authorization','edited','cancel','superseded'])test(label+': waiting manual request never replays stale selection '+invalid,async()=>{
+  const f=jointRewriteFixture(read(file)),run=f.x.chatAPI;let release,n=0;
+  f.x.chatAPI=async(ms,opt)=>{if(++n===1)await new Promise(resolve=>{release=resolve;});return run(ms,opt);};
+  f.x.closeModal=()=>{};const old=f.x.jointMemoryStart('r','旧查阅',{action:'read'});await new Promise(setImmediate);const ids=f.x.jointMemoryCollect(f.c).map(r=>r.id),pending=f.x.jointMemoryManualStart('r','整理第一条',{ids:[ids[0]],action:'rewrite',userApproved:true});let next;
+  if(invalid==='account')f.setAccount('other');if(invalid==='authorization')f.x.jointMemoryState(f.c).epoch++;if(invalid==='edited')f.c.memory[0].text='这是等待期间的新编辑';if(invalid==='cancel')f.x.jointMemoryCancelManual('r');if(invalid==='superseded')next=f.x.jointMemoryManualStart('r','只整理第二条',{ids:[ids[1]],action:'rewrite',userApproved:true});
+  release();await old;assert.equal(await pending,null);if(next){const j=await next;assert(j);assert.equal(j.rows[0].id,ids[1]);assert.equal(j.total,1);}else assert.equal(n,1);assert.equal(f.c.memory.length,2);
+ });
+ test(label+': manual selection can replace an undecided manual request without two model calls in flight',async()=>{
+  const f=jointRewriteFixture(read(file)),run=f.x.chatAPI;let release,n=0,active=0,peak=0;
+  f.x.chatAPI=async(ms,opt)=>{active++;peak=Math.max(peak,active);try{if(++n===1)await new Promise(resolve=>{release=resolve;});return await run(ms,opt);}finally{active--;}};
+  const ids=f.x.jointMemoryCollect(f.c).map(r=>r.id),old=f.x.jointMemoryManualStart('r','先整理第一条',{ids:[ids[0]],action:'rewrite',userApproved:true});await new Promise(setImmediate);const pending=f.x.jointMemoryManualStart('r','改为只整理第二条',{ids:[ids[1]],action:'rewrite',userApproved:true});release();assert.equal(await old,null);const j=await pending;assert(j);assert.equal(j.rows[0].id,ids[1]);assert.equal(f.x.jointMemoryState(f.c).jobs.length,1);assert.equal(peak,1);
+ });
+ test(label+': a new topic is not replaced by a card display shortcut',async()=>{
+  const f=jointBoundFixture(read(file));f.x.jointMemoryShowLookup(f.c,'2026/11/15');const n=f.x.jointMemoryState(f.c).jobs.length,p=f.x.jointMemoryRoleTake(f.c,'我找花的记忆。\n[查阅共同记忆|郁金香]','给我看关于郁金香的记忆');await f.x.jointMemoryRoleRun(p);await new Promise(setImmediate);assert.equal(f.x.jointMemoryState(f.c).jobs.length,n+1);assert(f.calls.length>0);
+ });
+}
+
+// Optional local import; HTTP remains controlled and the original archive is never written.
+if(process.env.NORTH_JOINT_ARCHIVE_LOCAL)test('private archive local import: selected partner keeps exact single selected and all scopes',async()=>{
+ const original=fs.readFileSync(process.env.NORTH_JOINT_ARCHIVE_LOCAL),archive=JSON.parse(original),cid=archive.couple?.cid;assert(archive.contacts.some(c=>c.id===cid));
+ const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright'),browser=await chromium.launch({headless:true,args:['--mute-audio']});
+ try{for(const mode of ['single','selected','all']){const {page,errors}=await jointMemoryBrowserFixture(browser,PRIV_DIR+'index.html');
+  await page.evaluate(({archive,cid})=>{S=archive;S.me.active='main';S.me.locked=false;S.settings.chat={base:'https://api.jm.test/v1',key:'test-only',model:'test'};S.settings.aux=Object.assign({},S.settings.chat);S.settings.chatRoutes=Array.from({length:4},()=>Object.assign({},S.settings.chat,{aux:Object.assign({},S.settings.aux)}));S.settings.chatRouteActive=0;S.settings.manualReplyScenes=Object.assign({},manualReplyScenes(),{wechat:true});S.settings.manualReply=true;jointMemoryPreviewActive=()=>false;go('chat',{id:cid});},{archive,cid});
+  const result=await page.evaluate(async({cid,mode})=>{const c=getC(cid),all=jointMemoryCollect(c),chosen=jointMemoryDateRows(c,'2026/11/15 17:28:53').find(r=>r.kind==='onlineSummary'),ids=mode==='single'?[chosen.id]:mode==='selected'?[chosen.id,all.find(r=>r.kind==='cohab').id]:all.map(r=>r.id),before=new Map(all.map(r=>[r.id,r.fingerprint])),j=await jointMemoryManualStart(cid,'请分别精简选中的总结，保留重要事实，先给我看稿，不覆盖原文。',{ids,action:'rewrite',userApproved:false,modal:true});return{mode,cid,total:all.length,selected:ids.length,status:j?.status,read:j?.read,sameIds:!!j&&JSON.stringify(j.rows.map(r=>r.id))===JSON.stringify(ids),unchanged:jointMemoryCollect(c).every(r=>before.get(r.id)===r.fingerprint),protocolError:j?.protocolError||''};},{cid,mode});
+  console.log('ARCHIVE_LOCAL',JSON.stringify(result));assert(result.selected>0);assert.equal(result.sameIds,true);assert.equal(result.read,result.selected);assert.equal(result.unchanged,true);assert(['ready','kept'].includes(result.status));assert.deepEqual(errors,[]);await page.close();
+ }}finally{await browser.close();assert(fs.readFileSync(process.env.NORTH_JOINT_ARCHIVE_LOCAL).equals(original));}
+});
+
+// Opt-in with explicit approval for the original provider; no secrets or archive text in the log.
+if(process.env.NORTH_JOINT_ARCHIVE_REAL)test('private archive real route: original selected partner manual single rewrite',async()=>{
+ const original=fs.readFileSync(process.env.NORTH_JOINT_ARCHIVE_REAL),archive=JSON.parse(original),cid=archive.couple?.cid,c=archive.contacts.find(x=>x.id===cid);assert(c);const route=archive.settings.chatRoutes?.[c.chatRouteIndex]||archive.settings.chat,origin=new URL(route.base).origin;
+ const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright'),browser=await chromium.launch({headless:true,args:['--mute-audio']});
+ try{const {page,errors}=await jointMemoryBrowserFixture(browser,PRIV_DIR+'index.html',{archiveOrigin:origin}),responses=[];page.on('response',async response=>{if(new URL(response.url()).origin!==origin)return;try{const j=await response.json(),m=j.choices?.[0]?.message;responses.push({status:response.status(),finish:j.choices?.[0]?.finish_reason,chars:String(m?.content||'').length,hasJSON:String(m?.content||'').includes('"items"'),hasInspect:String(m?.content||'').includes('"inspect"'),reasoningChars:String(m?.reasoning_content||'').length});}catch(_){responses.push({status:response.status()});}});
+ await page.evaluate(({archive,cid})=>{S=archive;S.me.active='main';S.me.locked=false;jointMemoryPreviewActive=()=>false;S.settings.manualReplyScenes=Object.assign({},manualReplyScenes(),{wechat:true});S.settings.manualReply=true;go('chat',{id:cid});},{archive,cid});
+ const target=await page.evaluate(cid=>{const c=getC(cid),all=jointMemoryCollect(c),row=jointMemoryDateRows(c,'2026/11/15 17:28:53').find(r=>r.kind==='onlineSummary');if(!row)throw Error('没有可复现的总结');window.archiveOriginalRows=JSON.stringify(all.map(r=>({id:r.id,fingerprint:r.fingerprint})));return{id:row.id,chars:row.text.length,kind:row.kind};},cid);
+ const result=await page.evaluate(async({cid,id})=>{const j=await jointMemoryManualStart(cid,'请把手动选中的这一条总结精简一下，保留重要内容，先给我看整理稿，不覆盖其他条目。',{ids:[id],action:'rewrite',userApproved:false,modal:true});return j?{status:j.status,total:j.total,read:j.read,found:j.found,protocolError:j.protocolError||'',error:j.error||'',id:j.rows[0]?.id,verified:j.rows[0]?.verified,decision:j.rows[0]?.decision,originalsUnchanged:archiveOriginalRows===JSON.stringify(jointMemoryCollect(getC(cid)).map(r=>({id:r.id,fingerprint:r.fingerprint})))}:null;},{cid,id:target.id});
+ const protocol=await page.evaluate(raws=>raws.map(raw=>{const text=String(raw||''),clean=roleMoodScopeText(roleStripReasoningBlocks(text),{mcpBudget:true});let parsed=false,cleanParsed=false,container='',error='';try{const j=jointMemoryJSON(text);parsed=true;container=Array.isArray(j)?'array':Object.keys(j).join(',');}catch(e){error=String(e.message).slice(0,120);}try{jointMemoryJSON(clean);cleanParsed=true;}catch(_){}let literal=false,literalError='',tags=[];try{jointMemoryLiteralReply(text);literal=true;}catch(e){literalError=String(e.message).slice(0,90);}tags=(text.match(/<\/?(?:memory-receipts|item|reason|replacement|missing|fact)\b[^>]*>/g)||[]).slice(0,12);let strict=false,position=null,ascii=[];const fenced=text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');try{JSON.parse(fenced);strict=true;}catch(e){position=+(String(e.message).match(/position (\d+)/)||[])[1]||null;if(position)ascii=Array.from(fenced.slice(position-8,position+8),x=>x.charCodeAt(0)<128?x.charCodeAt(0):0);}return{chars:text.length,parsed,literal,literalError,tags,strict,position,ascii,cleanParsed,container,error,stripChanged:clean!==text.trim(),prefix:text.slice(0,12).replace(/[\u4e00-\u9fff]/g,'_')};}),page.archiveResponses||[]);console.log('ARCHIVE_REAL',JSON.stringify({result,responses,protocol}));assert(result,'角色未完成是否查看的决定');assert.equal(result.id,target.id);assert.equal(result.total,1);assert.equal(result.read,1);assert(['ready','kept'].includes(result.status));assert.equal(result.originalsUnchanged,true);if(process.env.NORTH_JOINT_PROOF){await page.setViewportSize({width:390,height:844});if(await page.locator('.jm-modal').isVisible())await page.getByRole('button',{name:'关闭',exact:true}).click();await page.locator('.joint-memory-card').last().screenshot({path:'.codex_tmp/joint-memory-card.png',animations:'disabled'});await page.evaluate(cid=>{const c=getC(cid),j=jointMemoryState(c).jobs.at(-1);jointMemoryDetails(cid,j.id);},cid);await page.locator('.jm-detail-list summary').first().click();await page.locator('.jm-modal').screenshot({path:'.codex_tmp/joint-memory-rewrite-preview.png',animations:'disabled'});const proof=await page.evaluate(cid=>{const j=jointMemoryState(getC(cid)).jobs.at(-1),r=j.rows[0];return{status:j.status,recordTime:r.clock||r.date,originalChars:r.text.length,draftChars:String(r.replacement||'').length,verified:r.verified,previewOnly:!j.userApproved};},cid);console.log('ARCHIVE_CARD_PROOF',JSON.stringify(proof));}assert.deepEqual(errors,[]);
+ }finally{await browser.close();assert(fs.readFileSync(process.env.NORTH_JOINT_ARCHIVE_REAL).equals(original));}
+});
+
+for(const [label,file] of BUNDLES){
+ test(label+': literal receipt preserves embedded quotes and keeps strict per-record consent',()=>{
+  const f=jointRewriteFixture(read(file)),batch=[{id:'record@0',text:'约定'}],xml='<memory-receipts version="1"><item id="record@0" matched="true" decision="rewrite"><reason><![CDATA[保留"约定"，删掉重复表述]]></reason><replacement><![CDATA[他说"一起看雪"。\n明年继续。]]></replacement></item></memory-receipts>';
+  const row=f.x.jointMemoryParse(xml,batch,'rewrite').get('record@0');assert.equal(row.replacement,'他说"一起看雪"。\n明年继续。');assert.equal(row.decision,'rewrite');
+  for(const bad of [xml+xml,xml.replace('record@0','wrong'),xml.replace('matched="true"','matched="maybe"'),xml.replace('decision="rewrite"','decision="delete"'),xml.replace('</reason>','</reason><reason><![CDATA[多余决定]]></reason>')])assert.throws(()=>f.x.jointMemoryParse(bad,batch,'rewrite'));
+ });
+ test(label+': malformed quote response has one literal retry and no guessed rewrite',async()=>{
+  const f=jointRewriteFixture(read(file)),run=f.x.chatAPI;let retries=0;
+  f.x.chatAPI=async(ms,opt)=>{if(ms[0].content.includes('本次整理重写')){const batch=JSON.parse(ms[1].content);if(ms.length===2)return '{"items":[{"id":"'+batch[0].id+'","replacement":"他说"一起看雪""}]}';retries++;assert(ms.at(-1).content.includes('CDATA'));assert(!ms.at(-1).content.includes('<missing>'));return '<memory-receipts version="1">'+batch.map(p=>'<item id="'+p.id+'" matched="true" decision="keep"><reason><![CDATA[这条我想保留原文。]]></reason></item>').join('')+'</memory-receipts>';}return run(ms,opt);};
+  const before=JSON.stringify(f.c.memory),j=await f.x.jointMemoryStart('r','先看整理稿',{ids:[f.x.jointMemoryCollect(f.c)[0].id],action:'rewrite'});assert.equal(retries,1);assert.equal(j.status,'kept');assert.equal(j.read,1);assert.equal(JSON.stringify(f.c.memory),before);
+ });
+}
+
+for(const entry of ['小手机.html',PRIV_DIR+'index.html'])for(const cancel of [false,true])test(entry+': actual manual busy UI keeps selection visible and cancellable '+cancel,async()=>{
+ const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright'),browser=await chromium.launch({headless:true,args:['--mute-audio']});
+ try{const {page,errors}=await jointMemoryBrowserFixture(browser,entry,{holdAtBatch:2});await page.evaluate(()=>{const c=getC(cur().id);c.memory=Array.from({length:20},(_,i)=>({id:'busy-'+i,text:'重要约定'+i+'；重复重复重复重复重复重复重复重复',ts:1700000000000+i}));c.summaries=[];S.cohabitation.homes[c.id].summaries=[];S.offline[c.id].memory=[];void jointMemoryStart(c.id,'原来的全部查阅',{action:'read'});});await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.read===8);
+ await page.getByRole('button',{name:'查看演示记忆',exact:true}).click();await page.getByRole('button',{name:'下一页',exact:true}).click();await page.locator('#jmSelection input').nth(8).check();await page.getByRole('button',{name:'请Ta整理并覆盖选中记忆',exact:true}).click();await page.locator('#cfmYes').click();await page.getByRole('heading',{name:'已接住这次选择',exact:true}).waitFor();
+ assert.match(await page.locator('.jm-modal').innerText(),/选中的 1 条/);for(const width of [320,430]){await page.setViewportSize({width,height:760});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert((await page.locator('.jm-modal').boundingBox()).width<width);}
+ if(cancel)await page.getByRole('button',{name:'取消这次等待',exact:true}).click();page.jointMemoryRelease();if(cancel){await page.waitForFunction(()=>!_jointMemoryRuns.size);assert.equal(await page.evaluate(()=>jointMemoryState(getC(cur().id)).jobs.length),1);}else{await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.status==='done');assert.equal(await page.evaluate(()=>jointMemoryState(getC(cur().id)).jobs.at(-1).total),1);}
+ assert.equal(await page.evaluate(()=>jointMemoryState(getC(cur().id)).jobs[0].read),8);assert.equal(await page.evaluate(()=>getC(cur().id).memory.length),20);assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
+for(const [label,file] of BUNDLES){
+ test(label+': a spoken promise without an action asks the same role once before showing the exact card',async()=>{
+  const f=jointBoundFixture(read(file)),run=f.x.chatAPI;f.x.setTimeout=setTimeout;let repairs=0;f.x.chatAPI=async(ms,opt)=>{if(ms[0].content.includes('本轮只补记忆动作')){repairs++;return '[定位记忆|2026/11/15 17:28:53]';}return run(ms,opt);};
+  const p=f.x.jointMemoryRoleTake(f.c,'我找到了，给你看。','先生，把2026/11/15 17:28:53那条记忆找出来给我看，不要覆盖');f.messages.push({id:'delivered-promise',role:'assistant',type:'text',content:p.text});assert.equal(f.x.jointMemoryRoleQueue(p,true),true);await new Promise(r=>setTimeout(r,20));const j=f.x.jointMemoryState(f.c).jobs.at(-1);assert.equal(repairs,1);assert(j);assert.equal(j.lookup,true);assert.equal(j.rows[0].originalId,'child');assert.equal(j.action,'read');
+ });
+ test(label+': missing action recovery still lets the role decline and never scans introductions',async()=>{
+  const f=jointBoundFixture(read(file));f.x.setTimeout=setTimeout;let repairs=0;f.x.chatAPI=async()=>{repairs++;return '[暂不处理记忆|我现在想陪你，不翻旧事]';};const p=f.x.jointMemoryRoleTake(f.c,'我先想想。','帮我找11月15日那条记忆');f.messages.push({id:'spoken',role:'assistant',type:'text',content:p.text});f.x.jointMemoryRoleQueue(p,true);await new Promise(r=>setTimeout(r,20));assert.equal(repairs,1);assert.equal(f.x.jointMemoryState(f.c).jobs.length,0);
+  for(const t of ['我做了一个记忆按钮，以后我们一起决定','今天的天气不错','我想知道记忆功能怎么用']){const p=f.x.jointMemoryRoleTake(f.c,'嗯，我在。',t);f.messages.push({id:t,role:'assistant',type:'text',content:p.text});assert.equal(f.x.jointMemoryRoleQueue(p,true),false);}assert.equal(repairs,1);
+ });
+}
+
+for(const [label,file] of BUNDLES){
+ test(label+': an explicit spoken refusal never triggers a second persuasion request',()=>{const f=jointBoundFixture(read(file)),p=f.x.jointMemoryRoleTake(f.c,'这会儿我不想翻旧事，先陪你说话。','帮我找那条记忆');f.messages.push({id:'refused',role:'assistant',type:'text',content:p.text});assert.equal(f.x.jointMemoryRoleQueue(p,true),false);assert.equal(f.x.jointMemoryState(f.c).jobs.length,0);});
+ test(label+': a newer user turn cancels a late missing-action decision',async()=>{const f=jointBoundFixture(read(file));f.x.setTimeout=setTimeout;f.messages.push({id:'old-user',role:'user',type:'text',content:'找11月15日的记忆'});let release;f.x.chatAPI=()=>new Promise(r=>{release=r;});const p=f.x.jointMemoryRoleTake(f.c,'我看看。','帮我找11月15日那条记忆');f.messages.push({id:'old-reply',role:'assistant',type:'text',content:p.text});f.x.jointMemoryRoleQueue(p,true);await new Promise(r=>setTimeout(r,10));assert(release);f.messages.push({id:'new-user',role:'user',type:'text',content:'先别找了'});release('[定位记忆|2026/11/15]');await new Promise(r=>setTimeout(r,10));assert.equal(f.x.jointMemoryState(f.c).jobs.length,0);});
+}
+
+for(const [label,file] of BUNDLES)for(const decision of [true,false,'true'])test(label+': action decision uses a strict execute boolean '+decision,async()=>{const f=jointBoundFixture(read(file));f.x.setTimeout=setTimeout;f.x.chatAPI=async()=>JSON.stringify({execute:decision,action:'lookup',target:'2026/11/15 17:28:53'});const p=f.x.jointMemoryRoleTake(f.c,'我看看。','帮我找11月15日那条记忆');f.messages.push({id:'spoken',role:'assistant',type:'text',content:p.text});f.x.jointMemoryRoleQueue(p,true);await new Promise(r=>setTimeout(r,20));assert.equal(f.x.jointMemoryState(f.c).jobs.length,decision===true?1:0);});
+
+for(const [label,file] of BUNDLES)test(label+': organization never opens details automatically at start or completion',async()=>{const f=jointRewriteFixture(read(file));let opened=0;f.x.jointMemoryDetails=()=>{opened++;};const j=await f.x.jointMemoryManualStart('r','精简这一条，先给我看稿，不覆盖',{ids:[f.x.jointMemoryCollect(f.c)[0].id],action:'rewrite',userApproved:false,modal:true});assert.equal(j.status,'ready');assert.equal(opened,0);f.x.jointMemoryDetails('r',j.id);assert.equal(opened,1);});
+
+for(const [label,file] of BUNDLES)test(label+': natural request openings do not turn narration into memory operations',()=>{const f=jointBoundFixture(read(file));for(const t of ['先生，先把11月15日那条记忆找出来','能不能帮我找关于看雪的记忆','可以把这条记忆精简一下吗','我想让你整理我们的记忆','麻烦你看看那条记忆'])assert.equal(f.x.jointMemoryExplicitAction(f.c,t),true,t);for(const t of ['先生，我今天查了记忆，感觉很感慨','我做了一个记忆按钮，以后一起决定','今天聊聊天就好'])assert.equal(f.x.jointMemoryExplicitAction(f.c,t),false,t);});
+
+for(const [label,file] of BUNDLES)test(label+': an existing memory focus cannot turn a photo or message request into memory work',()=>{const f=jointBoundFixture(read(file));f.x.jointMemoryShowLookup(f.c,'2026/11/15');for(const t of ['这张照片帮我保留','把这条消息精简一下','刚才那条新闻整理一下'])assert.equal(f.x.jointMemoryExplicitAction(f.c,t),false,t);assert.equal(f.x.jointMemoryExplicitAction(f.c,'就是刚才这条记忆，整理一下'),true);});
+
+
+// 真实点击、实际存储和无预览重开；默认模型回包受控，避免把用户存档当测试资料。
+// 可选原接口只发送角色人设与下列虚构记忆，不加载真实聊天或真实记忆。
+async function jointManualPersistenceScenario(browser,entry,mode,opt={}){
+ const {page,errors}=await jointMemoryBrowserFixture(browser,entry,opt);
+ try{
+  const before=await page.evaluate(opt=>{
+   const c=getC(cur().id);
+   c.memory=[{id:'snow',text:'每年一起到南山看雪；这一约定在笔记里反复写过，又重复记了一遍，重要的是每年一起去南山看雪。',ts:Date.UTC(2025,11,24,12),imp:5},{id:'keep',text:'保留原文：我不想改这句约定，已经表达得很清楚。',ts:Date.UTC(2026,1,2,9),imp:4}];
+   c.summaries=[{id:'book',text:'四月十日一起去青禾书店，约好下次带蓝色雨伞；书店和雨伞的事重复记了很多遍，又记了一遍相同内容。',ts:Date.UTC(2026,3,10,8),custom:'preserve-metadata'}];
+   S.cohabitation.homes[c.id].summaries=[{id:'home',text:'一起在家做晚饭，约定周六轮流洗碗；轮流洗碗这个约定写了一次，后来又重复写了相同的话。',ts:Date.UTC(2026,5,12,10),imp:4}];
+   S.offline[c.id].memory=[{id:'walk',text:'公园散步后说好八点回家；八点回家的约定反复说了三遍，记录中又重复了一遍相同的意思。',ts:Date.UTC(2026,6,15,10)}];
+   S.offline[c.id].history=[];c.aiMemoryImports=[];delete c.summary;
+   if(opt.role){c.name=opt.role.name;c.persona=opt.role.persona;c.callme='测试者';c.model=opt.role.model;c.chatRouteIndex=0;S.settings.chat=opt.route;S.settings.aux=opt.route.aux||opt.route;S.settings.chatRoutes=[opt.route];S.settings.chatRouteActive=0;}
+   // 关闭预览专用的假保存，Apply必须经过原saveNowAsync；NORTH_PREVIEW只抑制其它自动写入。
+   jointMemoryPreviewActive=()=>false;
+   jointMemoryManage(c.id);
+   return {cid:c.id,rows:jointMemoryCollect(c).map(r=>({id:r.id,kind:r.kind,originalId:r.originalId,text:r.text,ts:r.ts,fingerprint:r.fingerprint}))};
+  },{role:opt.role,route:opt.route});
+  const chosen=mode==='single'?before.rows.filter(r=>r.originalId==='book'):mode==='selected'?before.rows.filter(r=>['snow','home'].includes(r.originalId)):before.rows;
+  if(mode==='all')await page.getByRole('button',{name:'全选当前 5 条',exact:true}).click();
+  else for(const row of chosen)await page.locator('.jm-select').filter({hasText:row.text.slice(0,25)}).locator('input[type=checkbox]').check();
+  await page.getByRole('button',{name:'请Ta整理并覆盖选中记忆',exact:true}).click();
+  await page.locator('#cfmNo').click();
+  assert.equal(await page.evaluate(()=>jointMemoryState(getC(cur().id)).jobs.length),0,'取消确认不能启动整理');
+  await page.getByRole('button',{name:'请Ta整理并覆盖选中记忆',exact:true}).click();
+  await page.locator('#cfmYes').click();
+  await page.waitForFunction(()=>{const j=jointMemoryState(getC(cur().id)).jobs.at(-1);return window.__jointArchiveNetworkFailure||j&&j.status!=='reading'&&j.status!=='applying';},null,{timeout:240000});
+  assert.deepEqual(page.archiveNetworkErrors||[],[],'原模型接口连接失败，本次不算整理验证通过');
+  const result=await page.evaluate(()=>{
+   const c=getC(cur().id),j=jointMemoryState(c).jobs.at(-1);
+   return {status:j.status,total:j.total,read:j.read,rewritten:j.rewritten,kept:j.kept,protocolError:j.protocolError||'',closed:!document.querySelector('[data-jm-progress]'),rows:j.rows.map(r=>({id:r.id,kind:r.kind,originalId:r.originalId,ts:r.ts,decision:r.decision,verified:r.verified,replacement:r.replacement||'',text:r.text,result:r.result})),current:jointMemoryCollect(c).map(r=>({id:r.id,kind:r.kind,originalId:r.originalId,ts:r.ts,text:r.text,fingerprint:r.fingerprint}))};
+  });
+  console.log('MANUAL_PERSIST_RECEIPT',JSON.stringify({mode,realModel:!!opt.archiveOrigin,status:result.status,total:result.total,read:result.read,rewritten:result.rewritten,kept:result.kept,protocolError:result.protocolError,decisions:result.rows.map(r=>({originalId:r.originalId,decision:r.decision,verified:r.verified,result:r.result}))}));
+  assert.equal(result.status,'done',JSON.stringify({status:result.status,protocolError:result.protocolError,mode}));
+  assert.equal(result.total,chosen.length);assert.equal(result.read,chosen.length);
+  assert.equal(result.closed,true,'完成不能自动打开整理详情');
+  assert.deepEqual(result.rows.map(r=>r.id),chosen.map(r=>r.id),'操作只包含实际勾选的对象');
+  assert(result.rewritten>0,'整理不能只返回空结果或假完成');
+  for(const row of before.rows){
+   const current=result.current.find(r=>r.kind===row.kind&&r.originalId===row.originalId);assert(current,'保存后仍是同来源同原始ID的记录');assert.equal(current.ts,row.ts);
+   const receipt=result.rows.find(r=>r.id===row.id);
+   if(receipt?.decision==='rewrite'){assert(receipt.verified);assert.equal(current.text,receipt.replacement);assert.equal(receipt.result,'已整理并覆盖');}
+   else assert.equal(current.fingerprint,row.fingerprint,'未选中或角色保留的原文不变');
+  }
+  if(await page.locator('.jm-modal').isVisible())await page.getByRole('button',{name:'关闭',exact:true}).click();
+  await page.locator('.joint-memory-card').last().getByRole('button',{name:'查看共同记忆详情',exact:true}).click();
+  assert.equal(await page.locator('.jm-detail-query').count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const receiptId=await page.evaluate(()=>jointMemoryState(getC(cur().id)).jobs.at(-1).id);
+  await page.goto('http://joint-memory.test/'+encodeURI(entry));
+  await page.waitForFunction(()=>window.__northBootReady,null,{timeout:60000});
+  const reopened=await page.evaluate(({cid,jid})=>{
+   const c=getC(cid),j=c&&jointMemoryState(c).jobs.find(j=>j.id===jid);
+   if(!c)return null;
+   return {status:j?.status,rows:jointMemoryCollect(c).map(r=>({id:r.id,kind:r.kind,originalId:r.originalId,ts:r.ts,text:r.text,fingerprint:r.fingerprint})),rewritten:j?.rewritten,card:msgs(cid).some(m=>m.type==='jointmemory'&&m.jointMemoryId===jid)};
+  },{cid:before.cid,jid:receiptId});
+  assert(reopened,'重开后能找到同一角色');assert.equal(reopened.status,'done');assert.deepEqual(reopened.rows,result.current);assert.equal(reopened.rewritten,result.rewritten);assert.equal(reopened.card,true,'重开后结果卡仍在聊天中');
+  assert.deepEqual(errors,[]);
+  console.log('MANUAL_PERSIST',JSON.stringify({entry,mode,realModel:!!opt.archiveOrigin,selected:chosen.length,rewritten:result.rewritten,kept:result.kept,sameScope:true,reopened:true,detailsStayedClosed:result.closed}));
+ }finally{await page.close();}
+}
+for(const entry of ['小手机.html',PRIV_DIR+'index.html'])for(const mode of ['single','selected','all'])test(entry+': manual checkbox organization really saves and reopens '+mode,async()=>{
+ const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright'),browser=await chromium.launch({headless:true,args:['--mute-audio']});
+ try{await jointManualPersistenceScenario(browser,entry,mode);}finally{await browser.close();}
+});
+if(process.env.NORTH_JOINT_ARCHIVE_FICTION)test('private original role real provider: manual fictional single selected all save and reopen',async()=>{
+ const original=fs.readFileSync(process.env.NORTH_JOINT_ARCHIVE_FICTION),archive=JSON.parse(original),role=archive.contacts.find(c=>c.id===archive.couple?.cid);assert(role);
+ const route=archive.settings.chatRoutes?.[role.chatRouteIndex]||archive.settings.chat,origin=new URL(route.base).origin;
+ const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright'),browser=await chromium.launch({headless:true,args:['--mute-audio']});
+ try{for(const mode of ['single','selected','all'])await jointManualPersistenceScenario(browser,PRIV_DIR+'index.html',mode,{archiveOrigin:origin,role:{name:role.name,persona:role.persona,model:role.model},route});}
+ finally{await browser.close();assert(fs.readFileSync(process.env.NORTH_JOINT_ARCHIVE_FICTION).equals(original));}
 });
