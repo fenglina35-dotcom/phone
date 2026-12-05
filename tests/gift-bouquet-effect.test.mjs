@@ -149,3 +149,22 @@ test('the app, offline cache and gate-free preview all load the effect',()=>{
   assert.match(effect,/english\.textContent=recipe\.enName/);
   assert.doesNotMatch(preview,/花材、配色|连续查看|看看蓝色花束|本地预览分支/);
 });
+
+
+test('long gift names wrap completely inside both compact cards at phone widths',async()=>{
+ const {read,PRIV_DIR}=await import('./_helpers.mjs');
+ const {createRequire}=await import('node:module'),require=createRequire(import.meta.url),{chromium}=require('playwright');
+ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+ try{for(const file of ['小手机.html',PRIV_DIR+'index.html',PRIV_DIR+'小手机.html']){
+  const shell=read(file),css=[...shell.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n'),effectCss=read('gift-effects.js').match(/style\.textContent=`([\s\S]*?)`/)[1];
+  const page=await browser.newPage();
+  for(const width of [320,390,430]){
+   await page.setViewportSize({width,height:844});
+   for(const loaded of [false,true]){
+    await page.setContent('<style>'+css+(loaded?effectCss:'')+'</style><div class="giftcard giftcard-effect giftcard-simple"><div class="gift-simple-copy"><strong>卡地亚LOVE系列玫瑰金手镯与一束特别为你准备的鲜花LongGiftNameWithoutSpaces</strong><small>A BOUQUET OF FLOWERS</small></div></div>');
+    const fit=await page.evaluate(()=>{const card=document.querySelector('.giftcard'),copy=document.querySelector('.gift-simple-copy'),title=document.querySelector('strong'),r=title.getBoundingClientRect(),c=card.getBoundingClientRect();return{left:r.left>=c.left,right:r.right<=c.right,fit:title.scrollWidth<=title.clientWidth+1,copy:copy.scrollWidth<=copy.clientWidth+1,text:title.textContent};});
+    assert.ok(fit.left&&fit.right&&fit.fit&&fit.copy,file+' '+width+' effect='+loaded+' '+JSON.stringify(fit));
+   }
+  }await page.close();
+ }}finally{await browser.close();}
+});

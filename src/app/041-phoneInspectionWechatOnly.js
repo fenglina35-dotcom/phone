@@ -210,7 +210,7 @@ function stripCallControlTags(line,c,id,keepActions){let t=normTag(line);
   if(!keepActions)t=t.replace(/【[^】]*】/g,'');
   return t.trim();}
 const CARD_RE=/^[\[【]\s*(转账|红包|位置|图片|照片|文件)\s*[\|｜]\s*([^\]】]*)[\]】]$/;
-/* CARD_LINE_RECOVER_V1：金额前面带 ¥/￥、后面带 元/块 也认（以前「[转账|¥520|爱你]」会出一张 0 元的转账） */function parsePayCardLine(line){let s=(''+(line||'')).trim(),m=s.match(/^[\[【]\s*(转账|红包)\s*[\|｜:：，,、\s]+[¥￥]?\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(?:元|块钱|块|RMB|rmb)?\s*(?:[\|｜:：，,、\s]+([^\]】]*))?[\]】]$/);if(!m)return null;return {kind:m[1],type:m[1]==='红包'?'redpacket':'transfer',amount:+m[2]||0,note:(m[3]||'').trim()};}
+/* CARD_LINE_RECOVER_V1：金额前面带 ¥/￥、后面带 元/块 也认（以前「[转账|¥520|爱你]」会出一张 0 元的转账） */function parsePayCardLine(line){let s=(''+(line||'')).trim(),m=s.match(/^[\[【]\s*(转账|红包)\s*[\|｜:：，,、\s]+[¥￥]?\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(?:元|块钱|块|RMB|rmb)?\s*(?:[\|｜:：，,、\s]+([^\]】]*))?[\]】]$/);if(!m){/* TRANSFER_DESCRIPTION_CARD_V1：只接收完整、明确的历史卡片描述；普通叙述和疑问不执行。 */const d=s.match(/^[\[【]我给你转了\s+[¥￥]\s*([0-9]+(?:\.[0-9]{1,2})?)(?:，\s*备注「([^」\n]*)」)?\s*[\]】]$/);return d?{kind:'转账',type:'transfer',amount:+d[1],note:d[2]||''}:null;}return {kind:m[1],type:m[1]==='红包'?'redpacket':'transfer',amount:+m[2]||0,note:(m[3]||'').trim()};}
 function cleanPhotoDescText(t){return (t||'').replace(/^[\s:：,，。；;]+|[\s\]】]+$/g,'').replace(/[|｜]/g,'，').trim().slice(0,420);}
 function sanitizeRolePhotoScene(t){return String(t||'').replace(/(?:露出|展示|看清|拍清|要看|看看)?\s*(?:完整)?\s*(?:正脸|侧脸|脸部|面部|五官)|露脸|看镜头/g,'手机完全遮住脸').replace(/对镜自拍|镜子自拍|镜中自拍|自拍/g,'手机完全遮住脸的对镜自拍').replace(/手机完全遮住脸(?:手机完全遮住脸)+/g,'手机完全遮住脸').replace(/\s+/g,' ').trim();}
 /* PHOTO_LINE_RECOVER_V1：她说角色发照片常常变成文字——模型没写 [图片|…]，而是写「我发了一张照片，书房台灯下……」「（发了一张照片：……）」

@@ -59,3 +59,22 @@ test('full bump changes each APP_VER once when private next equals old web', () 
 +`.replace(/^\+/gm,'')],{encoding:'utf8'});
  assert.equal(r.status,0,r.stdout+r.stderr);
 });
+
+
+test('version synchronization preserves source boundaries and web-only private lines',async()=>{
+ const {read}=await import('./_helpers.mjs');
+ const r=cp.spawnSync('python3',['-c',`import sys
+scope={'__name__':'bump_fixture'}
+exec(compile(sys.stdin.read(),'bump-fixture','exec'),scope)
+f=scope['source_version_updates']
+s='shared\\n//@@ web\\nold\\n//@@ private\\nold\\n//@@ end\\n'
+edits={'web':{'old':'new'},'private':{}}
+assert f(s,edits)==s.replace('//@@ web\\nold','//@@ web\\nnew')
+assert f('shared\\n',edits)=='shared\\n'
+assert f(s,{'web':{'old':'new'},'private':{'old':'new'}}).count('new')==2
+try: f('old',edits)
+except ValueError: pass
+else: raise AssertionError('shared conflicting lines must refuse without splitting')
+`],{input:read('scripts/bump_version.py'),encoding:'utf8'});
+ assert.equal(r.status,0,r.stdout+r.stderr);
+});

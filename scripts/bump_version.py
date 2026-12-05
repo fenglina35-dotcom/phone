@@ -81,6 +81,23 @@ def mark_pending_guards(guard, release, web_only):
     )
 
 
+def source_version_updates(text, edits):
+    """只更新现有分片里的版本行，保留边界；冲突时拒绝重切。"""
+    state = 'both'
+    out = []
+    for line in text.split('\n'):
+        if line in ('//@@ web', '//@@ private', '//@@ end'):
+            state = {'//@@ web': 'web', '//@@ private': 'private', '//@@ end': 'both'}[line]
+            out.append(line)
+            continue
+        web = edits['web'].get(line, line)
+        private = edits['private'].get(line, line)
+        if state == 'both' and web != private:
+            raise ValueError('共享版本行需要先明确双端边界，未自动重切源码')
+        out.append(private if state == 'private' else web)
+    return '\n'.join(out)
+
+
 def main():
     ap = argparse.ArgumentParser(description='发布时把版本号各加 1')
     ap.add_argument('--label', required=True, help='新的版本说明文字，例如「一键体检」')
@@ -172,6 +189,23 @@ def main():
             print('  - ' + p)
         sys.exit(1)
 
+    source_updates = {}
+    if has_src:
+        import json
+        edits = {'web': {}, 'private': {}}
+        for kind, path in [('web', 'app.js'), ('private', PRIV)]:
+            old_lines = read(path).split('\n')
+            new_lines = changed.get(path, (read(path), 0))[0].split('\n')
+            if len(old_lines) != len(new_lines):
+                sys.exit('升版改变了代码行数，拒绝自动重切源码')
+            edits[kind] = {old: new for old, new in zip(old_lines, new_lines) if old != new}
+        for name in json.loads(read('src/app/manifest.json'))['files']:
+            path = 'src/app/' + name
+            original = read(path)
+            updated = source_version_updates(original, edits)
+            if updated != original:
+                source_updates[path] = updated
+
     if a.dry_run:
         for path, (_, n) in sorted(changed.items()):
             print('  %4d 行  %s' % (n, path))
@@ -184,10 +218,13 @@ def main():
         with open(GUARD, 'w', encoding='utf-8') as f:
             f.write(guard_new)
     if has_src:
-        r = subprocess.run([sys.executable, 'scripts/build_app.py', '--import'], capture_output=True, text=True)
+        for path, text in source_updates.items():
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(text)
+        r = subprocess.run([sys.executable, 'scripts/build_app.py', '--check'], capture_output=True, text=True)
         if r.returncode != 0:
-            sys.exit('版本号已改，但收回 src/app 失败：' + r.stdout + r.stderr)
-        print('src/app 已同步。')
+            sys.exit('版本号已改，但 src/app 核对失败：' + r.stdout + r.stderr)
+        print('src/app 已原位同步，分片边界保持。')
     print('已改好。还要自己改「请在Mac编译前先读.md」第一行，再跑全量测试和两遍核心聊天检查。')
 
 

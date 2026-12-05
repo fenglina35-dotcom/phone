@@ -1610,3 +1610,9 @@ JOINT_MEMORY_AUTHORITY_V1。核心在 src/app/003-imgMany.js；设置在012，�
 
 - JOINT_MEMORY_MISSING_ACTION_V1：只有当前明确操作的已送达回复缺执行动作时，才异步向同角色补一次严格execute布尔值/action/target决定。介绍、闲聊和明确拒绝均不补；角色可暂缓，不强迫同意。当前发言、账号、角色或授权变化使迟到动作失效。issued只表示已选择动作，不能冒充执行完成。只查找不提升为整理删除，不绕过双方覆盖确认。
 - JOINT_MEMORY_USER_OPEN_DETAILS_V1：整理开始与完成都只更新聊天卡；只有本人已经打开同任务详情才就地更新。整理被拒绝也不另弹决定框；手动队列等待页在真实开始时关闭。结果测试需主动点击卡片后再核对正文，不能依赖自动弹窗。
+
+## 转账格式与礼物标题
+2026-12-05 TRANSFER_DESCRIPTION_CARD_V1：msgToText给模型的历史转账为“[我给你转了 ¥金额，备注「附言」]”。parsePayCardLine兼容这一明确完整格式，modelUnfilteredMessages送回原lineToMsgs卡片路径；原标签继续保留。普通正文、疑问、想转账、第三方叙述不执行，不自动转换旧文字或重新结算。消费者包括前台原文/普通模式及后台回执解析，后台动作限制不放宽。
+GIFT_LONG_TITLE_WRAP_V1：礼盒长标题卡内换行，三个HTML入口和双端gift-effects.js延迟样式一致；保留210px卡宽、字体、礼盒和点击特效。gift-bouquet-effect测320/390/430、脚本载入前后及长中英混排。
+
+2026-12-05 工程补充：bump_version.py原位同步已有分片里的版本行并--check，禁止升版自动--import重切源码；共享行双端替换冲突在写前拒绝。bump-version-tool覆盖双端、web-only和冲突保护。
