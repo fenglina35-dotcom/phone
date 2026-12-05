@@ -237,7 +237,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1958 · 共同记忆定位与手动整理修复';
+const APP_VER='v1959 · 卡片与快捷指令修复';
 //@@ private
 const APP_VER='v1951 · 手动更新与重生成、拉黑追联修复';
 //@@ end

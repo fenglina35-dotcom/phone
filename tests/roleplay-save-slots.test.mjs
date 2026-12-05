@@ -66,12 +66,17 @@ test('roleplay keeps several unfinished games per role and resumes any of them o
   fixtureText=JSON.stringify({title:'海边灯塔守夜',plot:'灯塔里只剩两个人。',scene:'风从窗缝灌进来。',myRole:'旅人',hisRole:'守塔人',myPersona:'迷路了',hisPersona:'话少',daypart:'晚上',opening:['阿澈：进来吧。']});
   await page.evaluate(()=>{stack=[{p:'home'}];render();});const card=await page.evaluate(()=>rpCreateInviteFromAI(slotId,'海边'));
   const invited=await page.evaluate(()=>{const d=rpData(slotId);return {title:d.title,active:d.active,paused:d.saves.filter(x=>!x.ended).map(s=>s.title),hasOld:d.msgs.some(m=>/雨好大/.test(m.text))};});
+  assert(card.time>0,label+': role invite has its actual timestamp');
+  const transfer=await page.evaluate(()=>{const c=getC(slotId),m=modelUnfilteredMessages('[我给你转了 ¥52000.00，备注「52000，我爱你两千遍」]',c)[0];return{type:m.type,amount:m.amount,note:m.note,html:buildPart(c,m,false)};});
+  assert.equal(transfer.type,'transfer');assert.equal(transfer.amount,52000);assert.equal(transfer.note,'52000，我爱你两千遍');assert(transfer.html.includes('52000.00'),label+': actual card renderer keeps amount');
   assert(card,label+': role invite returns a card');assert.equal(invited.title,'海边灯塔守夜',label+': role designs a new round instead of resending the old one');
   assert.deepEqual(invited.paused,['雨夜那局'],label+': the unfinished round is saved');assert.equal(invited.hasOld,false);
   // 她正在那局页面里时，不打断她，照旧发当前这局
   await page.evaluate(()=>{_rp={id:slotId,busy:false};stack=[{p:'home'},{p:'rp',id:slotId}];render();});await page.evaluate(()=>rpCreateInviteFromAI(slotId,'别的'));
   assert.equal(await page.evaluate(()=>rpData(slotId).title),'海边灯塔守夜',label+': no switch while she is inside the round');
   assert.equal(await page.evaluate(()=>saveNowAsync()),true,label+': saves to storage');
+  await page.evaluate(()=>{msgs(slotId).push({id:'long-gift',role:'assistant',type:'gift',from:'ta',name:'卡地亚LOVE系列玫瑰金手镯与一束特别为你准备的鲜花LongGiftNameWithoutSpaces',time:Date.now()});openChat(slotId);});
+  for(const width of [320,390,430]){await page.setViewportSize({width,height:844});const fit=await page.evaluate(()=>{const e=document.querySelector('.gift-simple-copy strong'),c=e.closest('.giftcard'),a=e.getBoundingClientRect(),b=c.getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&e.scrollWidth<=e.clientWidth+1;});assert(fit,label+': actual chat gift title fits at '+width);}
   assert.deepEqual(errors,[],label+' page errors');
   await page.close();
  }}finally{await browser.close();}

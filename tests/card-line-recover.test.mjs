@@ -46,3 +46,32 @@ for (const [label, file] of [['web', 'app.js'], ['private', PRIV + 'app.js']]) {
     assert.ok(calls.some((u) => u.includes('/chat/completions')));
   });
 }
+
+// 2026-12-05：角色会复述历史卡片的文字格式；仅明确完整的整条描述可还原。
+for (const [label, file] of [['web', 'app.js'], ['private', PRIV + 'app.js']]) {
+ const src=read(file);
+ test(label+' transfer history descriptions keep exact amount and quoted note',()=>{
+  const ctx=vm.createContext({});vm.runInContext(fnSource(src,'parsePayCardLine')+';this.p=parsePayCardLine',ctx);
+  for(const [line,amount,note] of [
+   ['[我给你转了 ¥52000.00，备注「52000，我爱你两千遍」]',52000,'52000，我爱你两千遍'],
+   ['[我给你转了 ¥88.50]',88.5,''],
+   ['[转账|￥520元|爱你]',520,'爱你']]){
+   const r=ctx.p(line);assert.ok(r,line);assert.equal(r.amount,amount);assert.equal(r.note,note);
+  }
+  for(const line of ['我给你转了 ¥52000.00','[我想给你转了 ¥52000.00]','[我给你转了 ¥52000.00吗]','[你给我转了 ¥52000.00]','[我给你转了 ¥-1]','[我给你转了 ¥52000.001]'])assert.equal(ctx.p(line),null,line);
+ });
+ test(label+' raw output routes explicit transfer descriptions to cards only',()=>{
+  const ctx=vm.createContext({privateSmartLockStripTags:s=>s,normTag:s=>s,lineToMsgs:line=>[{type:'transfer',content:line}]});
+  vm.runInContext(fnSource(src,'parsePayCardLine')+fnSource(src,'modelUnfilteredMessages')+';this.m=modelUnfilteredMessages',ctx);
+  assert.equal(ctx.m('[我给你转了 ¥52000.00，备注「给你」]',{})[0].type,'transfer');
+  assert.equal(ctx.m('我想给你转52000，你愿意吗？',{})[0].type,'text');
+ });
+ test(label+' role initiated invite keeps its place after archive merge',()=>{
+  const rows=[{id:'before',role:'user',type:'text',content:'开一局',time:Date.now()-5000}],d={title:'测试剧情',myRole:'旅人',hisRole:'守塔人'};
+  const ctx=vm.createContext({S:{me:{name:'测试者'}},getC:()=>({name:'守塔人'}),rpData:()=>d,rpWhenText:()=>'',uid:()=> 'invite',msgs:()=>rows,save:()=>{},cur:()=>({p:'home'}),notifyIncoming:()=>{},render:()=>{},refreshChatMessages:()=>{}});
+  vm.runInContext(fnSource(src,'rpPushInviteMsg')+fnSource(src,'mergeBootMessages')+';this.make=rpPushInviteMsg;this.merge=mergeBootMessages',ctx);
+  const card=ctx.make('role','assistant');assert.ok(card.time>rows[0].time,'invite must have its actual creation time');
+  const restored=JSON.parse(JSON.stringify({role:rows}));const merged=ctx.merge(restored,{role:[{id:'after',time:Date.now()+5000}]});
+  assert.deepEqual(Array.from(merged.role,m=>m.id),['before','invite','after']);assert.equal(d.inviteMid,'invite');
+ });
+}

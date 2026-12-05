@@ -86,6 +86,11 @@ const count = (source, marker) => source.split(marker).length - 1;
 // 'web' entry is later synced into the private bundle, move it to 'both' in the
 // same commit that syncs it.
 const PERMANENT_FIXES = [
+  {release:"web v1959",scope:"web",least:1,file:"phone-shortcuts.js",name:"公开快捷动作独立文字快照，完整人设不截断且授权等待核对账号角色",marker:"SHORTCUT_TEXT_SNAPSHOT_V1"},
+  {release:"web v1959",scope:"web",least:1,file:"phone-shortcuts.js",name:"公开快捷动作弹窗分区留白、小圆叉及完整表单",marker:"SHORTCUT_CLOUD_LAYOUT_V1"},
+  {release:"web v1959",scope:"both",least:1,name:"主动邀请卡记录实际时间",marker:"ROLEPLAY_INVITE_TIME_V1"},
+  {release:"web v1959",scope:"both",least:1,name:"明确转账历史描述还原卡片",marker:"TRANSFER_DESCRIPTION_CARD_V1"},
+  {release:"web v1959",scope:"both",least:1,file:"gift-effects.js",name:"长礼物名称完整换行",marker:"GIFT_LONG_TITLE_WRAP_V1"},
   {release:"private v1945 / web v1946",scope:"private",least:1,name:"本机启动实时状态差异须确认并保留两份原件",marker:"PRIVATE_CORE_RUNTIME_REVIEW_V1"},
   {release:"private v1945 / web v1946",scope:"private",least:1,name:"旧镜像迟到提交不能覆盖已完成的新存档",marker:"PRIVATE_CORE_MIRROR_CAS_V1"},
   {release:"private v1945 / web v1946",scope:"web",file:"native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneNativeBridge.swift",least:1,name:"多个原生桥共用存档CAS原子队列",marker:"PRIVATE_NATIVE_CAS_GLOBAL_QUEUE_V1"},
