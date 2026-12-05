@@ -2396,3 +2396,9 @@ test('memory followups keep precise scope and never pretend a read-only receipt 
 test('memory lookup and rewrite bind the same displayed record with strict bounded protocol recovery',()=>{
  for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_BOUND_RECORD_V1','boundCardId:opt.boundCardId','store.focusCardId=job.id','function jointMemoryDateRows(','function jointMemoryValidateReply(','formatAttempt>=1','e.jointMemoryCode'])assert(code.includes(marker),marker);}
 });
+
+test('memory requests keep current-user scope, a queued manual selection and strict literal receipts',()=>{
+ for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_REQUEST_SCOPE_V1','JOINT_MEMORY_MANUAL_QUEUE_V1','JOINT_MEMORY_LITERAL_RECEIPT_V1','function jointMemoryQueueManual(','function jointMemoryDrainManual(','function jointMemoryLiteralReply('])assert(code.includes(marker),marker);}
+});
+
+test('joint memory recovers one missing role decision and leaves details closed until clicked',()=>{for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_MISSING_ACTION_V1','JOINT_MEMORY_USER_OPEN_DETAILS_V1','function jointMemoryRecoverChoice(','function jointMemoryPlanValid(','function jointMemoryRoleDeclined('])assert(code.includes(marker),marker);}});
