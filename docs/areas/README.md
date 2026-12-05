@@ -1616,3 +1616,5 @@ JOINT_MEMORY_AUTHORITY_V1。核心在 src/app/003-imgMany.js；设置在012，�
 GIFT_LONG_TITLE_WRAP_V1：礼盒长标题卡内换行，三个HTML入口和双端gift-effects.js延迟样式一致；保留210px卡宽、字体、礼盒和点击特效。gift-bouquet-effect测320/390/430、脚本载入前后及长中英混排。
 
 2026-12-05 工程补充：bump_version.py原位同步已有分片里的版本行并--check，禁止升版自动--import重切源码；共享行双端替换冲突在写前拒绝。bump-version-tool覆盖双端、web-only和冲突保护。
+
+2026-12-05 发布边界：私人616旧云端动作UI已退役，公开1959对旧云端动作的独立文字快照与排版修复只在公开分支phone-shortcuts.js，不得为同步复制回当前私人模块。公开原生仍旧基线，不得用于本人覆盖打包。当前已安装私人616无需再装，公开1959已完成部署及八文件字节核验。
