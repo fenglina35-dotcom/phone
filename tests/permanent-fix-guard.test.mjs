@@ -2386,9 +2386,13 @@ test('joint memory requires a role choice and preserves resumable receipts witho
 });
 
 test('joint memory accepts one complete JSON envelope without weakening per-item decisions',()=>{
- for(const file of [WEB,PRIVATE]){const code=read(file);assert(code.includes('JOINT_MEMORY_JSON_ENVELOPE_V1'));assert(code.includes('const j=jointMemoryJSON(raw),map=new Map()'));assert(code.includes('const d=jointMemoryJSON(raw);'));assert(code.includes('candidates.length!==1'));assert(code.includes('j.items.length!==batch.length'));assert(code.includes('map.has(x.id)'));}
+ for(const file of [WEB,PRIVATE]){const code=read(file);assert(code.includes('JOINT_MEMORY_JSON_ENVELOPE_V1'));assert(code.includes('try{j=jointMemoryJSON(raw);}'));assert(code.includes('function jointMemoryProtocolError('));assert(code.includes('const d=jointMemoryJSON(raw);'));assert(code.includes('candidates.length!==1'));assert(code.includes('j.items.length!==batch.length'));assert(code.includes('map.has(x.id)'));}
 });
 
 test('memory followups keep precise scope and never pretend a read-only receipt is a deletion veto',()=>{
  for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_FOLLOWUP_V1','JOINT_MEMORY_TARGETED_SEARCH_V1','function jointMemoryCachedLookup(','function jointMemoryShowLookup(','function jointMemoryFinishSearch(','function jointMemoryShowCard(','function jointMemoryEvidence(','准备记忆整理稿','if(job.searchLimit&&job.found>0)break;','cardDeferred:!!opt.searchLimit','尚未作删除或覆盖决定'])assert(code.includes(marker),marker);assert(code.includes("jointMemoryChatPrompt(c,!note?_userText:'')"));}
+});
+
+test('memory lookup and rewrite bind the same displayed record with strict bounded protocol recovery',()=>{
+ for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_BOUND_RECORD_V1','boundCardId:opt.boundCardId','store.focusCardId=job.id','function jointMemoryDateRows(','function jointMemoryValidateReply(','formatAttempt>=1','e.jointMemoryCode'])assert(code.includes(marker),marker);}
 });
