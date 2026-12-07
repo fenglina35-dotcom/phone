@@ -1308,7 +1308,7 @@ function jointMemoryRecentReceiptPrompt(c,query){
 // JOINT_MEMORY_NATURAL_SINGLE_DELETE_V1: one clear user request plus the role's actual decision.
 function jointMemoryDirectDeleteTarget(text){
  const t=String(text||'').trim().replace(/^(?:先生|宝宝|老公|亲爱的)[，,、\s]+/,'');
- if(jointMemoryDeleteQuestion(t)||/不要|别删|先不|不用|不删|全部|所有|这几条|那几条|这些|那些|(?<!第)(?:[两二三四五六七八九十]|[2-9])条/.test(t))return '';
+ if(jointMemoryDeleteQuestion(t)||/不要|别删|先不|不用|不删|全部|所有|这几条|那几条|这些|那些/.test(t)||/(?:^|[^第])[两二三四五六七八九十2-9]条/.test(t))return '';
  const leading='(?:(?:请|麻烦|帮我|你|直接|就|现在)\\s*){0,5}';
  const order=t.match(new RegExp('^'+leading+'(?:把|将)\\s*(.{1,150}?)(?:删除|删掉|删了|删)(?:吧|一下)?[。！!\\s]*$'))||
   t.match(new RegExp('^'+leading+'(?:删除|删掉|删)\\s*(.{1,150}?)(?:吧|一下)?[。！!\\s]*$'));
