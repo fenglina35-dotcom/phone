@@ -237,9 +237,9 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1971 · 邀请卡、转账格式与礼物标题修复';
+const APP_VER='v1972 · 共同记忆定位、删除决定与卡片修复';
 //@@ private
-const APP_VER='v1970 · 邀请卡、转账格式与礼物标题修复';
+const APP_VER='v1971 · 共同记忆定位、删除决定与卡片修复';
 //@@ end
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;

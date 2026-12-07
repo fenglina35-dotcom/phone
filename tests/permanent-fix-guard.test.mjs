@@ -2405,3 +2405,6 @@ test('memory requests keep current-user scope, a queued manual selection and str
 });
 
 test('joint memory recovers one missing role decision and leaves details closed until clicked',()=>{for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_MISSING_ACTION_V1','JOINT_MEMORY_USER_OPEN_DETAILS_V1','function jointMemoryRecoverChoice(','function jointMemoryPlanValid(','function jointMemoryRoleDeclined('])assert(code.includes(marker),marker);}});
+
+
+test('joint memory gives the role real receipts, scopes single deletes and simplifies card details',()=>{for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_CHAT_RECEIPT_V1','JOINT_MEMORY_NATURAL_SINGLE_DELETE_V1','JOINT_MEMORY_DELETE_SCOPE_V1','JOINT_MEMORY_CLEAR_RECEIPT_UI_V1','function jointMemoryRoleVetoSpeech('])assert(code.includes(marker),marker);}});
