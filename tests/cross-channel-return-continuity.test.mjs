@@ -150,7 +150,7 @@ test('the final online model request carries the complete latest common-life rou
     roleReplyClockPin:()=>'<clock>',roleReplyTimelinePin:()=>'<timeline>',roleReplyContinuityPin:()=>'<continuity>',personaPin:()=>'<persona>',
     roleSchedulePrompt:()=>'',cohabMemoryPrompt:()=>'',cohabTripContext:()=>'',cohabStatusLabel:()=>'在家',cohabPhaseFact:()=>'',cohabTimeContext:()=>'',cohabContextLimit:()=>30
   };
-  const names=['offlineWechatLiveOn','cohabCrossChannelOn','roleCrossChannelOn','offlineWechatLiveState','cohabWechatState','wechatLiveSceneLastAt','wechatLiveScene','cohabRecentContext','cohabWechatPrompt','roleRecentChannelRounds','roleInteractionRows','roleReplyCrossChannelHandoff','roleReplyCrossChannelHandoffPrompt','roleReplyRequestPin'];
+  const names=['offlineWechatLiveOn','cohabCrossChannelOn','roleCrossChannelOn','offlineWechatLiveState','cohabWechatState','wechatLiveSceneLastAt','wechatLiveScene','cohabRecentContext','roleLeaveActionPrompt','cohabWechatPrompt','roleRecentChannelRounds','roleInteractionRows','roleReplyCrossChannelHandoff','roleReplyCrossChannelHandoffPrompt','roleReplyRequestPin'];
   vm.runInNewContext(`${names.map(functionSource).join('\n')};globalThis.make=(c,now)=>{const live=wechatLiveScene(c),sys=cohabWechatPrompt(c,live.data),hist=[{role:'user',content:msgs(c.id).at(-1).content}],pin=roleReplyRequestPin(c,now);return[{role:'system',content:sys},...hist,pin]};`,sandbox);
   const request=Array.from(sandbox.make(c,now)),joined=request.map(x=>x.content).join('\n');
   assert.equal(request.at(-2).content,'我回到微信了，刚才那件事呢？');
