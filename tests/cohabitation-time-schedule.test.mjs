@@ -57,7 +57,7 @@ test('role leave and schedule tags persist real dated exceptions and stay hidden
   const sandbox={Date,Math,String,Array,Object,uid:()=>`u${++seq}`,save:()=>{saves++;}};
   vm.runInNewContext([
     functionSource('toMin'),functionSource('scheduleDateKey'),functionSource('scheduleDateParse'),
-    functionSource('scheduleLeaveDays'),functionSource('cohabApplyScheduleTags'),
+    functionSource('scheduleLeaveDays'),functionSource('scheduleLeaveKinds'),functionSource('scheduleLeaveKind'),functionSource('cohabApplyScheduleTags'),
     'globalThis.apply=cohabApplyScheduleTags;'
   ].join('\n'),sandbox);
   const role={id:'c1'};
@@ -74,6 +74,15 @@ test('role leave and schedule tags persist real dated exceptions and stay hidden
   assert.equal(cancelled.text,'');
   assert.equal(role.sched.leaves.length,0);
   assert.ok(saves>=2);
+
+  const next=sandbox.apply('我想请六天旅游假。\n[共同生活请假|2027-01-29|2027-02-03|旅游|去海边走走]',role,{source:'wechat'});
+  assert.equal(next.text,'我想请六天旅游假。');
+  assert.equal(next.leaveChanged,true);
+  assert.equal(role.sched.leaves[0].kind,'旅游');
+  assert.equal(role.sched.leaves[0].reason,'去海边走走');
+  assert.equal(sandbox.scheduleLeaveDays('2027-01-29','2027-02-03'),6);
+  assert.equal(sandbox.scheduleLeaveDays('2027-03-13','2027-03-15'),3);
+  assert.equal(sandbox.scheduleLeaveDays('2027-03-15','2027-03-13'),0);
 });
 
 test('time awareness pins today, yesterday and tomorrow to the real calendar',()=>{
@@ -128,7 +137,9 @@ test('common life shows a live calendar and reuses the editable role schedule',(
   assert.match(panel,/作息时间表/);
   assert.match(panel,/schedSet\('\$\{id\}'\)/);
   assert.match(panel,/roleScheduleBrief\(c\)/);
-  assert.match(system,/共同生活请假\|开始日期YYYY-MM-DD/);
+  assert.match(system,/roleLeaveActionPrompt\(\)/);
+  assert.match(online,/roleLeaveActionPrompt\(\)/);
+  assert.match(functionSource('roleLeaveActionPrompt'),/共同生活请假\|开始日期YYYY-MM-DD\|结束日期YYYY-MM-DD\|假别\|简短原因/);
   assert.match(online,/共同生活作息\|上午上班HH:MM/);
   assert.match(schedule,/请假安排/);
   assert.match(schedule,/角色也能在共同生活或同步微信里自主请假/);

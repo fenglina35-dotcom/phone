@@ -225,7 +225,7 @@ for(const entry of ['小手机.html',PRIV_DIR+'index.html']){
    await page.getByRole('button',{name:'删除记忆',exact:true}).nth(0).click();await page.locator('#cfmYes').click();await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.status==='kept');assert.equal(await page.evaluate(()=>getC(cur().id).memory.length),4,'单条删除也允许角色否决');
    await page.locator('.jm-modal').getByRole('button',{name:'关闭',exact:true}).click();await memoryEntry.click();await page.getByRole('button',{name:'删除记忆',exact:true}).nth(2).click();await page.locator('#cfmYes').click();await page.waitForFunction(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.status==='done');
    assert.equal(await page.evaluate(()=>getC(cur().id).memory.length),3);await page.locator('.jm-modal').getByRole('button',{name:'关闭',exact:true}).click();assert.match(await memoryEntry.innerText(),/3条/,'完成后资料页数量立即刷新');
-   await page.evaluate(()=>go('chat',{id:cur().id}));await page.getByRole('button',{name:'查看演示记忆',exact:true}).click();for(const i of [0,5,8])await page.locator('#jmSelection input').nth(i).check();assert.match(await page.locator('.jm-modal').innerText(),/已选 3 条/,'勾选数量即时反馈');
+   await page.evaluate(()=>go('chat',{id:cur().id}));await page.getByRole('button',{name:'查看演示记忆',exact:true}).click();for(const hint of ['每年冬天下雪时都陪她一起看雪','出门前顺手买了两瓶水','临时提醒她明天清理冰箱'])await page.locator('#jmSelection .jm-select').filter({hasText:hint}).getByRole('checkbox').check();assert.match(await page.locator('.jm-modal').innerText(),/已选 3 条/,'勾选数量即时反馈');
    await page.getByRole('button',{name:'请Ta决定选中的记忆',exact:true}).click();await page.locator('#cfmNo').click();assert.equal(await page.evaluate(()=>jointMemoryCollect(getC(cur().id)).length),12,'多选取消全部保留');
    const previousBatchJob=await page.evaluate(()=>jointMemoryState(getC(cur().id)).jobs.at(-1)?.id);await page.getByRole('button',{name:'请Ta决定选中的记忆',exact:true}).click();await page.locator('#cfmYes').click();await page.waitForFunction(prior=>{const job=jointMemoryState(getC(cur().id)).jobs.at(-1);return job&&job.id!==prior&&job.status==='done';},previousBatchJob);const result=await page.evaluate(()=>{const c=getC(cur().id),j=jointMemoryState(c).jobs.at(-1);return{total:j.total,deleted:j.deleted,kept:j.kept,left:jointMemoryCollect(c).length};});assert.deepEqual(result,{total:3,deleted:2,kept:1,left:10});
    await page.locator('.jm-modal').getByRole('button',{name:'关闭',exact:true}).click();await page.getByRole('button',{name:'查看演示记忆',exact:true}).click();assert.match(await page.locator('.jm-modal').innerText(),/已选 1 条/,'已删除条目不继续计入勾选');await page.locator('.jm-modal').getByRole('button',{name:'关闭',exact:true}).click();
@@ -1887,6 +1887,56 @@ for(const entry of ['小手机.html',PRIV_DIR+'index.html'])test(entry+': a manu
   const applied=scopes.find(scope=>scope.request===confirm);
   assert.deepEqual(applied.rows.map(row=>row.text),[target]);
   assert.equal(scopes.filter(scope=>scope.request===confirm).length,1,'reuse the recorded role decision without asking for a new vote');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
+
+for(const entry of ['小手机.html',PRIV_DIR+'index.html'])test(entry+': the multi-select list sorts newest first and opens full text without changing a checkbox',async()=>{
+ const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright');
+ const browser=await chromium.launch({headless:true,args:['--mute-audio']});
+ try{
+  const {page,errors,apiCalls}=await jointMemoryBrowserFixture(browser,entry);
+  const full='最新一条摘要。'+'原文不能截掉。'.repeat(22)+'\n<全文最后一句>';
+  await page.setViewportSize({width:320,height:780});
+  await page.evaluate(text=>{
+   const role=getC(cur().id);
+   role.memory=[
+    {id:'early',text:'最早的记忆',ts:Date.UTC(2024,0,1,12)},
+    '没有时间的第一条',
+    {id:'legacy',text:'日期有保存但没有时间戳',time:'2026/12/01 09:30:00'},
+    ...Array.from({length:7},(_,i)=>({id:'mid-'+i,text:'旧记录 '+i,ts:Date.UTC(2025,0,i+1,12)})),
+    '没有时间的第二条'
+   ];
+   role.summaries=[{id:'new',text,ts:Date.UTC(2026,11,2,12)}];
+   S.cohabitation.homes[role.id].summaries=[];S.offline[role.id].memory=[];
+  },full);
+  const before=await page.evaluate(()=>JSON.stringify(getC(cur().id).memory));
+  await page.getByRole('button',{name:'查看演示记忆',exact:true}).click();
+  const rows=page.locator('#jmSelection .jm-select');
+  assert.match(await rows.first().innerText(),/最新一条摘要/);
+  assert.match(await rows.nth(1).innerText(),/日期有保存但没有时间戳/);
+  const first=rows.first(),checkbox=first.getByRole('checkbox'),summary=first.locator('summary');
+  assert(!(await first.innerText()).includes('全文最后一句'));
+  await summary.click();
+  const body=first.locator('.jm-original');
+  assert(await body.isVisible());
+  assert.equal(await body.textContent(),full);
+  assert.equal(await checkbox.isChecked(),false);
+  assert(await page.getByText('已选 0 条',{exact:true}).isVisible());
+  await checkbox.check();
+  assert(await body.isVisible());
+  assert(await page.getByText('已选 1 条',{exact:true}).isVisible());
+  await summary.click();
+  assert(!(await body.isVisible()));
+  assert(await checkbox.isChecked());
+  await page.getByRole('button',{name:'下一页',exact:true}).click();
+  assert.deepEqual((await rows.allInnerTexts()).map(text=>text.match(/没有时间的第[一二]条/)?.[0]),['没有时间的第一条','没有时间的第二条']);
+  await page.getByRole('button',{name:'上一页',exact:true}).click();
+  assert(await rows.first().getByRole('checkbox').isChecked());
+  assert(await page.locator('#jmSelection').evaluate(list=>list.scrollWidth<=list.clientWidth+1));
+  assert.equal(await page.evaluate(()=>JSON.stringify(getC(cur().id).memory)),before);
+  assert.equal(apiCalls.length,0);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
