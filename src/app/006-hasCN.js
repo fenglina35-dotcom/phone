@@ -221,7 +221,7 @@ async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdateP
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
 //@@ web
-  const url='sw.js?v=1960&r=v1960-owner-todo-report-1';
+  const url='sw.js?v=1961&r=v1961-owner-todo-report-1';
 //@@ private
   const url='sw.js?v=1419&r=v1419-private-pf-role-1';
 //@@ end
@@ -491,7 +491,7 @@ function cohabWechatPrompt(c,d){
   '\n- 在共同生活现场真正移动到卧室、书房、客厅、厨房、阳台或其他地点后，另起一行附加：[共同生活位置|准确地点]。只是询问、建议、想象、否定或尚未行动时不要更新位置。标签不会显示给'+S.me.name+'。'+
   '\n- 你单独行动时仍可使用：[共同生活状态|上班|预计多少分钟后下班|状态]、[共同生活状态|回家路上|预计多少分钟到家|状态]、[共同生活状态|到家|在玄关]。'+
   '\n- “准备回去、快到了、在路上”只能切到回家路上；只有你确实已经抵达、说“我到家了/进门了”时才能切到到家；只说“开门”仍表示在门外。你若想从微信回到面对面共同生活，必须先用“到家”标签更新状态；到家后程序会在共同生活中生成真正的进门承接。'+
-  '\n- 你可以按本人设定和现实安排自主请假或调整上下班时间。决定请假时必须使用：[共同生活请假|开始日期YYYY-MM-DD|结束日期YYYY-MM-DD|简短原因]；一天假开始与结束写同一天，多天假写真实起止日期。决定销假时使用：[共同生活销假|开始日期|结束日期]。决定长期调整日常作息时使用：[共同生活作息|上午上班HH:MM|上午下班HH:MM|下午上班HH:MM|下午下班HH:MM]。这些标签不会显示，但会真实更新作息表；未真正决定时不要输出，不能只在嘴上说改了却不附标签。'+
+  roleLeaveActionPrompt()+ '\n- 决定长期调整日常作息时使用：[共同生活作息|上午上班HH:MM|上午下班HH:MM|下午上班HH:MM|下午下班HH:MM]。这些标签不会显示，但会真实更新作息表；未真正决定时不要输出，不能只在嘴上说改了却不附标签。'+
   '\n- 你可以自己选择挂什么简短状态，但不要写系统、按钮或规则说明。'+travel;
 }
 function conversationGapNote(c){try{const fact=conversationGapFact(c);if(!fact)return'';const curm=fact.current,prev=fact.previous,gap=fact.gap;

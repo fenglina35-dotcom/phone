@@ -16,7 +16,7 @@ function fnSource(source,name){
     if(ch==='{')depth++;else if(ch==='}'&&--depth===0)return source.slice(start,i+1);}
   throw new Error(`unterminated ${name}`);
 }
-const NAMES=['toMin','weekdayCN','roleWorkday','scheduleDateKey','scheduleDateParse','scheduleLeaveDays','scheduleLeaves','roleLeaveOn','roleHolidayTables','roleHolidaysOn','roleHolidayAt','roleHolidayOn','roleMakeupWorkday','roleDayOff','roleUpcomingHolidays','activityHash','activityPick','whereNow','activitySpec','roleScheduleBrief','scheduleLeaveLabel','roleSchedulePrompt'];
+const NAMES=['toMin','weekdayCN','roleWorkday','scheduleDateKey','scheduleDateParse','scheduleLeaveDays','scheduleLeaves','roleLeaveOn','roleHolidayTables','roleHolidaysOn','roleHolidayAt','roleHolidayOn','roleMakeupWorkday','roleDayOff','roleUpcomingHolidays','activityHash','activityPick','whereNow','activitySpec','roleScheduleBrief','scheduleLeaveLabel','scheduleLeaveKinds','scheduleLeaveKind','roleSchedulePrompt'];
 function box(source){
   const sb={Date,Math,String,Object,Array,S:{settings:{timeAware:true},me:{name:'忆北'},cohabitation:null},roleClockDate:t=>new Date(t||sb.NOW||Date.now()),NOW:0,roleTimeParts:t=>({weekday:new Date(t).getDay()})};
   vm.runInNewContext(NAMES.map(n=>fnSource(source,n)).join('\n')+';globalThis.api={'+NAMES.join(',')+'};',sb);
@@ -67,4 +67,86 @@ for(const [label,source] of Object.entries(files)){
     assert.match(saved,/holidays:\$\('#sc_hol'\)/);
     assert.match(fnSource(source,'roleServerScheduleConfig'),/roleUpcomingHolidays/);
   });
+}
+
+for(const entry of ['小手机.html','native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/index.html']){
+ test(entry+': leave form counts a date range and the role can choose a different categorized leave in chat',async()=>{
+  const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright');
+  const path=(await import('node:path')).default,{fileURLToPath}=await import('node:url');
+  const root=fileURLToPath(new URL('../',import.meta.url));
+  const browser=await chromium.launch({headless:true,args:['--mute-audio']});
+  try{
+   const page=await browser.newPage({viewport:{width:320,height:830},isMobile:true,hasTouch:true});
+   const errors=[],modelPrompts=[];
+   let dates;
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',async route=>{
+    const u=new URL(route.request().url());
+    if(u.hostname==='api.leave.test'){
+     const {messages=[]}=JSON.parse(route.request().postData()||'{}');
+     modelPrompts.push(messages.filter(m=>m.role==='system').map(m=>m.content).join('\n'));
+     return route.fulfill({json:{choices:[{message:{content:'我想请五天假，去海边走走。\n[共同生活请假|'+dates.roleStart+'|'+dates.roleEnd+'|旅游|去海边走走]'},finish_reason:'stop'}]}});
+    }
+    if(u.hostname!=='local.leave.test')return route.abort();
+    const file=path.resolve(root,'.'+decodeURIComponent(u.pathname));
+    if(!file.startsWith(root)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404,body:''});
+    return route.fulfill({path:file,contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.html')?'text/html':undefined});
+   });
+   if(entry.endsWith('index.html'))await page.addInitScript(()=>{
+    window.__SMALL_PHONE_PRIVATE__=true;
+    window.__SMALL_PHONE_DEVICE_SYNC_RETIRED__=true;
+    window.SmallPhoneNative={request:async()=>({ok:false,error:'fixture-native-unavailable'})};
+   });
+   await page.goto('http://local.leave.test/'+encodeURI(entry)+'?northPreview=black-home');
+   await page.waitForFunction(()=>window.__northBootReady);
+   dates=await page.evaluate(()=>{
+    const role=S.contacts.find(c=>c&&!c.deleted);
+    const day=offset=>{const now=roleClockDate();return scheduleDateKey(new Date(now.getFullYear(),now.getMonth(),now.getDate()+offset));};
+    go('contactInfo',{id:role.id});
+    deskPetLeaves(role.id);
+    return {id:role.id,start:day(3),end:day(8),roleStart:day(14),roleEnd:day(18)};
+   });
+   const form=page.locator('#modal');
+   await form.getByLabel('开始日期').fill(dates.start);
+   await form.getByLabel('结束日期').fill(dates.end);
+   await form.getByText('共 6 天',{exact:true}).waitFor();
+   assert.equal(await form.getByLabel('结束日期').getAttribute('min'),dates.start);
+   await form.getByLabel('假别').selectOption('婚假');
+   await form.getByLabel('原因（可不填）').fill('婚礼和休息');
+   await form.getByRole('button',{name:'给ta请假',exact:true}).click();
+   await form.getByText('婚礼和休息',{exact:false}).waitFor();
+   assert.equal(await form.getByText('我请的',{exact:true}).count(),1);
+   assert(await form.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+   assert.deepEqual(await page.evaluate(id=>scheduleLeaves(getC(id)).map(({kind,reason})=>[kind,reason]),dates.id),[['婚假','婚礼和休息']]);
+
+   await page.evaluate(id=>{
+    closeModal();
+    const role=getC(id);
+    role.proactive={enabled:false};
+    Object.assign(cohabRoot(),{cid:id,paused:false,enabled:true});
+    cohabData(id);
+    Object.assign(S.settings,{manualReply:false,timeAware:true,chat:{base:'https://api.leave.test/v1',model:'fixture',key:'local-test'}});
+    S.settings.chatRoutes=[];
+    S.settings.manualReplyScenes=Object.assign({},manualReplyScenes(),{wechat:false});
+    openChat(id);
+    document.getElementById('cinput').value='接下来请几天假由你决定，选好假别和日期就登记吧。';
+    sendText(id);
+   },dates.id);
+   try{
+   await page.waitForFunction(({id,roleStart})=>scheduleLeaves(getC(id)).some(row=>row.start===roleStart&&row.kind==='旅游'),dates,{timeout:12000});
+   }catch(error){
+    const state=await page.evaluate(id=>({messages:msgs(id).slice(-4).map(item=>[item.role,item.type,item.content]),active:!!cohabWechatState(getC(id)),notices:document.querySelector('#toast')?.textContent}),dates.id);
+    throw new Error(JSON.stringify({error:error.message,modelCalls:modelPrompts.length,errors,state}));
+   }
+   assert(modelPrompts.some(prompt=>prompt.includes('[共同生活请假|开始日期YYYY-MM-DD|结束日期YYYY-MM-DD|假别|简短原因]')));
+   assert.deepEqual(await page.evaluate(({id,roleStart,roleEnd})=>{
+    const role=getC(id);
+    const entry=scheduleLeaves(role).find(row=>row.start===roleStart);
+    return {reason:entry.reason,source:entry.source,days:scheduleLeaveDays(entry.start,entry.end),endStillLeave:roleLeaveOn(role,scheduleDateParse(roleEnd)).id===entry.id};
+   },dates),{reason:'去海边走走',source:'wechat',days:5,endStillLeave:true});
+   await page.evaluate(id=>deskPetLeaves(id),dates.id);
+   await form.getByText('Ta 自己请的',{exact:true}).waitFor();
+   assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+ });
 }

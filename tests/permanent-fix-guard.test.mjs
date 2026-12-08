@@ -1733,6 +1733,8 @@ const PERMANENT_FIXES = [
     marker: "const s=m._cozy?'home':'online';",
     least: 1,
   },
+  {release:"web v1961",scope:"both",least:1,name:"共同记忆多选按最新排序并独立展开全文",marker:"JOINT_MEMORY_SELECTION_PREVIEW_V1"},
+  {release:"web v1961",scope:"both",least:1,name:"角色可自主选择请假日期和假别",marker:"ROLE_LEAVE_RANGE_V1"},
 ];
 
 PERMANENT_FIXES.push({
