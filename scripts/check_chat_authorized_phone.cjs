@@ -8,7 +8,13 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin=`http://127.0.0.1:${server.address().port}`;
  const browser=await chromium.launch({headless:true,executablePath:'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});
  try{for(const privateApp of [false,true]){
-  const page=await browser.newPage({viewport:{width:430,height:900}}),errors=[];if(process.env.NORTH_PHONE_MONITOR==='1')await page.clock.install();
+  const page=await browser.newPage({viewport:{width:430,height:900}}),errors=[];
+  if(process.env.NORTH_PHONE_MONITOR==='1'){
+   // The fixture places three log entries up to two hours before "now".
+   const monitorNoon=new Date();
+   monitorNoon.setHours(12,0,0,0);
+   await page.clock.install({time:monitorNoon});
+  }
   // Keep real speech timing, but silence Windows system TTS during automated checks.
   await page.addInitScript(()=>{if(window.speechSynthesis){const speak=window.speechSynthesis.speak.bind(window.speechSynthesis);window.speechSynthesis.speak=utterance=>{utterance.volume=0;return speak(utterance);};}});
   if(privateApp)await page.addInitScript(()=>{window.__SMALL_PHONE_PRIVATE__=true;window.__SMALL_PHONE_DEVICE_SYNC_RETIRED__=true;window.SmallPhoneNative={request:async()=>({ok:false,error:'fixture-native-unavailable'})};});

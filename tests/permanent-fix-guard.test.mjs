@@ -2300,7 +2300,7 @@ test('role video starts visuals independently of narration and protects late pla
 
 test('joint memory keeps the role veto and complete receipt in both bundles',()=>{
  for(const file of [WEB,PRIVATE]){
-  const code=read(file);assert(code.includes('JOINT_MEMORY_AUTHORITY_V1'));assert(code.includes("function jointMemoryApply("));assert(code.includes("job.rows.filter(r=>r.read&&r.matched&&r.decision===(rewriting?'rewrite':'delete'))"));assert(code.includes("function jointMemoryConfirmRewrite("));assert(code.includes("function jointMemoryReplaceAt("));assert(code.includes("function jointMemoryVerifyRewrites("));assert(code.includes("if(!row.verified)"));assert(code.includes("jointMemoryContextValid(ctx)"));
+  const code=read(file);assert(code.includes('JOINT_MEMORY_AUTHORITY_V1'));assert(code.includes("function jointMemoryApply("));assert(code.includes('job.rows.filter(row=>jointMemoryCanApplyRow(job,row))'));assert(code.includes('if(!row.read||!row.matched||row.voteUnresolved)return false;'));assert(code.includes("row.decision==='rewrite'&&(job.action==='rewrite'||job.action==='mixed')||row.decision==='delete'&&(job.action==='review'||job.action==='mixed')"));assert(code.includes("function jointMemoryConfirmRewrite("));assert(code.includes("function jointMemoryReplaceAt("));assert(code.includes("function jointMemoryVerifyRewrites("));assert(code.includes("if(!row.verified)"));assert(code.includes("jointMemoryContextValid(ctx)"));
  }
 });
 
@@ -2314,7 +2314,7 @@ test('joint memory accepts one complete JSON envelope without weakening per-item
 });
 
 test('memory followups keep precise scope and never pretend a read-only receipt is a deletion veto',()=>{
- for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_FOLLOWUP_V1','JOINT_MEMORY_TARGETED_SEARCH_V1','function jointMemoryCachedLookup(','function jointMemoryShowLookup(','function jointMemoryFinishSearch(','function jointMemoryShowCard(','function jointMemoryEvidence(','准备记忆整理稿','if(job.searchLimit&&job.found>0)break;','cardDeferred:!!opt.searchLimit','尚未作删除或覆盖决定'])assert(code.includes(marker),marker);assert(code.includes("jointMemoryChatPrompt(c,!note?_userText:'')"));}
+ for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_FOLLOWUP_V1','JOINT_MEMORY_TARGETED_SEARCH_V1','function jointMemoryCachedLookup(','function jointMemoryShowLookup(','function jointMemoryFinishSearch(','function jointMemoryShowCard(','function jointMemoryEvidence(','准备记忆整理稿','if(job.searchLimit&&job.found>0)break;','cardDeferred:!!opt.searchLimit','尚未作删除或覆盖决定'])assert(code.includes(marker),marker);assert(code.includes("jointMemoryChatPrompt(c,!note?_userText:'',_jointDeleteScope,_jointTopicScope)"));}
 });
 
 test('memory lookup and rewrite bind the same displayed record with strict bounded protocol recovery',()=>{
@@ -2326,3 +2326,13 @@ test('memory requests keep current-user scope, a queued manual selection and str
 });
 
 test('joint memory recovers one missing role decision and leaves details closed until clicked',()=>{for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_MISSING_ACTION_V1','JOINT_MEMORY_USER_OPEN_DETAILS_V1','function jointMemoryRecoverChoice(','function jointMemoryPlanValid(','function jointMemoryRoleDeclined('])assert(code.includes(marker),marker);}});
+
+
+test('joint memory gives the role real receipts, scopes single deletes and simplifies card details',()=>{for(const file of [WEB,PRIVATE]){const code=read(file);for(const marker of ['JOINT_MEMORY_CHAT_RECEIPT_V1','JOINT_MEMORY_NATURAL_SINGLE_DELETE_V1','JOINT_MEMORY_DELETE_SCOPE_V1','JOINT_MEMORY_CLEAR_RECEIPT_UI_V1','function jointMemoryRoleVetoSpeech('])assert(code.includes(marker),marker);}});
+
+test('joint memory carries role-selected queries, exact originals and numbered card receipts through one chat turn',()=>{
+ for(const file of [WEB,PRIVATE]){
+  const code=read(file);
+  for(const marker of ['JOINT_MEMORY_ROLE_SEARCH_V1','JOINT_MEMORY_MANUAL_SELECTED_VOTE_V1','JOINT_MEMORY_SAME_VOTE_V1','JOINT_MEMORY_VISIBLE_CARD_V1','JOINT_MEMORY_RECORDED_BATCH_V1','JOINT_MEMORY_DELETE_CONVERSATION_V1','JOINT_MEMORY_NAMED_DELETE_SCOPE_V1','JOINT_MEMORY_REPLY_WAIT_V1','JOINT_MEMORY_PREVIEW_SCOPE_V1','JOINT_MEMORY_DRAFT_FROM_SEARCH_V1','JOINT_MEMORY_CURRENT_TOPIC_V1','JOINT_MEMORY_LIVE_REWRITE_V1','JOINT_MEMORY_MIXED_PLAN_V1','JOINT_MEMORY_MIXED_PROGRESS_V1','JOINT_MEMORY_READ_AND_RESULT_STAGE_V1','JOINT_MEMORY_RETRY_DRAFT_V1','JOINT_MEMORY_REVIEWED_SINGLE_DELETE_V1','function jointMemoryRoleSearchTurn(','function jointMemoryRunRoleTool(','function jointMemoryRoleToolConsent(','打开共同记忆卡片','你本轮之前亲自调用的步骤与真实结果'])assert(code.includes(marker),marker);
+ }
+});
