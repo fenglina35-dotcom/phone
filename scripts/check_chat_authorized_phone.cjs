@@ -65,7 +65,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    const {createHash}=require('node:crypto');
    let clock=Date.now(),playing={inRoom:false},event=null;
    const modelWork=[],sent=[];
-   const session=new ListenSession({now:()=>clock,upstream:{
+   const session=new ListenSession({now:()=>clock,songCommentsAllowed:()=>true,upstream:{
     now:async()=>playing,sync:async()=>event?{hasEvent:true,event}:{hasEvent:false},ack:async()=>{},
     dismiss:async()=>{event=null;},reply:async(id,text)=>{sent.push({id,text});event=null;return{completed:true};},
     say:async text=>{sent.push({text});return{completed:true};},leave:async()=>({ok:true})

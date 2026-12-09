@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { read, PRIV_DIR, fnSource } from './_helpers.mjs';
-import { ListenSession } from '../services/phone-netease/core.mjs';
+import { ListenError, ListenSession } from '../services/phone-netease/core.mjs';
 import { createHandler } from '../services/phone-netease/server.mjs';
 import { encryptedStore } from '../services/phone-netease/store.mjs';
 import { createHash, randomBytes, webcrypto } from 'node:crypto';
 import { modelMessages, prepareModelPlan, responseText } from '../services/phone-netease/model.mjs';
 import { createNeteaseAccount } from '../services/phone-netease/account.mjs';
+import { NcmUpstream, splitBubbles } from '../services/phone-netease/upstream.mjs';
 
 const scope = vm.createContext({ module: { exports: {} }, Date });
 vm.runInContext(read(PRIV_DIR + 'private-netease-data.js'), scope);
@@ -95,7 +96,7 @@ function harness(extra = {}) {
         reply: async (id, text) => { delivered.push({ id, text }); next = null; return { completed: true }; },
         say: async text => { delivered.push({ text }); return { completed: true }; }, leave: async () => ({ ok: true })
     };
-    const options = { upstream, model: async work => { calls.push(work); return '同一个角色的回应'; }, now: () => now,
+    const options = { upstream, songCommentsAllowed: () => true, model: async work => { calls.push(work); return '同一个角色的回应'; }, now: () => now,
         save: value => { saved = value; }, ...extra };
     const session = new ListenSession(options);
     return { session, calls, delivered, dismissed, upstream, options, saved: () => saved, now: () => now,
@@ -103,6 +104,86 @@ function harness(extra = {}) {
         event: value => { next = value ? { hasEvent: true, event: value } : null; } };
 }
 const chat = (id = 'evt-a', text = '这首让我想起我们之前聊的事') => ({ id, source: 'netease.chatroom', visibleText: '【网易云聊天室】\n' + text, replyTarget: { roomId: 'room-a', chatRoomId: 'chat-a' } });
+
+test('房间回复按短句独立发送，长文本不丢字且守住五条上限', () => {
+    assert.deepEqual(splitBubbles('好呀。\n这首我也喜欢。你听这一句。'), ['好呀。','这首我也喜欢。','你听这一句。']);
+    const text = '一'.repeat(2499) + '尾';
+    const bubbles = splitBubbles(text);
+    assert.equal(bubbles.length,5);
+    assert(bubbles.every(bubble=>Array.from(bubble).length<=500));
+    assert.equal(bubbles.join(''),text);
+});
+
+test('私人陪听期间普通触屏不自动唤起音频，明确通话操作仍可唤醒', () => {
+    const source = read(PRIV_DIR + 'app.js');
+    let protect = true, unlocked = 0, hardWoken = 0;
+    const ctx = vm.createContext({window:{NorthNeteaseApp:{preserveExternalPlayback:()=>protect}},
+        _audioWakeRequired:true,_ma:null,audioUnlock:()=>unlocked++,audioHardWake:()=>hardWoken++});
+    vm.runInContext(fnSource(source,'neteasePreserveExternalPlayback')+fnSource(source,'audioKick')+';this.kick=audioKick;',ctx);
+    ctx.kick({target:{closest:()=>null}});
+    assert.equal(unlocked,0);
+    ctx.kick({target:{closest:()=>true}});
+    assert.equal(hardWoken,1);
+    protect=false;
+    ctx.kick({target:{closest:()=>null}});
+    assert.equal(unlocked,1);
+});
+
+test('没有网易云前台信号时，继续接收文字，但切歌和回环不生成', async () => {
+    const h=harness({ songCommentsAllowed: undefined });
+    await h.session.start(snapshot()); await h.session.tick();
+    for (const [at,id] of [[13000,'10'],[15000,'20'],[28000,'20'],[29000,'10'],[42000,'10']]) {
+        h.time(at); h.playback(playing(id)); await h.session.tick(); await flush();
+    }
+    assert.equal(h.calls.length,0);
+    h.event(chat());
+    await h.session.tick(); await flush(); await flush();
+    assert.equal(h.calls.length,1);
+    assert.equal(h.calls[0].trigger.kind,'chat');
+    assert.equal(h.delivered.length,1);
+});
+
+test('实时聊天室核对只返回连接及房间身份，不带缓存文字', async () => {
+    const upstream = new NcmUpstream('http://127.0.0.1:8787/mcp');
+    upstream.tool = async name => {
+        assert.equal(name, 'netease_together_realtime_status');
+        return { structuredContent: { connected: true, roomId: 'room-a', chatRoomId: 'chat-a', lastChatMessage: { text: '不应输出' } } };
+    };
+    assert.deepEqual(await upstream.realtimeRoom(), { connected: true, roomId:'room-a', chatRoomId:'chat-a' });
+});
+
+test('播放信息过期时，同一个实时聊天室仍可处理文字，但不触发歌曲点评', async () => {
+    const h = harness();
+    await h.session.start(snapshot());
+    await h.session.tick();
+    h.time(65000);
+    h.upstream.now = async () => { throw new ListenError('upstream_state_stale', 503); };
+    h.upstream.realtimeRoom = async () => ({ connected: true, roomId: 'room-a', chatRoomId: 'chat-a' });
+    await h.session.tick();
+    assert.equal(h.calls.length, 0);
+    h.event(chat());
+    await h.session.tick(); await flush(); await flush();
+    assert.equal(h.calls.length, 1);
+    assert.equal(h.calls[0].trigger.kind, 'chat');
+    assert.equal(h.calls[0].lyrics, '');
+    assert.equal(h.delivered.length, 1);
+    assert.equal(h.session.session.listening.checkedAt, 1000);
+});
+
+test('播放过期且实时聊天室无法核对时，不消费文字或调用模型', async () => {
+    for (const status of [{ connected: false, roomId: 'room-a' }, { connected: true, roomId: 'other', chatRoomId: 'chat-a' }]) {
+        const h = harness();
+        await h.session.start(snapshot()); await h.session.tick();
+        h.time(65000);
+        h.upstream.now = async () => { throw new ListenError('upstream_state_stale', 503); };
+        h.upstream.realtimeRoom = async () => status;
+        h.event(chat());
+        await h.session.tick(); await flush();
+        assert.equal(h.calls.length, 0);
+        assert.equal(h.session.session.rows.length, 0);
+        assert.equal(h.session.session.error, 'upstream_state_stale');
+    }
+});
 
 test('真实调度链路：十秒内零模型请求，歌词点评只发送一次', async () => {
     const h = harness(); await h.session.start(snapshot());

@@ -135,6 +135,10 @@ window.NorthNeteaseApp = (() => {
         const state = c?._neteaseListening;
         return state && state.account === String(actId()) && (+state.memoryResetAt || 0) === (+c._memoryResetAt || 0) ? NorthNeteaseData.listeningPrompt(state) : '';
     }
+    function preserveExternalPlayback() {
+        const cfg = config();
+        return !!(binding(cfg.roleId) && cfg.sessionId && !cfg.closed);
+    }
     function historyContent(message, text) { return message?._netease ? '[你们在网易云一起听房间里的对话]\n' + text : text; }
     function connection(scope, roleId) {
         const value = binding(roleId);
@@ -249,7 +253,7 @@ window.NorthNeteaseApp = (() => {
         const cfg = config(), roles = (S.contacts || []).filter(c => c && !c.deleted && !c.blocked);
         pending = { root: S, scope: key() };
         openModal('<button type="button" class="btn g" aria-label="关闭" style="position:absolute;right:14px;top:12px;width:30px;height:30px;padding:0;border:1px solid #555;border-radius:50%" onclick="closeModal()">×</button>' +
-            '<h3 style="padding-right:40px">网易云陪听</h3><p class="hint">在网易云房间继续和同一位角色聊天。换歌实际播放满 10 秒后回应一次，其余时间安静陪听。准备后 15 分钟内未进房会自动结束，避免后台空等。</p>' +
+            '<h3 style="padding-right:40px">网易云陪听</h3><p class="hint">在网易云房间继续和同一位角色聊天。未确认网易云在前台时，只回复房间文字，不主动点评歌曲。准备后 15 分钟内未进房会自动结束，避免后台空等。</p>' +
             '<div class="field"><label for="netease-role">陪你听的角色</label><select id="netease-role"><option value="">选择角色</option>' + roles.map(c => '<option value="' + escape(c.id) + '" ' + (cfg.roleId === String(c.id) ? 'selected' : '') + '>' + escape(c.remark || c.name) + '</option>').join('') + '</select></div>' +
             '<div class="field"><label for="netease-url">陪听服务地址</label><input id="netease-url" type="url" value="' + escape(cfg.url) + '" placeholder="https://你的陪听服务"></div>' +
             '<div class="field"><label for="netease-token">连接凭据（留空保留已有值）</label><input id="netease-token" type="password" autocomplete="new-password"></div>' +
@@ -388,5 +392,5 @@ window.NorthNeteaseApp = (() => {
         if (cfg.enabled && cfg.sessionId && !cfg.closed) sync(cfg.roleId).catch(() => {});
     }, 10000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && available()) { const cfg = config(); if (cfg.sessionId) sync(cfg.roleId).catch(() => {}); } });
-    return { open, saveForm, manual, disconnect, accountOpen, accountAction, connection, isConnection, explicitRequest, canHandle, roleReply, rpc, prompt, historyContent, beforeChat, settingsEntry };
+    return { open, saveForm, manual, disconnect, accountOpen, accountAction, connection, isConnection, explicitRequest, canHandle, roleReply, rpc, prompt, preserveExternalPlayback, historyContent, beforeChat, settingsEntry };
 })();

@@ -267,11 +267,21 @@ function audioMicRouteCancel(){_audioMicCycleToken++;const stream=_audioMicCycle
 function audioMicRouteCycle(){if(!_audioMicGranted||_audioMicCycling||_rec||typeof _chatVoiceSession!=='undefined'&&_chatVoiceSession&&!_chatVoiceSession.finishing||_callHF||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return Promise.resolve(false);const token=++_audioMicCycleToken,stop=stream=>{try{stream&&stream.getTracks().forEach(t=>t.stop());}catch(_){}};_audioMicCycling=navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>new Promise(res=>{if(token!==_audioMicCycleToken){stop(stream);res(false);return;}_audioMicCycleStream=stream;setTimeout(()=>{stop(stream);const ok=token===_audioMicCycleToken;if(ok){_audioMicCycleStream=null;_audioMicCycling=null;}res(ok);},90);})).catch(()=>{if(token===_audioMicCycleToken)_audioMicCycling=null;return false;});return _audioMicCycling;}
 function audioHardWake(skipMic){const now=Date.now();if(now-_audioWakeAt<450)return audioUnlock();_audioWakeAt=now;const ac=audioRouteReset(true);audioMediaWake();if(!skipMic)audioMicRouteCycle().then(ok=>{if(!ok)return;try{if(ac&&ac.state!=='running')ac.resume().catch(()=>{});}catch(_){}audioMediaWake();try{if(_ma&&_mWantPlay&&_ma.paused)_ma.play().catch(()=>{});}catch(_){}});return ac;}
 // iOS：切回页面只恢复 WebAudio 和本机播放器；只有明确点通话麦克风时才唤醒媒体通道，避免抢占正在播放的后台音乐。
+//@@ web
 function audioKick(e){const mic=!!(e&&e.target&&e.target.closest&&e.target.closest('[data-call-mic]'));if(_audioWakeRequired&&mic)audioHardWake(true);else audioUnlock();try{if(_ma&&_mWantPlay&&_ma.paused&&(!_ma.duration||_ma.currentTime<_ma.duration-0.3))_ma.play().catch(()=>{});}catch(e){}}
+//@@ private
+/* PRIVATE_NETEASE_AUDIO_FOCUS_V1: automatic UI sounds must not take over external listening. */
+function neteasePreserveExternalPlayback(){return window.NorthNeteaseApp?.preserveExternalPlayback?.()===true;}
+function audioKick(e){const mic=!!(e&&e.target&&e.target.closest&&e.target.closest('[data-call-mic]'));if(!mic&&neteasePreserveExternalPlayback())return;if(_audioWakeRequired&&mic)audioHardWake(true);else audioUnlock();try{if(_ma&&_mWantPlay&&_ma.paused&&(!_ma.duration||_ma.currentTime<_ma.duration-0.3))_ma.play().catch(()=>{});}catch(e){}}
+//@@ end
 ['touchend','pointerdown','click'].forEach(ev=>document.addEventListener(ev,audioKick,{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)audioMarkWakeRequired();else audioProbeMicPermission();});
 window.addEventListener('pageshow',()=>{audioMarkWakeRequired();audioProbeMicPermission();},{passive:true});
+//@@ web
 document.addEventListener('click',()=>{initAudio();const liveLoc=S.contacts.some(c=>!c.deleted&&getSpy(c).loc);if(!S.weather||Date.now()-S.weather.time>(liveLoc?600000:72000000))fetchWeather();},{once:true});
+//@@ private
+document.addEventListener('click',()=>{if(!neteasePreserveExternalPlayback())initAudio();const liveLoc=S.contacts.some(c=>!c.deleted&&getSpy(c).loc);if(!S.weather||Date.now()-S.weather.time>(liveLoc?600000:72000000))fetchWeather();},{once:true});
+//@@ end
 function playDing(){if(_ma&&_mWantPlay&&!_ma.paused){webToneSequence([[880,.22]],{level:.12,decay:true});setTimeout(()=>{try{if(_ma&&_mWantPlay&&_ma.paused)_ma.play().catch(()=>{});}catch(_){}},180);return;}playMediaTone([[880,.28]],{key:'message-ding-soft-v3',level:.16,decay:true});}
 /* MESSAGE_MUSIC_MIX_V1: decode the user's original MP3; notification never owns or resets the music media element. */
 let _messageDingBuffer=null,_messageDingLoading=null;
@@ -285,7 +295,11 @@ function notifyIncoming(c,msg){
   if(c.muted)return;
   const viewing=cur().p==='chat'&&cur().id===c.id;
   if(!viewing&&!_call)showMsgBanner(c,msg);
+//@@ web
   playMessageDing();
+//@@ private
+  if(!neteasePreserveExternalPlayback())playMessageDing();
+//@@ end
   appNotify(c.remark||c.name,previewOf(msg),{tag:'msg-'+c.id,data:{type:'open',target:'chat',id:c.id}});}
 /* 撤回 / 编辑消息 */
 function favoriteMsg(cid,mid){return window.wxFavoriteAdd&&window.wxFavoriteAdd(cid,mid);}
