@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
+import {read as christmasRead,fnSource,BUNDLES} from './_helpers.mjs';
 
 const P='native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/';
 const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8').replace(/\r\n/g,'\n');
@@ -36,3 +38,65 @@ for(const [label,p] of [['web','app.js'],['private',P+'app.js']]){
 test('desk pet settings page no longer shows the explanatory line under the name',()=>{
   assert.doesNotMatch(read('desk-pet.js'),/屏幕里的虚拟小机器人，和实体的小 K 是分开的<\/small>/);
 });
+
+
+// CHRISTMAS_COUPLE_TREE_V1：真实模型先生成祝福，同一保存里附上互动HTML卡片。
+function christmasFixture(source){
+ let now=+new Date('2026-12-25T00:00:00'),account='main',counter=0;
+ class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
+ const contact={id:'partner',name:'Claude',model:'aux'},other={id:'friend',name:'朋友'};
+ const owner={me:{name:'North'},couple:{cid:'partner'},contacts:[contact,other],messages:{},_calFired:{},settings:{}};
+ const list=[],calls=[],notices=[];let persist=true;
+ const ctx=vm.createContext({S:owner,Date:Clock,Map,Set,Promise,TextEncoder,document:{hidden:false},actId:()=>account,isMain:()=>account==='main',gateOK:()=>true,getC:id=>owner.contacts.find(c=>c.id===id),msgs:()=>list,uid:()=> 'christmas-'+(++counter),roleChatRouteIndex:()=>2,buildSystem:c=>'真实角色系统：'+c.name,splitBubbles:s=>s.split('\n'),chatAPI:async(messages,opt)=>{calls.push({messages,opt});return '愿这一年的冬夜，都有我陪你。\n来，把星星点亮。';},persistWechatMessagesNow:async()=>persist,save(){},notifyIncoming:(c,m)=>notices.push(m),cur:()=>({p:'home'}),refreshChatMessages(){},render(){},replyGenerationBusy:()=>false});
+ vm.runInContext('const _christmasFlights=new Map(),_christmasRetryAt=new Map();',ctx);
+ for(const n of ['christmasDay','christmasContext','christmasContextValid','christmasGreetingLines','christmasGreetingRequest','christmasDeliver','christmasTick','christmasReplayRequest','christmasReplayRun'])vm.runInContext(fnSource(source,n),ctx);
+ return{ctx,list,calls,notices,owner,contact,setNow:n=>now=+new Date(n),setAccount:a=>account=a,setPersist:b=>persist=b};
+}
+for(const [label,file]of BUNDLES){
+ test(label+': Christmas starts at local midnight and stops exactly at December 26',async()=>{
+  const f=christmasFixture(christmasRead(file));
+  for(const date of ['2026-12-24T23:59:59.999','2026-12-26T00:00:00']){f.setNow(date);assert.equal(await f.ctx.christmasTick(),false);}
+  assert.equal(f.calls.length,0);
+  f.setNow('2026-12-25T00:00:00');assert.equal(await f.ctx.christmasTick(),true);
+  assert.equal(f.calls.length,1);assert.equal(f.list.at(-1).type,'file');assert.equal(f.list.at(-1).christmasTree.year,2026);
+  assert.equal(f.list[0].content,'愿这一年的冬夜，都有我陪你。');assert.equal(f.list[1].content,'来，把星星点亮。');
+  assert.equal(f.calls[0].opt.aux,true);assert.equal(f.calls[0].opt.routeIndex,2);assert.equal(f.calls[0].opt.diagnosticFeatureKey,'christmas_tree');
+  assert.equal(f.calls[0].messages[0].content,'真实角色系统：Claude');assert.match(f.calls[0].messages.at(-1).content,/自己|人设/);
+  assert.equal(await f.ctx.christmasTick(),false);assert.equal(f.calls.length,1,'reopening cannot call the model twice');
+  f.setNow('2027-12-25T23:59:59');assert.equal(await f.ctx.christmasTick(),true);assert.equal(f.calls.length,2);
+ });
+ test(label+': only the bound couple can receive the egg, and concurrent opens send it once',async()=>{
+  const f=christmasFixture(christmasRead(file));f.owner.couple=null;assert.equal(await f.ctx.christmasTick(),false);assert.equal(f.calls.length,0);
+  f.owner.couple={cid:'partner'};f.contact.deleted=true;assert.equal(await f.ctx.christmasTick(),false);f.contact.deleted=false;f.contact.blocked=true;assert.equal(await f.ctx.christmasTick(),false);f.contact.blocked=false;
+  await Promise.all([f.ctx.christmasTick(),f.ctx.christmasTick(),f.ctx.christmasTick()]);assert.equal(f.calls.length,1);assert.equal(f.list.filter(m=>m.type==='file').length,1);assert.equal(f.list.at(-1).christmasTree.roleId,'partner');
+ });
+ for(const change of ['account','couple','midnight'])test(label+': late Christmas model output cannot cross '+change,async()=>{
+  const f=christmasFixture(christmasRead(file));let resolve;
+  f.ctx.chatAPI=()=>new Promise(r=>resolve=r);const job=f.ctx.christmasTick();await new Promise(r=>setImmediate(r));
+  if(change==='account')f.setAccount('other');if(change==='couple')f.owner.couple={cid:'friend'};if(change==='midnight')f.setNow('2026-12-26T00:00:00');
+  resolve('这段迟到祝福不能发出。');assert.equal(await job,false);assert.equal(f.list.length,0);assert.equal(f.notices.length,0);assert.deepEqual(f.owner._calFired,{});
+ });
+ test(label+': empty/error model and failed storage never fabricate blessings or mark the egg delivered',async()=>{
+  for(const failure of ['empty','error','persist']){const f=christmasFixture(christmasRead(file));
+   if(failure==='empty')f.ctx.chatAPI=async()=>'';if(failure==='error')f.ctx.chatAPI=async()=>{throw Error('test-network');};if(failure==='persist')f.setPersist(false);
+   assert.equal(await f.ctx.christmasTick(),false);assert.equal(f.list.length,0);assert.equal(f.notices.length,0);assert.deepEqual(f.owner._calFired,{});
+  }
+ });
+}
+
+for(const [label,file] of BUNDLES){
+ test(label+': exact Christmas keyword can occur anywhere and replay outside the holiday',async()=>{
+  const f=christmasFixture(christmasRead(file));f.setNow('2026-12-08T12:00:00');
+  for(const text of ['圣诞快乐','圣诞节快 乐','普通聊天']){
+   f.list.push({id:'no-'+text,role:'user',type:'text',content:text});assert.equal(f.ctx.christmasReplayRequest('partner','main'),null,text);
+  }
+  for(const [i,text]of ['圣诞节快乐','宝贝，圣诞节快乐呀','我们重温圣诞节快乐的那一晚吧'].entries()){
+   f.list.push({id:'source-'+i,role:'user',type:'text',content:text});
+   const ctx=f.ctx.christmasReplayRequest('partner','main');assert(ctx,text);assert.equal(await f.ctx.christmasReplayRun(ctx),true);
+   assert.equal(f.list.at(-1).type,'file');assert.match(f.calls.at(-1).messages.at(-1).content,/不表示今天就是12月25日/);
+   assert.equal(f.ctx.christmasReplayRequest('partner','main'),null,'assistant output cannot re-trigger replay');
+  }
+  assert.equal(f.calls.length,3);
+  f.list.push({id:'not-couple',role:'user',type:'text',content:'圣诞节快乐'});assert.equal(f.ctx.christmasReplayRequest('friend','main'),null);
+ });
+}

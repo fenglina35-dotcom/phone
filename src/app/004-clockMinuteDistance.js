@@ -493,6 +493,7 @@ const MODEL_FEATURES=[
  ['relation','角色之间关系变化','后台判断与记忆',1,1,'relAfterScene','relAutoLink'],
  ['ta_mood','记录 ta 今天的心情','后台判断与记忆',1,1,'recordTaMood'],
  ['alarm','闹钟·到点提醒','提醒与节日',1,1,'alarmPrepareCompanionText'],
+ ['christmas_tree','情侣圣诞祝福','提醒与节日',0,'跟随情侣角色当前主/副模型路线','christmasGreetingRequest'],
  ['holiday','节日祝福','提醒与节日',0,1,'holidayGreet'],
  ['remind','日程提醒','提醒与节日',0,1,'remindEvent'],
  ['album_comment','相册·角色留言','提醒与节日',0,1,'photoAlbumGenerateComment'],

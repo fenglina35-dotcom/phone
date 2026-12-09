@@ -97,3 +97,5 @@ XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/assets/*
 !XcodeProject/PhoneCompanionMac/
 !XcodeProject/PhoneCompanionMac/**
 !XcodeProject/PhoneCompanionMac.entitlements
+
+!XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/christmas-tree.html

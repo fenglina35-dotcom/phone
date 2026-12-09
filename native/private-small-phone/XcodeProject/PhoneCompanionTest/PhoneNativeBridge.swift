@@ -131,7 +131,7 @@ enum SmallPhoneDiagnosticsStore {
     )
     private static let maximumBytes = 256 * 1_024
     private static let maximumLines = 200
-    private static let build = "1.0.619 (619)"
+    private static let build = "1.0.620 (620)"
     // Accessed only from `queue`; caching the line count avoids rereading and
     // atomically rewriting the whole bounded log for every event.
     private static var cachedLineCount: Int?
@@ -835,7 +835,7 @@ final class PhoneNativeBridge: NSObject, WKScriptMessageHandler {
                 reply(requestID: requestID, error: "no_presenter")
                 return
             }
-            let game = PrivateCodeGameController(html: html, title: arguments["name"] as? String ?? "小游戏")
+            let game = PrivateCodeGameController(html: html, title: arguments["name"] as? String ?? "小游戏", hideTitleBar: arguments["hideTitleBar"] as? Bool ?? false)
             let navigation = UINavigationController(rootViewController: game)
             navigation.modalPresentationStyle = .fullScreen
             presenter.present(navigation, animated: true)
@@ -4374,9 +4374,11 @@ final class PickedImagesDelegate: NSObject, PHPickerViewControllerDelegate {
 @MainActor
 private final class PrivateCodeGameController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private let html: String
+    private let hideTitleBar: Bool
     private var gameView: WKWebView?
-    init(html: String, title: String) {
+    init(html: String, title: String, hideTitleBar: Bool = false) {
         self.html = html
+        self.hideTitleBar = hideTitleBar
         super.init(nibName: nil, bundle: nil)
         self.title = title
     }
@@ -4384,7 +4386,16 @@ private final class PrivateCodeGameController: UIViewController, WKNavigationDel
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "关闭", style: .done, target: self, action: #selector(closeGame))
+        // CHRISTMAS_IMMERSIVE_PLAYER_V1: only an explicitly requested tree window hides its bar.
+        if hideTitleBar {
+            navigationController?.setNavigationBarHidden(true, animated: false)
+            view.backgroundColor = .black
+            let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(closeFromLeftEdge(_:)))
+            edge.edges = .left
+            view.addGestureRecognizer(edge)
+        } else {
+            navigationItem.rightBarButtonItem = UIBarButtonItem(title: "关闭", style: .done, target: self, action: #selector(closeGame))
+        }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController = WKUserContentController()
@@ -4394,13 +4405,18 @@ private final class PrivateCodeGameController: UIViewController, WKNavigationDel
         browser.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(browser)
         NSLayoutConstraint.activate([
-            browser.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            browser.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            browser.topAnchor.constraint(equalTo: hideTitleBar ? view.topAnchor : view.safeAreaLayoutGuide.topAnchor),
+            browser.bottomAnchor.constraint(equalTo: hideTitleBar ? view.bottomAnchor : view.safeAreaLayoutGuide.bottomAnchor),
             browser.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             browser.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         gameView = browser
         browser.loadHTMLString(html, baseURL: nil)
+    }
+    override var prefersStatusBarHidden: Bool { hideTitleBar }
+    @objc private func closeFromLeftEdge(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard hideTitleBar, gesture.state == .ended, gesture.translation(in: view).x > 60 else { return }
+        closeGame()
     }
     @objc private func closeGame() {
         gameView?.stopLoading()

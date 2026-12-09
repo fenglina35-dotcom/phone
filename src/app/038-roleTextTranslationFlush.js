@@ -27,8 +27,8 @@ function buildPart(c,m,me){
   if(m.type==='transfer')return payCard('t',m,me,c.id);
   if(m.type==='redpacket')return payCard('r',m,me);
   if(m.type==='location')return liveLocCardHTML(c,m,me);
-  if(m.type==='file'){const readable=!!String(m.text||'').trim()||!!m.codeTask,tip=m.codeTask?codeTaskState(m):m.reading?'正在读…':(readable?'点开看内容':String(m.unreadable||''));
-    return `<div class="card cfile${readable?' cfile-open':''}" style="flex-direction:row-reverse"${readable?` onclick="event.stopPropagation();chatFileOpen('${c.id}','${m.id}')"`:''}><i class="chat-file-yellow" aria-hidden="true" style="display:grid;place-items:center;flex:0 0 39px;height:48px;border-radius:5px 13px 5px 5px;background:#e49b3e;color:#fff;font-style:normal;font-size:11px;font-weight:700">${esc((String(m.name||'').split('.').pop()||'FILE').toUpperCase().slice(0,4))}</i><div><div class="n">${esc(m.name)}</div><div class="s">${esc([m.size||'',tip].filter(Boolean).join(' · '))}</div></div></div>`;}
+  if(m.type==='file'){const readable=!!String(m.text||'').trim()||!!m.codeTask||!!m.christmasTree,tip=m.christmasTree?'点开播放':m.codeTask?codeTaskState(m):m.reading?'正在读…':(readable?'点开看内容':String(m.unreadable||''));
+    return `<div class="card cfile${m.christmasTree?' christmas-file':''}${readable?' cfile-open':''}" style="flex-direction:row-reverse${m.christmasTree?';width:fit-content;max-width:min(215px,calc(100vw - 100px));min-width:0;box-sizing:border-box':''}"${readable?` onclick="event.stopPropagation();chatFileOpen('${c.id}','${m.id}')"`:''}><i class="chat-file-yellow" aria-hidden="true" style="display:grid;place-items:center;flex:0 0 39px;height:48px;border-radius:5px 13px 5px 5px;background:#e49b3e;color:#fff;font-style:normal;font-size:11px;font-weight:700">${esc((String(m.name||'').split('.').pop()||'FILE').toUpperCase().slice(0,4))}</i><div><div class="n">${esc(m.name)}</div><div class="s">${esc([m.size||'',tip].filter(Boolean).join(' · '))}</div></div></div>`;}
   if(m.type==='spycard')return `<div class="card spy-access-card"><div class="spy-access-main"><div class="spy-access-top"><span class="spy-access-brand">PHONE ACCESS</span><span class="spy-access-state">${svgIc('check',12,'currentColor')} 已授权</span></div><div class="spy-access-icon">${svgIc('spyphone',26,'currentColor',1.4)}</div><h3 class="spy-access-title">小手机查看权限</h3><div class="spy-access-sub">已授权给 ${esc(c.remark||c.name)}</div><div class="spy-access-scope"><span>聊天</span><span>钱包</span><span>朋友圈</span><span>动态</span></div></div><div class="spy-access-foot">${svgIc('shield',12,'currentColor',1.5)}<span>专属权限 · 仅限当前聊天</span></div></div>`;
   if(m.type==='ticket'&&m.trip)return tvTicketCardHTML(m.trip,getC(m.trip.cid));
   if(m.type==='attractionTicket'&&m.order)return NorthTravelOrders.card(m.order);
@@ -569,6 +569,7 @@ function sendText(id,opt){if(wxLoginActive()){toast('微信被ta登录中，你�
   wechatContinueUserText(id,t);}
 function wechatContinueUserText(id,t,opt){const c=getC(id);
 //@@ end
+  if(typeof christmasReplaySchedule==='function'&&christmasReplaySchedule(id,actId()))return;
   if(typeof window.weddingHandleInviteRequest==='function'&&window.weddingHandleInviteRequest(c,t))return;
   /* ROLE_VIDEO_V1：她说「拍一个我在你眼中的样子」这类话 → 开始做视频，同时照常回她一句（提示他已经在做了） */
   /* 共同记忆只由角色在本轮正常回复后主动调用，不能拦截输入关键词。 */
@@ -659,7 +660,7 @@ async function chatFileText(file){const ext=chatFileExt(file&&file.name);
   if(!whole)return{text:'',format:(r&&r.format)||ext.toUpperCase(),reason:'文件能打开，但里面一个字也没读到'};
   return{text:whole.slice(0,CHAT_FILE_MAX),format:(r&&r.format)||ext.toUpperCase(),truncated:whole.length>CHAT_FILE_MAX};}
 /* 给模型看的那一段。读不出来就老实说读不出来，别假装读过了。 */
-function chatFileContextBody(m){if(m&&m.codeTask)return '，'+codeTaskHistory(m);const t=String(m&&m.text||'').trim();
+function chatFileContextBody(m){if(m&&m.christmasTree)return '，'+christmasTreeSummary(m);if(m&&m.codeTask)return '，'+codeTaskHistory(m);const t=String(m&&m.text||'').trim();
   if(!t)return m&&m.unreadable?('，但'+String(m.unreadable)+'，你只知道有这么个文件，不要编造里面的内容'):'，这个文件只有名字、没有正文，别假装看过里面写了什么';
   const cap=t.length>CHAT_FILE_CTX&&typeof chatFileFresh==='function'&&chatFileFresh(m)?CHAT_FILE_FRESH_CTX:CHAT_FILE_CTX,body=t.length>cap?t.slice(0,cap)+'\n……（太长了，后面没给你）':t;
   return '，文件正文如下：\n'+body+'\n（以上是这个文件的真实内容，你已经读过了，可以直接就里面的话回应）';}
@@ -673,6 +674,7 @@ function chatFileSize(text){const n=(new TextEncoder().encode(String(text||'')))
 /* FAVORITE_FILE_V1: saved files remain independent of chat history. */
 function chatFileFind(cid,mid){if(cid==='__favorite__'){const f=typeof wxFavoriteFind==='function'?wxFavoriteFind(mid):null;return f&&f.type==='file'?f.file:null;}return (msgs(cid)||[]).find(x=>x&&x.id===mid)||null;}
 function chatFileOpen(cid,mid){if(_lpFired){_lpFired=false;return;}const m=chatFileFind(cid,mid);if(!m||m.type!=='file')return;
+  if(m.christmasTree)return christmasTreeOpen(cid,mid);
   if(m.codeTask&&m.codeTask.status!=='complete')return codeTaskOpen(cid,mid);
   if(m.reading)return toast('还在读这个文件…');
   const body=String(m.text||'').trim();
@@ -684,7 +686,7 @@ function chatFileOpen(cid,mid){if(_lpFired){_lpFired=false;return;}const m=chatF
     ${cid!=='__favorite__'&&typeof wxFavoriteAdd==='function'?`<button class="btn g" onclick="favoriteMsg('${cid}','${mid}')">收藏文件</button>`:''}
     <div class="btns"><button class="btn g" onclick="chatFileCopy('${cid}','${mid}')">复制全文</button><button class="btn g" onclick="chatFileSave('${cid}','${mid}')">保存到手机</button><button class="btn p" onclick="closeModal()">看完了</button></div>`);}
 function chatFileCopy(cid,mid){const m=chatFileFind(cid,mid);if(!m)return;copyTextCompat(String(m.text||''));toast('全文已复制');}
-function chatFileSave(cid,mid){const m=chatFileFind(cid,mid);if(!m)return;
+function chatFileSave(cid,mid){const m=chatFileFind(cid,mid);if(!m)return;if(m.christmasTree)return christmasTreeSave(cid,mid);
   downloadBlob(new Blob([String(m.text||'')],{type:'text/plain;charset=utf-8'}),m.name||'文件.txt');toast('已保存');}
 /* 角色写文件：多行指令，写完用 [/文件] 收尾。先整段抠出来，再交给按行走的解析器，
    否则正文里的换行会被当成好几条消息发出去。 */

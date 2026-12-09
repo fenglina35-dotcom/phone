@@ -2417,3 +2417,21 @@ test('joint memory carries role-selected queries, exact originals and numbered c
   for(const marker of ['JOINT_MEMORY_ROLE_SEARCH_V1','JOINT_MEMORY_MANUAL_SELECTED_VOTE_V1','JOINT_MEMORY_SAME_VOTE_V1','JOINT_MEMORY_VISIBLE_CARD_V1','JOINT_MEMORY_RECORDED_BATCH_V1','JOINT_MEMORY_DELETE_CONVERSATION_V1','JOINT_MEMORY_NAMED_DELETE_SCOPE_V1','JOINT_MEMORY_REPLY_WAIT_V1','JOINT_MEMORY_PREVIEW_SCOPE_V1','JOINT_MEMORY_DRAFT_FROM_SEARCH_V1','JOINT_MEMORY_CURRENT_TOPIC_V1','JOINT_MEMORY_LIVE_REWRITE_V1','JOINT_MEMORY_MIXED_PLAN_V1','JOINT_MEMORY_MIXED_PROGRESS_V1','JOINT_MEMORY_READ_AND_RESULT_STAGE_V1','JOINT_MEMORY_RETRY_DRAFT_V1','JOINT_MEMORY_REVIEWED_SINGLE_DELETE_V1','function jointMemoryRoleSearchTurn(','function jointMemoryRunRoleTool(','function jointMemoryRoleToolConsent(','打开共同记忆卡片','你本轮之前亲自调用的步骤与真实结果'])assert(code.includes(marker),marker);
  }
 });
+
+test('couple Christmas egg keeps both bundled players, exact keyword replay and real-model delivery',()=>{
+ for(const p of ['',PRIVATE_DIR]){
+  const s=read(p+'app.js'),html=read(p+'christmas-tree.html');
+  for(const marker of ['CHRISTMAS_COUPLE_TREE_V1','christmasGreetingRequest','christmasTemplateRead','christmasReplayRun'])assert(s.includes(marker),p+marker);
+  assert(s.includes("includes('圣诞节快乐')"));
+  for(const marker of ['柔波漫光','maxRenderHeight: 2160','christmas-defaults','christmas-tree-source-v1','glass','sceneBack','CHRISTMAS_MANUAL_NAME_ORDER_V1','CHRISTMAS_SOFT_FOCUS_EXIT_V1'])assert(html.includes(marker),p+marker);
+  assert(!html.includes('North')&&!html.includes('Claude'),'shared assets never embed private names');
+ }
+ assert.equal(read('christmas-tree.html'),read(PRIVATE_DIR+'christmas-tree.html'));
+});
+
+test('Christmas immersive native UI is opt-in and retains the original isolated player',()=>{
+ const native=read('native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneNativeBridge.swift');
+ for(const marker of ['CHRISTMAS_IMMERSIVE_PLAYER_V1','hideTitleBar: Bool = false','UIScreenEdgePanGestureRecognizer','gesture.translation(in: view).x > 60','setNavigationBarHidden(true','config.websiteDataStore = .nonPersistent()'])assert(native.includes(marker),marker);
+ assert(read(PRIVATE).includes("code.game.open"));assert(read(PRIVATE).includes('hideTitleBar:true'));
+ assert(read('sw.js').includes("'./christmas-tree.html'"));
+});

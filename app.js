@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1974'){
+if(window.__NORTH_SHELL_BUILD__!=='1975'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -621,7 +621,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1974 · 角色长期请假与记忆多选';
+const APP_VER='v1975 · 情侣圣诞树节日彩蛋';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -2742,6 +2742,7 @@ const MODEL_FEATURES=[
  ['relation','角色之间关系变化','后台判断与记忆',1,1,'relAfterScene','relAutoLink'],
  ['ta_mood','记录 ta 今天的心情','后台判断与记忆',1,1,'recordTaMood'],
  ['alarm','闹钟·到点提醒','提醒与节日',1,1,'alarmPrepareCompanionText'],
+ ['christmas_tree','情侣圣诞祝福','提醒与节日',0,'跟随情侣角色当前主/副模型路线','christmasGreetingRequest'],
  ['holiday','节日祝福','提醒与节日',0,1,'holidayGreet'],
  ['remind','日程提醒','提醒与节日',0,1,'remindEvent'],
  ['album_comment','相册·角色留言','提醒与节日',0,1,'photoAlbumGenerateComment'],
@@ -3470,7 +3471,7 @@ async function northUpdateManualCheck(){if(_northUpdateManualBusy||privateNative
 async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdatePending)return;_northUpdateManualBusy=true;const button=document.getElementById('north-update-install');if(button)button.disabled=true;try{if(!await saveNowAsync())throw Error('当前数据未确认保存，请稍后重试');northUpdateReload();}catch(e){northUpdateManualStatus(String(e&&e.message||'保存未完成，请稍后重试'),true);if(button)button.disabled=false;}finally{_northUpdateManualBusy=false;}}
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
-  const url='sw.js?v=1974&r=v1974-owner-todo-report-1';
+  const url='sw.js?v=1975&r=v1975-owner-todo-report-1';
   if(!_swEventsBound){_swEventsBound=true;navigator.serviceWorker.addEventListener('message',appServiceWorkerMessage);}
   _swReady=navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(()=>navigator.serviceWorker.register(url)).then(reg=>{const ask=()=>northUpdateCheck(reg);ask();setTimeout(ask,800);const watch=()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='activated')ask();});};reg.addEventListener('updatefound',watch);watch();navigator.serviceWorker.addEventListener('controllerchange',ask);window.addEventListener('pageshow',ask);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask();});setInterval(()=>reg.update().catch(()=>{}),15*60*1000);return reg;}).catch(()=>null);
   return _swReady;}
@@ -8661,17 +8662,149 @@ let _calBusy={};
 function calendarDeliver(key,today,job){if((S._calFired&&S._calFired[key]===today)||_calBusy[key])return false;_calBusy[key]=1;Promise.resolve().then(job).then(ok=>{if(ok){S._calFired=S._calFired||{};S._calFired[key]=today;save();}}).catch(()=>{}).finally(()=>{delete _calBusy[key];});return true;}
 function coupleGoalReminder(c,g,today){if(roleOnlineProactiveBlocked(c.id)||coupleGoalDone(g,today))return Promise.resolve(false);return new Promise(resolve=>{let settled=false;const done=ok=>{if(settled)return;settled=true;resolve(!!ok);};const note=featureEventNote('共同目标每日监督','今天是'+today+'，现在已到你们共同目标「'+g.title+'」约定的监督时间 '+(g.time||'20:00')+'。'+S.me.name+'今天尚未把它标记完成；请结合最近聊天和你本人性格自然提醒一次，可以询问进度、陪ta开始或适度督促，但不要像闹钟或系统通知。今天成功发出这一轮后不要再次提醒；不能重新回答已经回复过的旧句。');const queued=scheduleFeatureReply(c.id,note,120,done);if(!queued)done(false);});}
 function periodForecastReminder(c,est){if(calPrefs().periodReminders===false)return Promise.resolve(false);if(!c||c.blocked||roleOnlineProactiveBlocked(c.id))return Promise.resolve(false);return new Promise(resolve=>{let settled=false;const done=ok=>{if(settled)return;settled=true;resolve(!!ok);};const note=featureEventNote('经期临近生活提醒','根据'+S.me.name+'亲自记录的历史经期，下一次大约在 '+est.date+' 前后，今天距离这个估计日期还有 '+Math.max(0,calDayDiff(est.date,todayStr()))+' 天。请按你本人性格生成一条自然、体贴的生活提醒，可以提醒提前准备用品、注意休息或询问身体感受；必须说清只是按记录估计，不要诊断，不要说成确定会在某天来，也不要反复提醒。');const queued=scheduleFeatureReply(c.id,note,120,done);if(!queued)done(false);});}
-function checkCalendar(){calFireEventAlerts();calFireInvitedReminders();calFireCalendarCare();if(typeof weddingCalendarTick==='function')(S.calendar||[]).filter(e=>e&&e.type==='wedding'&&calEventAlerts(e)).forEach(e=>weddingCalendarTick(e));if(offlineFocusActive())return;if(!S._calFired)S._calFired={};const F=S._calFired;const today=todayStr(),now=new Date(),h=now.getHours(),nowTime=String(h).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),coupleCid=S.couple&&S.couple.cid||'',coupleRole=coupleCid&&getC(coupleCid);if(coupleRole&&!coupleRole.blocked)coupleGoalStore().forEach(g=>{const key=coupleGoalKey(g,today);if(coupleGoalActive(g,today)&&!coupleGoalDone(g,today)&&String(g.time||'20:00')<=nowTime&&F[key]!==today)calendarDeliver(key,today,()=>coupleGoalReminder(coupleRole,g,today));});/* BIRTHDAY_ONLINE_V1（2026-10-30 她说生日当天角色不主动发，要她先开口才祝福）：以前要角色开着主动消息、要过早上 9 点、角色不在忙才发。现在情侣角色不看主动消息开关，7 点半以后、打开 App 或切回前台就检查，忙也照样发；每个角色当天只发一次。 */if(typeof birthdayCareTick==='function')birthdayCareTick(today,now,F);if(h<9)return;
+function checkCalendar(){if(typeof christmasTick==='function')void christmasTick();calFireEventAlerts();calFireInvitedReminders();calFireCalendarCare();if(typeof weddingCalendarTick==='function')(S.calendar||[]).filter(e=>e&&e.type==='wedding'&&calEventAlerts(e)).forEach(e=>weddingCalendarTick(e));if(offlineFocusActive())return;if(!S._calFired)S._calFired={};const F=S._calFired;const today=todayStr(),now=new Date(),h=now.getHours(),nowTime=String(h).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),coupleCid=S.couple&&S.couple.cid||'',coupleRole=coupleCid&&getC(coupleCid);if(coupleRole&&!coupleRole.blocked)coupleGoalStore().forEach(g=>{const key=coupleGoalKey(g,today);if(coupleGoalActive(g,today)&&!coupleGoalDone(g,today)&&String(g.time||'20:00')<=nowTime&&F[key]!==today)calendarDeliver(key,today,()=>coupleGoalReminder(coupleRole,g,today));});/* BIRTHDAY_ONLINE_V1（2026-10-30 她说生日当天角色不主动发，要她先开口才祝福）：以前要角色开着主动消息、要过早上 9 点、角色不在忙才发。现在情侣角色不看主动消息开关，7 点半以后、打开 App 或切回前台就检查，忙也照样发；每个角色当天只发一次。 */if(typeof birthdayCareTick==='function')birthdayCareTick(today,now,F);if(h<9)return;
   if(calPrefs().periodReminders!==false)periodRecords().filter(p=>p.startDate===today&&p.contactId).forEach(p=>{const c=getC(p.contactId),key='period_start_'+p.id+'_'+p.startDate;if(c&&!c.deleted&&!c.blocked&&F[key]!==today)calendarDeliver(key,today,()=>remindEvent(c.id,{title:'经期开始：'+(p.title||'生理期'),date:p.startDate,type:'period'}));});
   const hol=holidayOf(today);
   S.contacts.forEach(c=>{if(c.deleted||c.blocked)return;
     /* 过节只有情侣角色会主动来祝福，其他角色不打扰（v1408） */
   });
   S.calendar.forEach(e=>{if(e.editorVersion!==1&&calEventAlerts(e)&&!e.completed&&e.type!=='wedding'&&e.date===today&&e.contactId&&F[e.id]!==today){const c=getC(e.contactId);if(c&&!c.blocked)calendarDeliver(e.id,today,()=>remindEvent(e.contactId,e));}});
-  if(coupleCid){const c=getC(coupleCid);if(c&&!c.blocked){if(hol&&F['gift_hol_'+coupleCid]!==today&&holidayCareWindow(hol,now))calendarDeliver('gift_hol_'+coupleCid,today,()=>holidayCare(coupleCid,hol,today));const md=today.slice(5);(S.couple.anniversaries||[]).forEach((a,i)=>{if(a.date.slice(5)===md&&F['anniv_'+i]!==today&&holidayCareWindow(/生日/.test(a.title)?'生日':'纪念日',now))calendarDeliver('anniv_'+i,today,()=>/生日/.test(a.title)?holidayCare(coupleCid,a.title,today,{birthday:true}):occasionGift(coupleCid,'你们的纪念日「'+a.title+'」',today));});const est=periodEstimate(),until=est?calDayDiff(est.date,today):NaN,pkey=est?'period_forecast_'+coupleCid+'_'+est.date:'';if(calPrefs().periodReminders!==false&&est&&until>=0&&until<=3&&!F[pkey])calendarDeliver(pkey,today,()=>periodForecastReminder(c,est));}}
+  if(coupleCid){const c=getC(coupleCid);if(c&&!c.blocked){if(hol&&hol!=='圣诞节'&&F['gift_hol_'+coupleCid]!==today&&holidayCareWindow(hol,now))calendarDeliver('gift_hol_'+coupleCid,today,()=>holidayCare(coupleCid,hol,today));const md=today.slice(5);(S.couple.anniversaries||[]).forEach((a,i)=>{if(a.date.slice(5)===md&&F['anniv_'+i]!==today&&holidayCareWindow(/生日/.test(a.title)?'生日':'纪念日',now))calendarDeliver('anniv_'+i,today,()=>/生日/.test(a.title)?holidayCare(coupleCid,a.title,today,{birthday:true}):occasionGift(coupleCid,'你们的纪念日「'+a.title+'」',today));});const est=periodEstimate(),until=est?calDayDiff(est.date,today):NaN,pkey=est?'period_forecast_'+coupleCid+'_'+est.date:'';if(calPrefs().periodReminders!==false&&est&&until>=0&&until<=3&&!F[pkey])calendarDeliver(pkey,today,()=>periodForecastReminder(c,est));}}
 }
 
 setInterval(checkCalendar,60000);setTimeout(checkCalendar,4000);if(typeof document!=='undefined'&&document.addEventListener)document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(checkCalendar,1500);});
+/* CHRISTMAS_COUPLE_TREE_V1：只给情侣空间绑定的角色，模型亲自生成祝福。 */
+const _christmasFlights=new Map(),_christmasRetryAt=new Map();
+function christmasDay(now){
+  const d=new Date(now==null?Date.now():now);
+  return d.getMonth()===11&&d.getDate()===25?d.getFullYear()+'-12-25':'';
+}
+function christmasContext(now,replay){
+  const d=new Date(now==null?Date.now():now),date=christmasDay(+d),couple=S.couple,cid=couple&&couple.cid,c=cid&&getC(cid),aid=actId();
+  if(!c||c.deleted||c.blocked||!cid||typeof isMain==='function'&&!isMain()||typeof gateOK==='function'&&!gateOK())return null;
+  if(!replay&&!date)return null;
+  const day=date||d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return {owner:S,couple,contact:c,cid,aid,date:day,year:d.getFullYear(),replay:replay||null,key:replay?'christmas_replay_'+aid+'_'+cid+'_'+replay.id:'christmas_'+d.getFullYear()+'_'+aid+'_'+cid,lane:aid+'|'+cid};
+}
+function christmasContextValid(ctx){
+  if(!ctx||S!==ctx.owner||actId()!==ctx.aid||S.couple!==ctx.couple||S.couple.cid!==ctx.cid||getC(ctx.cid)!==ctx.contact||ctx.contact.deleted||ctx.contact.blocked)return false;
+  if(!ctx.replay)return christmasDay()===ctx.date;
+  const last=(msgs(ctx.cid)||[]).filter(m=>m&&m.role==='user').slice(-1)[0];
+  return last===ctx.replay&&String(last.content||'').includes('圣诞节快乐');
+}
+function christmasGreetingLines(reply){
+  const raw=String(reply||'');if(/<!doctype|<html[\s>]/i.test(raw))return [];
+  return splitBubbles(raw).map(line=>String(line||'').replace(/[\[【](?:心情值|心情|内心|记住|送礼|红包|转账|闹钟|来电|联网|文件|保持安静)(?:[|｜:：][^\]】]*)?[\]】]/g,'').trim()).filter(line=>line&&!/^\x60\x60\x60|^\[\//.test(line)&&!(typeof CTLLEAK!=='undefined'&&CTLLEAK.test(line))).slice(0,6);
+}
+async function christmasGreetingRequest(ctx){
+  const c=ctx.contact,me=String(S.me&&S.me.name||'对方');
+  const history=(typeof lastRounds==='function'?lastRounds(msgs(ctx.cid),Math.min(12,+S.settings.hist||12)):msgs(ctx.cid).slice(-24)).filter(m=>m&&(m.type==='text'||m.type==='voice')&&['user','assistant'].includes(m.role)&&m.content).map(m=>({role:m.role,content:String(m.content).slice(-6000)}));
+  const note='[情侣圣诞祝福'+(ctx.replay?'重温':'')+'｜真实事实：'+(ctx.replay?'现在真实日期是'+ctx.date+'。'+me+'刚在当前消息里说出了“圣诞节快乐”，主动想与你重温圣诞祝福；这不表示今天就是12月25日。':'今天真实日期是'+ctx.date+'，是圣诞节。')+'你是情侣空间里与'+me+'绑定的恋人。请你本人结合基础人设、你们的关系、共同记忆和最近的对话，自由发挥只属于你们的圣诞祝福，可以分成一至三条；不要套固定台词，不用复述日期，不要扮演旁白或提系统。你实际送出的是一份可打开播放、可填双方名字的圣诞树HTML文件，祝福发完后文件卡片会真实附在最后，可以自然提到这份礼物。只写你要对恋人说的话，不要编写代码，不要输出工具标签，不要声称送出了其他未执行的礼物、红包或转账。]';
+  return chatAPI([{role:'system',content:buildSystem(c)},...history,{role:'user',content:note}],{diagnosticFeatureKey:'christmas_tree',independentRoleModel:true,allowSessionModel:true,routeIndex:typeof roleChatRouteIndex==='function'?roleChatRouteIndex(c):0,aux:c.model==='aux',complete:true,max:900,roleReplyLanguageGuard:true});
+}
+async function christmasDeliver(ctx){
+  const list=msgs(ctx.cid),prior=(S._calFired||{})[ctx.key],created=[];let flagged=false;
+  try{
+    const content=await christmasGreetingRequest(ctx);
+    if(!christmasContextValid(ctx))return false;
+    const lines=christmasGreetingLines(content);if(!lines.length)throw new Error('empty-christmas-greeting');
+    if((S._calFired||{})[ctx.key]||list.some(m=>m&&m._christmasEvent===ctx.key))return false;
+    const at=Date.now();
+    lines.forEach((content,i)=>created.push({id:uid(),role:'assistant',type:'text',content,time:at+i,_christmasEvent:ctx.key}));
+    created.push({id:uid(),role:'assistant',type:'file',name:'我们的圣诞树.html',format:'HTML',time:at+created.length,_christmasEvent:ctx.key,christmasTree:{version:1,year:ctx.year,roleId:ctx.cid,accountId:ctx.aid}});
+    list.push(...created);S._calFired=S._calFired||{};S._calFired[ctx.key]=ctx.date;flagged=true;
+    if(!await persistWechatMessagesNow())throw new Error('christmas-save-failed');
+    if(S===ctx.owner&&actId()===ctx.aid){created.forEach(m=>notifyIncoming(ctx.contact,m));if(cur().p==='chat'&&cur().id===ctx.cid)refreshChatMessages(ctx.cid);else if(cur().p==='wechat')render();}
+    _christmasRetryAt.delete(ctx.key);return true;
+  }catch(_){
+    const ids=new Set(created.map(m=>m.id));for(let i=list.length-1;i>=0;i--)if(ids.has(list[i]&&list[i].id))list.splice(i,1);
+    if(flagged&&ctx.owner._calFired&&ctx.owner._calFired[ctx.key]===ctx.date){if(prior===undefined)delete ctx.owner._calFired[ctx.key];else ctx.owner._calFired[ctx.key]=prior;}
+    _christmasRetryAt.set(ctx.key,Date.now()+60000);return false;
+  }
+}
+async function christmasTick(replay){
+  const ctx=christmasContext(Date.now(),replay);
+  if(!ctx||!christmasContextValid(ctx)||typeof document!=='undefined'&&document.hidden||(S._calFired||{})[ctx.key]||msgs(ctx.cid).some(m=>m&&m._christmasEvent===ctx.key)||Date.now()<(_christmasRetryAt.get(ctx.key)||0))return false;
+  const flight=_christmasFlights.get(ctx.lane);
+  if(flight){if(flight.key===ctx.key)return flight.promise;await flight.promise;if(!christmasContextValid(ctx))return false;return christmasTick(replay);}
+  if(typeof replyGenerationBusy==='function'&&replyGenerationBusy(ctx.cid,ctx.aid)||typeof _call!=='undefined'&&_call||typeof wxLoginActive==='function'&&wxLoginActive())return false;
+  const job={key:ctx.key,promise:null};
+  job.promise=christmasDeliver(ctx).finally(()=>{if(_christmasFlights.get(ctx.lane)===job)_christmasFlights.delete(ctx.lane);});
+  _christmasFlights.set(ctx.lane,job);return job.promise;
+}
+function christmasReplayRequest(id,aid){
+  if(actId()!==aid||!S.couple||S.couple.cid!==id)return null;
+  const last=(msgs(id)||[]).slice(-1)[0];
+  if(!last||last.role!=='user'||!['text','voice'].includes(last.type)||!last.id||!String(last.content||'').includes('圣诞节快乐'))return null;
+  const ctx=christmasContext(Date.now(),last);
+  return ctx&&!(S._calFired||{})[ctx.key]?ctx:null;
+}
+async function christmasReplayRun(ctx){
+  const started=Date.now();
+  while(christmasContextValid(ctx)&&typeof replyGenerationBusy==='function'&&replyGenerationBusy(ctx.cid,ctx.aid)&&Date.now()-started<180000)await new Promise(resolve=>setTimeout(resolve,250));
+  if(!christmasContextValid(ctx))return false;
+  return christmasTick(ctx.replay);
+}
+
+function christmasReplaySchedule(id,aid,onDone){
+  const ctx=christmasReplayRequest(id,aid);if(!ctx)return false;
+  const finish=ok=>{if(typeof onDone==='function')try{onDone(ok);}catch(_){}if(!ok&&S===ctx.owner&&actId()===aid)toast('这份圣诞祝福暂未送达，可以稍后再说一次圣诞节快乐');};
+  Promise.resolve(christmasReplayRun(ctx)).then(finish,()=>finish(false));return true;
+}
+
+function christmasTreeSummary(m){return '圣诞树互动HTML文件：已经真实送出，打开可填写双方名字、选择粉色、蓝色、绿色、白色并播放高清星光动画与玻璃弹跳声。代码为内置资源，不需要重新编写或重新发送。';}
+let _christmasTemplatePromise=null;
+function christmasTemplateRead(){
+  if(location.protocol!=='file:')return fetchT('christmas-tree.html',{cache:'no-cache'},20000).then(response=>{if(!response.ok)throw new Error('christmas-asset-unavailable');return response.text();});
+  // WKWebView 的 file 页面不能依赖 fetch(file:)；从同包受信HTML读取，沿用原生只读资源权限。
+  return new Promise((resolve,reject)=>{
+    const frame=document.createElement('iframe'),token=uid();
+    frame.hidden=true;frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('aria-hidden','true');
+    const cleanup=()=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();};
+    const receive=event=>{const data=event.data;if(event.source!==frame.contentWindow||!data||data.type!=='christmas-tree-source-v1'||data.token!==token||typeof data.html!=='string')return;cleanup();resolve(data.html);};
+    const timer=setTimeout(()=>{cleanup();reject(new Error('christmas-asset-timeout'));},20000);
+    window.addEventListener('message',receive);
+    frame.src='christmas-tree.html?christmas-source='+encodeURIComponent(token);
+    document.body.appendChild(frame);
+  });
+}
+
+async function christmasTreeDocument(m){
+  if(!m||!m.christmasTree||m.christmasTree.version!==1)throw new Error('这张圣诞树卡片不可用');
+  if(!_christmasTemplatePromise)_christmasTemplatePromise=christmasTemplateRead().catch(error=>{_christmasTemplatePromise=null;throw error;});
+  const template=await _christmasTemplatePromise,doc=new DOMParser().parseFromString(template,'text/html'),defaults=doc.createElement('script');
+  defaults.id='christmas-defaults';defaults.type='application/json';
+  defaults.textContent=JSON.stringify({embeddedPlayer:true}).replace(/</g,'\\u003c');
+  doc.head.prepend(defaults);
+  return codeFileDocument('<!doctype html>\n'+doc.documentElement.outerHTML);
+}
+async function christmasTreeOpen(cid,mid){
+  const owner=S,aid=actId(),m=chatFileFind(cid,mid);if(!m||!m.christmasTree)return;
+  try{
+    const html=await christmasTreeDocument(m);
+    if(S!==owner||actId()!==aid||chatFileFind(cid,mid)!==m)return;
+    if(typeof privateNativeAppOn==='function'&&privateNativeAppOn()){
+      const result=await window.SmallPhoneNative.request('code.game.open',{name:m.name,html,hideTitleBar:true});
+      if(!result||!result.opened)throw new Error('圣诞树窗口暂未打开');
+      return;
+    }
+    if(!document.getElementById('christmas-player-style')){const style=document.createElement('style');style.id='christmas-player-style';style.textContent='#modal:has(#christmas_runtime){position:fixed!important;inset:0!important;width:100vw!important;max-width:none!important;height:100dvh!important;padding:0!important;align-items:stretch!important;z-index:2147483000!important}#modalSheet:has(#christmas_runtime){width:100%!important;max-width:none!important;height:100dvh!important;max-height:100dvh!important;padding:0!important;border:0!important;box-sizing:border-box!important;box-shadow:none!important;border-radius:0!important;overflow:hidden!important;background:#000!important}';document.head.appendChild(style);}
+    openModal('<iframe id="christmas_runtime" title="我们的圣诞树" sandbox="allow-scripts" referrerpolicy="no-referrer" allow="camera \'none\'; microphone \'none\'; geolocation \'none\'; autoplay" style="display:block;width:100%;height:100dvh;border:0;background:#000"></iframe>');
+    const frame=document.getElementById('christmas_runtime'),box=frame&&frame.parentElement;
+    if(box){
+      const cleanup=()=>{window.removeEventListener('message',receive);observer.disconnect();};
+      const receive=event=>{if(event.source===frame.contentWindow&&event.data&&event.data.type==='christmas-tree-close-v1'&&S===owner&&actId()===aid)closeModal();};
+      const observer=new MutationObserver(()=>{if(!frame.isConnected)cleanup();});
+      observer.observe(box,{childList:true});window.addEventListener('message',receive);frame.srcdoc=html;
+    }
+  }catch(_){toast('圣诞树暂未打开，请稍后再点这张卡片');}
+}
+async function christmasTreeSave(cid,mid){
+  const owner=S,aid=actId(),m=chatFileFind(cid,mid);
+  try{const html=await christmasTreeDocument(m);if(S!==owner||actId()!==aid)return;downloadBlob(new Blob([html],{type:'text/html;charset=utf-8'}),m.name||'我们的圣诞树.html');}
+  catch(_){toast('圣诞树文件暂未加载，请稍后再试');}
+}
+
 async function holidayGreet(id,hol){if(roleOnlineProactiveBlocked(id))return false;const c=getC(id);try{let sent=0;
   const content=await chatAPI([{role:'system',content:buildSystem(c)},{role:'user',content:'[系统：今天是'+hol+'，请你给'+S.me.name+'发一句节日祝福，并单独一行 [红包|金额|祝福语] 发个应景红包——金额走心、用有寓意的吉利数（如 520、1314、521、188、888 或跟'+hol+'相关的数字），别太小气。]'}]);
   if(roleOnlineProactiveBlocked(id))return false;
@@ -18940,8 +19073,8 @@ function buildPart(c,m,me){
   if(m.type==='transfer')return payCard('t',m,me,c.id);
   if(m.type==='redpacket')return payCard('r',m,me);
   if(m.type==='location')return liveLocCardHTML(c,m,me);
-  if(m.type==='file'){const readable=!!String(m.text||'').trim()||!!m.codeTask,tip=m.codeTask?codeTaskState(m):m.reading?'正在读…':(readable?'点开看内容':String(m.unreadable||''));
-    return `<div class="card cfile${readable?' cfile-open':''}" style="flex-direction:row-reverse"${readable?` onclick="event.stopPropagation();chatFileOpen('${c.id}','${m.id}')"`:''}><i class="chat-file-yellow" aria-hidden="true" style="display:grid;place-items:center;flex:0 0 39px;height:48px;border-radius:5px 13px 5px 5px;background:#e49b3e;color:#fff;font-style:normal;font-size:11px;font-weight:700">${esc((String(m.name||'').split('.').pop()||'FILE').toUpperCase().slice(0,4))}</i><div><div class="n">${esc(m.name)}</div><div class="s">${esc([m.size||'',tip].filter(Boolean).join(' · '))}</div></div></div>`;}
+  if(m.type==='file'){const readable=!!String(m.text||'').trim()||!!m.codeTask||!!m.christmasTree,tip=m.christmasTree?'点开播放':m.codeTask?codeTaskState(m):m.reading?'正在读…':(readable?'点开看内容':String(m.unreadable||''));
+    return `<div class="card cfile${m.christmasTree?' christmas-file':''}${readable?' cfile-open':''}" style="flex-direction:row-reverse${m.christmasTree?';width:fit-content;max-width:min(215px,calc(100vw - 100px));min-width:0;box-sizing:border-box':''}"${readable?` onclick="event.stopPropagation();chatFileOpen('${c.id}','${m.id}')"`:''}><i class="chat-file-yellow" aria-hidden="true" style="display:grid;place-items:center;flex:0 0 39px;height:48px;border-radius:5px 13px 5px 5px;background:#e49b3e;color:#fff;font-style:normal;font-size:11px;font-weight:700">${esc((String(m.name||'').split('.').pop()||'FILE').toUpperCase().slice(0,4))}</i><div><div class="n">${esc(m.name)}</div><div class="s">${esc([m.size||'',tip].filter(Boolean).join(' · '))}</div></div></div>`;}
   if(m.type==='spycard')return `<div class="card spy-access-card"><div class="spy-access-main"><div class="spy-access-top"><span class="spy-access-brand">PHONE ACCESS</span><span class="spy-access-state">${svgIc('check',12,'currentColor')} 已授权</span></div><div class="spy-access-icon">${svgIc('spyphone',26,'currentColor',1.4)}</div><h3 class="spy-access-title">小手机查看权限</h3><div class="spy-access-sub">已授权给 ${esc(c.remark||c.name)}</div><div class="spy-access-scope"><span>聊天</span><span>钱包</span><span>朋友圈</span><span>动态</span></div></div><div class="spy-access-foot">${svgIc('shield',12,'currentColor',1.5)}<span>专属权限 · 仅限当前聊天</span></div></div>`;
   if(m.type==='ticket'&&m.trip)return tvTicketCardHTML(m.trip,getC(m.trip.cid));
   if(m.type==='attractionTicket'&&m.order)return NorthTravelOrders.card(m.order);
@@ -19469,6 +19602,7 @@ function sendText(id,opt){if(wxLoginActive()){toast('微信被ta登录中，你�
   else pushMsg(id,{role:'user',type:'text',content:t,quote:q});}
   if(chatVoicePreviewActive()&&chatVoicePreviewReply(id,existing||msgs(id).filter(m=>m.role==='user').slice(-1)[0]))return;
   if(existing)roleBackgroundPrepare(id,'reply_handoff',{userText:t.slice(0,2000),messageId:String(existing.id||''),accountId:String(actId()),sessionId:String(accountMessageKey(id,actId())||'')});
+  if(typeof christmasReplaySchedule==='function'&&christmasReplaySchedule(id,actId()))return;
   if(typeof window.weddingHandleInviteRequest==='function'&&window.weddingHandleInviteRequest(c,t))return;
   /* ROLE_VIDEO_V1：她说「拍一个我在你眼中的样子」这类话 → 开始做视频，同时照常回她一句（提示他已经在做了） */
   /* 共同记忆只由角色在本轮正常回复后主动调用，不能拦截输入关键词。 */
@@ -19547,7 +19681,7 @@ async function chatFileText(file){const ext=chatFileExt(file&&file.name);
   if(!whole)return{text:'',format:(r&&r.format)||ext.toUpperCase(),reason:'文件能打开，但里面一个字也没读到'};
   return{text:whole.slice(0,CHAT_FILE_MAX),format:(r&&r.format)||ext.toUpperCase(),truncated:whole.length>CHAT_FILE_MAX};}
 /* 给模型看的那一段。读不出来就老实说读不出来，别假装读过了。 */
-function chatFileContextBody(m){if(m&&m.codeTask)return '，'+codeTaskHistory(m);const t=String(m&&m.text||'').trim();
+function chatFileContextBody(m){if(m&&m.christmasTree)return '，'+christmasTreeSummary(m);if(m&&m.codeTask)return '，'+codeTaskHistory(m);const t=String(m&&m.text||'').trim();
   if(!t)return m&&m.unreadable?('，但'+String(m.unreadable)+'，你只知道有这么个文件，不要编造里面的内容'):'，这个文件只有名字、没有正文，别假装看过里面写了什么';
   const cap=t.length>CHAT_FILE_CTX&&typeof chatFileFresh==='function'&&chatFileFresh(m)?CHAT_FILE_FRESH_CTX:CHAT_FILE_CTX,body=t.length>cap?t.slice(0,cap)+'\n……（太长了，后面没给你）':t;
   return '，文件正文如下：\n'+body+'\n（以上是这个文件的真实内容，你已经读过了，可以直接就里面的话回应）';}
@@ -19561,6 +19695,7 @@ function chatFileSize(text){const n=(new TextEncoder().encode(String(text||'')))
 /* FAVORITE_FILE_V1: saved files remain independent of chat history. */
 function chatFileFind(cid,mid){if(cid==='__favorite__'){const f=typeof wxFavoriteFind==='function'?wxFavoriteFind(mid):null;return f&&f.type==='file'?f.file:null;}return (msgs(cid)||[]).find(x=>x&&x.id===mid)||null;}
 function chatFileOpen(cid,mid){if(_lpFired){_lpFired=false;return;}const m=chatFileFind(cid,mid);if(!m||m.type!=='file')return;
+  if(m.christmasTree)return christmasTreeOpen(cid,mid);
   if(m.codeTask&&m.codeTask.status!=='complete')return codeTaskOpen(cid,mid);
   if(m.reading)return toast('还在读这个文件…');
   const body=String(m.text||'').trim();
@@ -19572,7 +19707,7 @@ function chatFileOpen(cid,mid){if(_lpFired){_lpFired=false;return;}const m=chatF
     ${cid!=='__favorite__'&&typeof wxFavoriteAdd==='function'?`<button class="btn g" onclick="favoriteMsg('${cid}','${mid}')">收藏文件</button>`:''}
     <div class="btns"><button class="btn g" onclick="chatFileCopy('${cid}','${mid}')">复制全文</button><button class="btn g" onclick="chatFileSave('${cid}','${mid}')">保存到手机</button><button class="btn p" onclick="closeModal()">看完了</button></div>`);}
 function chatFileCopy(cid,mid){const m=chatFileFind(cid,mid);if(!m)return;copyTextCompat(String(m.text||''));toast('全文已复制');}
-function chatFileSave(cid,mid){const m=chatFileFind(cid,mid);if(!m)return;
+function chatFileSave(cid,mid){const m=chatFileFind(cid,mid);if(!m)return;if(m.christmasTree)return christmasTreeSave(cid,mid);
   downloadBlob(new Blob([String(m.text||'')],{type:'text/plain;charset=utf-8'}),m.name||'文件.txt');toast('已保存');}
 /* 角色写文件：多行指令，写完用 [/文件] 收尾。先整段抠出来，再交给按行走的解析器，
    否则正文里的换行会被当成好几条消息发出去。 */
@@ -21444,7 +21579,7 @@ function resumeFeatureEvents(id,aid){aid=aid||actId();if(!featureEventQueueEntri
 function friendAcceptedAutoNote(note){return /刚重新通过了你的好友申请|刚刚通过了你的好友申请|刚通过你的微信号把你加为好友/.test(String(note||''));}
 function friendAcceptedLocalFallback(id,note,aid){const c=getC(id);if(!c||c.blocked||c.deleted||actId()!==(aid||actId()))return false;const n=String(note||''),text=/刚重新通过/.test(n)?friendReaddFallback(c):/刚通过你的微信号/.test(n)?altFriendOpeningFallback(c):'你好，我是'+(c.remark||c.name)+'。既然你通过了，我们就从这句话开始好好认识。';const m={role:'assistant',type:'text',content:text,time:Date.now(),id:uid(),_friendAcceptFallback:true};msgsForAccount(id,aid||actId()).push(m);save();notifyIncoming(c,m);if(cur().p==='chat'&&cur().id===id)render();return true;}
 function scheduleReply(id,note,onDone,replyAid){
-  const aid=replyAid||actId(),k=replyStateKey(id,aid);if(featureEventAutoActive(note)&&!featureEventNoteActive(note))note=featureEventNote('真实操作变化',note);if(featureEventNoteActive(note))featureEventQueueAdd(id,note,aid);const queuedFeature=featureEventQueueEntries(id,aid);if(queuedFeature.length){clearTimeout(_replyFeatureTimers[k]);delete _replyFeatureTimers[k];note=featureEventQueueMerge(id,note,aid);}const replyIntent=offlineReplyIntent(id,note);if(offlineReplyBlocked(replyIntent,id)){if(typeof onDone==='function')onDone(false);return false;}
+  const aid=replyAid||actId(),k=replyStateKey(id,aid);if(!note&&typeof christmasReplaySchedule==='function'&&!featureEventQueueEntries(id,aid).length&&christmasReplaySchedule(id,aid,onDone))return true;if(featureEventAutoActive(note)&&!featureEventNoteActive(note))note=featureEventNote('真实操作变化',note);if(featureEventNoteActive(note))featureEventQueueAdd(id,note,aid);const queuedFeature=featureEventQueueEntries(id,aid);if(queuedFeature.length){clearTimeout(_replyFeatureTimers[k]);delete _replyFeatureTimers[k];note=featureEventQueueMerge(id,note,aid);}const replyIntent=offlineReplyIntent(id,note);if(offlineReplyBlocked(replyIntent,id)){if(typeof onDone==='function')onDone(false);return false;}
   if(typeof cinemaRoleOccupied==='function'&&cinemaRoleOccupied(id)){if(typeof onDone==='function')onDone(false);return false;}
   if(wxLoginBlockReply(id,note)){if(typeof onDone==='function')onDone(false);return false;}
   /* CHAT_SEND_KEEP_HISTORY_V1：消息已由pushMsg追加，等待回复只更新按钮，保留旧消息与图片节点。 */
@@ -22826,7 +22961,7 @@ function appSolidMark(m,p){if(!m)return;m.classList.toggle('cs-modal',p==='coupl
   if(light!==null)m.classList.toggle('dy-solid-light',!!light);dySolidStyle();}
 if(typeof document!=='undefined')dySolidStyle();
 function openCallModal(html){openModal(html);$('#modal').classList.add('call-modal');}
-function closeModal(){const m=$('#modal');if(!m)return false;const runtime=m.querySelector('#code_runtime');if(runtime)runtime.remove();m.classList.remove('show');m.classList.remove('wxmodal-light');m.classList.remove('wxmodal-green');m.classList.remove('call-modal');if(m._home&&m.parentNode!==m._home)m._home.appendChild(m);return true;}
+function closeModal(){const m=$('#modal');if(!m)return false;const runtime=m.querySelector('#code_runtime');if(runtime)runtime.remove();const christmasRuntime=m.querySelector('#christmas_runtime');if(christmasRuntime)christmasRuntime.remove();m.classList.remove('show');m.classList.remove('wxmodal-light');m.classList.remove('wxmodal-green');m.classList.remove('call-modal');if(m._home&&m.parentNode!==m._home)m._home.appendChild(m);return true;}
 /* 自建确认弹窗：主屏幕Web应用里原生 confirm() 会被静默拦截(点了没反应)，所以全部走这个 */
 let _uiConfirmDone=null;
 function uiConfirm(msg,opt){opt=opt||{};if(_uiConfirmDone)_uiConfirmDone(false);return new Promise(res=>{let el=document.getElementById('cfm');

@@ -8,7 +8,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin=`http://127.0.0.1:${server.address().port}`;
  const browser=await chromium.launch({headless:true,executablePath:'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});
  try{for(const privateApp of [false,true]){
-  const page=await browser.newPage({viewport:{width:430,height:900}}),errors=[];
+  const page=await browser.newPage({viewport:{width:430,height:900},...(process.env.NORTH_CHRISTMAS_TREE==='1'?{deviceScaleFactor:3,isMobile:true,hasTouch:true}:{})}),errors=[];
   if(process.env.NORTH_PHONE_MONITOR==='1'){
    // The fixture places three log entries up to two hours before "now".
    const monitorNoon=new Date();
@@ -51,6 +51,65 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    if(typeof NorthTravelTrain==='undefined'){tvInit().trips.push({id:'missing-component-saved-train',accountId:'main',railV2:true,from:'北京',to:'上海',date:'2099-10-05',dep:'09:00',arr:'11:00',cls:'second',adults:1,children:0,infants:0,people:[{id:'role:'+role.id,name:role.name}],knownRoleIds:[role.id],status:'upcoming',payer:'ta',cid:role.id,price:100,_reminded:true});}
    openChat(role.id);
   });
+
+
+  if(process.env.NORTH_CHRISTMAS_TREE==='1'){
+   await page.clock.setFixedTime(new Date(2026,11,24,23,59,59));
+   await page.evaluate(()=>{
+    document.getElementById('gate')?.remove();renderLockScreen();
+    const previous=fetchT;fetchT=(url,opt,ms)=>String(url).includes('christmas-tree.html')?fetch(url,opt):previous(url,opt,ms);
+    fixtureRaw='第一句：把今晚的星光留给你。\n第二句：点开这份我们专属的礼物。';
+    S.messages[accountMessageKey(testId,actId())]=[];S._calFired={};S.me.name='名字乙';getC(testId).name='名字甲';
+    openChat(testId);
+   });
+   assert.equal(await page.evaluate(()=>christmasTick()),false);
+   assert.equal(await page.evaluate(()=>testCalls.length),0);
+   await page.clock.setFixedTime(new Date(2026,11,25,0,0,0));
+   const receipt=await page.evaluate(async()=>{await Promise.all([christmasTick(),christmasTick(),christmasTick()]);return msgs(testId).map(m=>({type:m.type,text:m.content,name:m.name,event:m._christmasEvent}));});
+   assert.deepEqual(receipt.map(m=>m.type),['text','text','file']);assert.equal(receipt.at(-1).name,'我们的圣诞树.html');
+   assert.equal(await page.evaluate(()=>testCalls.length),1);
+   assert(await page.evaluate(()=>testCalls[0].messages[0].content===buildSystem(getC(testId))),'real persona builder is used');
+   await page.evaluate(()=>christmasTick());assert.equal(await page.evaluate(()=>testCalls.length),1);
+   const mid=await page.evaluate(()=>msgs(testId).at(-1).id);
+   // Existing native isolated player is reused; no bridge API or native implementation is changed.
+   if(privateApp){
+    const native=await page.evaluate(async mid=>{window.christmasNativeReceipt=null;window.SmallPhoneNative.request=async(action,arg)=>{window.christmasNativeReceipt={action,arg};return{opened:true};};await christmasTreeOpen(testId,mid);return{action:christmasNativeReceipt?.action,html:christmasNativeReceipt?.arg.html,hideTitleBar:christmasNativeReceipt?.arg.hideTitleBar};},mid);
+    assert.equal(native.action,'code.game.open');assert.equal(native.hideTitleBar,true);assert(native.html.includes('christmas-defaults'));assert(!native.html.includes('名字甲')&&!native.html.includes('名字乙'),'player never infers names from the couple');assert(native.html.includes("connect-src 'none'"));
+    await page.evaluate(()=>{privateNativeAppOn=()=>false;});
+   }
+   const giftCard=page.locator('[onclick*="chatFileOpen"]').filter({hasText:'我们的圣诞树.html'});
+   const cardLayout=await giftCard.evaluate(e=>({width:e.getBoundingClientRect().width,leftGap:e.children[1].getBoundingClientRect().left-e.getBoundingClientRect().left}));assert(cardLayout.width<195&&cardLayout.leftGap<=14,'compact gift card: '+JSON.stringify(cardLayout));
+   await giftCard.click();
+   const frame=page.frameLocator('#christmas_runtime');
+   await frame.getByRole('heading',{name:'把我们写进星光'}).waitFor();
+   assert.deepEqual(await frame.locator('.name-label').allTextContents(),['Name','Name']);
+   assert.equal(await frame.getByLabel('第一个名字',{exact:true}).inputValue(),'');assert.equal(await frame.getByLabel('第二个名字',{exact:true}).inputValue(),'');
+   await frame.getByRole('button',{name:'点亮我们的圣诞树',exact:true}).click();assert.equal(await frame.locator('[data-phase="playing"]').count(),0,'blank names are never inferred');
+   await frame.getByLabel('第一个名字',{exact:true}).fill('First');await frame.getByLabel('第二个名字',{exact:true}).fill('Second');
+   assert.deepEqual(await frame.locator('.name-form .color-choice').allTextContents(),['粉色','蓝色','绿色','白色']);
+   await frame.locator('[data-renderer]').waitFor();
+   await frame.locator('.name-intro').evaluate(intro=>{window.christmasExitReceipt=new Promise(resolve=>{const stage=document.querySelector('main'),observer=new MutationObserver(()=>{if(stage.dataset.phase!=='playing')return;observer.disconnect();resolve({hidden:intro.hidden,transition:intro.dataset.transition,duration:intro.getAnimations().find(a=>a.effect.target===intro)?.effect.getTiming().duration});});observer.observe(stage,{attributes:true,attributeFilter:['data-phase']});});});
+   await frame.getByRole('button',{name:'点亮我们的圣诞树',exact:true}).click();
+   const entrance=await frame.locator('body').evaluate(()=>window.christmasExitReceipt);assert.equal(entrance.hidden,false,'name card stays visible while the star scene starts');assert.equal(entrance.transition,'exiting');assert(entrance.duration>=700,'soft focus is an actual timed transition');
+   await page.waitForTimeout(1200);
+   const playing=await frame.locator('body').evaluate(()=>({playing:document.querySelector('[data-phase="playing"]')!==null,controls:document.querySelector('.christmas-controls')?.hidden,canvases:[...document.querySelectorAll('canvas')].map(c=>({width:c.width,height:c.height}))}));
+   assert((await frame.locator('main').getAttribute('aria-label')).includes('落款：First Second。'),'input order is preserved');assert(playing.playing);assert(playing.controls);assert(playing.canvases.some(c=>c.width>430&&c.height>200));const fixedFrame=await frame.locator('body').evaluate(()=>{window.scrollTo(0,1000);const r=document.querySelector('main').getBoundingClientRect();return{height:r.height,viewport:innerHeight,scroll:document.scrollingElement.scrollTop,overflow:document.documentElement.scrollHeight-innerHeight};});assert(Math.abs(fixedFrame.height-fixedFrame.viewport)<=1&&fixedFrame.scroll===0&&fixedFrame.overflow<=1,JSON.stringify(fixedFrame));
+   await frame.getByRole('button',{name:'返回名字卡片'}).tap();await frame.locator('[data-phase="intro"]').waitFor();
+   for(const viewport of [{width:320,height:568},{width:430,height:900}]){await page.setViewportSize(viewport);const formFit=await frame.locator('.name-form').evaluate(e=>({top:e.getBoundingClientRect().top,bottom:e.getBoundingClientRect().bottom,height:innerHeight,scroll:document.documentElement.scrollHeight-innerHeight}));assert(formFit.top>=0&&formFit.bottom<=formFit.height+1&&formFit.scroll<=1,'fixed name card '+JSON.stringify({viewport,formFit}));}
+   await frame.getByRole('button',{name:'返回聊天'}).tap();await page.locator('#christmas_runtime').waitFor({state:'detached'});
+   await page.clock.setFixedTime(new Date(2026,11,26,0,0,0));assert.equal(await page.evaluate(()=>christmasTick()),false);
+   await page.clock.setFixedTime(new Date(2026,11,8,12,0,0));
+   await page.evaluate(()=>{window.christmasRealRemarkNote=hisRemarkDiscoveryNote;hisRemarkDiscoveryNote=()=> '[其他真实事件提示]';document.getElementById('cinput').value='亲爱的，圣诞节快乐，今晚想和你一起看星星';sendText(testId);});
+   await page.waitForFunction(()=>msgs(testId).filter(m=>m.type==='file'&&m.christmasTree).length===2);
+   const holidayRequests=await page.evaluate(()=>testCalls.map(x=>({christmas:(x.messages||[]).some(m=>typeof m.content==='string'&&m.content.includes('[情侣圣诞祝福'))})));assert.equal(holidayRequests.filter(x=>x.christmas).length,2,'one holiday request per event');
+   const count=await page.evaluate(()=>msgs(testId).length);
+   await page.evaluate(()=>{pushMsg(testId,{id:uid(),role:'user',type:'text',content:'圣诞快乐',time:Date.now()});window.partialRequest=christmasReplayRequest(testId,actId());});
+   assert.equal(await page.evaluate(()=>partialRequest),null);assert.equal(await page.evaluate(()=>msgs(testId).length),count+1);
+   await page.evaluate(async()=>{await persistWechatMessagesNow();});await page.goto(page.url().split('?')[0]);await page.waitForFunction(()=>window.__northBootReady);
+   assert.equal(await page.evaluate(()=>msgs(S.couple.cid).filter(m=>m.christmasTree).length),2,'file metadata survives reload');
+   assert.deepEqual(errors,[]);console.log(JSON.stringify({privateApp,christmasTree:true,midnightOnce:true,exactKeywordAnywhere:true,nativePlayerReused:privateApp,manualNames:true,inputOrderPreserved:true,fullPlayer:true,persistenceReload:true,pageErrors:0}));
+   await page.close();continue;
+  }
 
   if(process.env.NORTH_SHORTCUT_TOOLBOX==='1'){
    if(!privateApp){assert.equal(await page.evaluate(()=>typeof PhoneShortcutTools),'undefined');await page.close();continue;}
@@ -322,7 +381,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    assert.equal(await page.evaluate(()=>replyGenerationBusy(testId)),false);assert.equal(await page.locator('.mcp-chat-trace').count(),4);await page.locator('.mcp-trace-chip').last().click();assert(await page.getByRole('heading',{name:'MCP 调用详情'}).isVisible());assert(await page.locator('.mcp-trace-details').getByText('write_doc · 调用已完成',{exact:true}).isVisible());await page.getByRole('button',{name:'关闭',exact:true}).click();assert(await page.evaluate(()=>{const traces=JSON.stringify(msgsForAccount(testId,actId()).filter(m=>m._mcpTrace).map(m=>m._mcpTrace));return !traces.includes('花店记录')&&!traces.includes('工具真实夹具结果')&&!traces.includes('fixture-mcp');}));
    assert(await page.evaluate(()=>!JSON.stringify(S).includes('fixture-mcp-not-a-real-secret')));
    await page.evaluate(()=>{go('mcp');MCPTools.goTab('receipts');});assert(await page.getByText('工具返回',{exact:false}).first().isVisible());
-   await page.reload();await page.waitForFunction(()=>window.__northBootReady);assert(await page.evaluate(()=>MCPTools.data().connections[0].roles.includes(testId=String(S.contacts[0].id))));
+   await page.goto(page.url().split('?')[0]);await page.waitForFunction(()=>window.__northBootReady);assert(await page.evaluate(()=>MCPTools.data().connections[0].roles.includes(testId=String(S.contacts[0].id))));
    await page.evaluate(()=>openChat(testId));assert.equal(await page.locator('.mcp-chat-trace').count(),4);assert.equal(await page.locator('.mcp-chat-trace[data-mcp-state=ok]').count(),3);
    assert.deepEqual(errors,[]);console.log(JSON.stringify({privateApp,mcp:{traceLifecycle:true,tracePersisted:true,traceDetails:true,settings:true,realChatPipeline:true,readCalls:1,approvedWrites:1,autoWrites:1,rejectedWrites:0,modelResultFedBack:true,credentialsOutsideBackup:true,persisted:true,busyReleased:true},pageErrors:0}));await page.close();continue;
   }
@@ -492,7 +551,7 @@ try{parent.document.body.dataset.stolen="yes"}catch(e){document.body.dataset.par
    // Deletions must persist after normal reload and disable paid delegation.
    for(const field of ['base','key','model','max']){
     await page.locator('#code_'+field).fill('');await page.getByRole('button',{name:'保存设置',exact:true}).click();
-    assert(await page.evaluate(()=>saveNowAsync()));await page.reload();await page.waitForFunction(()=>window.__northBootReady);
+    assert(await page.evaluate(()=>saveNowAsync()));await page.goto(page.url().split('?')[0]);await page.waitForFunction(()=>window.__northBootReady);
     await page.evaluate(()=>{S.me.locked=false;document.getElementById('gate')?.remove();renderLockScreen();openSettings('code');});
     assert.equal(await page.locator('#code_'+field).inputValue(),'');
     if(field!=='max')assert.equal(await page.evaluate(()=>codeModelConfig().enabled),false);
@@ -505,7 +564,7 @@ try{parent.document.body.dataset.stolen="yes"}catch(e){document.body.dataset.par
    await page.locator('#code_enabled').uncheck();await page.getByRole('button',{name:'保存设置',exact:true}).click();
    assert.equal(await page.evaluate(()=>codeTaskPrompt(S.contacts[0])),'');
    const offProof=await page.evaluate(async()=>{const original=fetchT;let calls=0;fetchT=async()=>{calls++;throw new Error('不应发请求');};try{await codeModelRequest([{role:'user',content:'不应调用'}]);return false;}catch(_){return calls===0;}finally{fetchT=original;}});assert(offProof);
-   assert(await page.evaluate(()=>saveNowAsync()));await page.reload();await page.waitForFunction(()=>window.__northBootReady);await page.evaluate(()=>{S.me.locked=false;document.getElementById('gate')?.remove();renderLockScreen();openSettings('code');});assert.equal(await page.locator('#code_enabled').isChecked(),false);
+   assert(await page.evaluate(()=>saveNowAsync()));await page.goto(page.url().split('?')[0]);await page.waitForFunction(()=>window.__northBootReady);await page.evaluate(()=>{S.me.locked=false;document.getElementById('gate')?.remove();renderLockScreen();openSettings('code');});assert.equal(await page.locator('#code_enabled').isChecked(),false);
    await page.locator('#code_enabled').check();await page.getByRole('button',{name:'保存设置',exact:true}).click();
    assert.equal(await page.evaluate(()=>JSON.stringify(S.settings.chat)),originalCodeRoleRoute);
    await page.locator('#code_key').fill('');await page.locator('#code_base').fill('https://api.deepseek.com');await page.locator('#code_model').fill('deepseek-v4-pro');

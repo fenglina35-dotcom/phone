@@ -1,3 +1,135 @@
+/* CHRISTMAS_COUPLE_TREE_V1：只给情侣空间绑定的角色，模型亲自生成祝福。 */
+const _christmasFlights=new Map(),_christmasRetryAt=new Map();
+function christmasDay(now){
+  const d=new Date(now==null?Date.now():now);
+  return d.getMonth()===11&&d.getDate()===25?d.getFullYear()+'-12-25':'';
+}
+function christmasContext(now,replay){
+  const d=new Date(now==null?Date.now():now),date=christmasDay(+d),couple=S.couple,cid=couple&&couple.cid,c=cid&&getC(cid),aid=actId();
+  if(!c||c.deleted||c.blocked||!cid||typeof isMain==='function'&&!isMain()||typeof gateOK==='function'&&!gateOK())return null;
+  if(!replay&&!date)return null;
+  const day=date||d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return {owner:S,couple,contact:c,cid,aid,date:day,year:d.getFullYear(),replay:replay||null,key:replay?'christmas_replay_'+aid+'_'+cid+'_'+replay.id:'christmas_'+d.getFullYear()+'_'+aid+'_'+cid,lane:aid+'|'+cid};
+}
+function christmasContextValid(ctx){
+  if(!ctx||S!==ctx.owner||actId()!==ctx.aid||S.couple!==ctx.couple||S.couple.cid!==ctx.cid||getC(ctx.cid)!==ctx.contact||ctx.contact.deleted||ctx.contact.blocked)return false;
+  if(!ctx.replay)return christmasDay()===ctx.date;
+  const last=(msgs(ctx.cid)||[]).filter(m=>m&&m.role==='user').slice(-1)[0];
+  return last===ctx.replay&&String(last.content||'').includes('圣诞节快乐');
+}
+function christmasGreetingLines(reply){
+  const raw=String(reply||'');if(/<!doctype|<html[\s>]/i.test(raw))return [];
+  return splitBubbles(raw).map(line=>String(line||'').replace(/[\[【](?:心情值|心情|内心|记住|送礼|红包|转账|闹钟|来电|联网|文件|保持安静)(?:[|｜:：][^\]】]*)?[\]】]/g,'').trim()).filter(line=>line&&!/^\x60\x60\x60|^\[\//.test(line)&&!(typeof CTLLEAK!=='undefined'&&CTLLEAK.test(line))).slice(0,6);
+}
+async function christmasGreetingRequest(ctx){
+  const c=ctx.contact,me=String(S.me&&S.me.name||'对方');
+  const history=(typeof lastRounds==='function'?lastRounds(msgs(ctx.cid),Math.min(12,+S.settings.hist||12)):msgs(ctx.cid).slice(-24)).filter(m=>m&&(m.type==='text'||m.type==='voice')&&['user','assistant'].includes(m.role)&&m.content).map(m=>({role:m.role,content:String(m.content).slice(-6000)}));
+  const note='[情侣圣诞祝福'+(ctx.replay?'重温':'')+'｜真实事实：'+(ctx.replay?'现在真实日期是'+ctx.date+'。'+me+'刚在当前消息里说出了“圣诞节快乐”，主动想与你重温圣诞祝福；这不表示今天就是12月25日。':'今天真实日期是'+ctx.date+'，是圣诞节。')+'你是情侣空间里与'+me+'绑定的恋人。请你本人结合基础人设、你们的关系、共同记忆和最近的对话，自由发挥只属于你们的圣诞祝福，可以分成一至三条；不要套固定台词，不用复述日期，不要扮演旁白或提系统。你实际送出的是一份可打开播放、可填双方名字的圣诞树HTML文件，祝福发完后文件卡片会真实附在最后，可以自然提到这份礼物。只写你要对恋人说的话，不要编写代码，不要输出工具标签，不要声称送出了其他未执行的礼物、红包或转账。]';
+  return chatAPI([{role:'system',content:buildSystem(c)},...history,{role:'user',content:note}],{diagnosticFeatureKey:'christmas_tree',independentRoleModel:true,allowSessionModel:true,routeIndex:typeof roleChatRouteIndex==='function'?roleChatRouteIndex(c):0,aux:c.model==='aux',complete:true,max:900,roleReplyLanguageGuard:true});
+}
+async function christmasDeliver(ctx){
+  const list=msgs(ctx.cid),prior=(S._calFired||{})[ctx.key],created=[];let flagged=false;
+  try{
+    const content=await christmasGreetingRequest(ctx);
+    if(!christmasContextValid(ctx))return false;
+    const lines=christmasGreetingLines(content);if(!lines.length)throw new Error('empty-christmas-greeting');
+    if((S._calFired||{})[ctx.key]||list.some(m=>m&&m._christmasEvent===ctx.key))return false;
+    const at=Date.now();
+    lines.forEach((content,i)=>created.push({id:uid(),role:'assistant',type:'text',content,time:at+i,_christmasEvent:ctx.key}));
+    created.push({id:uid(),role:'assistant',type:'file',name:'我们的圣诞树.html',format:'HTML',time:at+created.length,_christmasEvent:ctx.key,christmasTree:{version:1,year:ctx.year,roleId:ctx.cid,accountId:ctx.aid}});
+    list.push(...created);S._calFired=S._calFired||{};S._calFired[ctx.key]=ctx.date;flagged=true;
+    if(!await persistWechatMessagesNow())throw new Error('christmas-save-failed');
+    if(S===ctx.owner&&actId()===ctx.aid){created.forEach(m=>notifyIncoming(ctx.contact,m));if(cur().p==='chat'&&cur().id===ctx.cid)refreshChatMessages(ctx.cid);else if(cur().p==='wechat')render();}
+    _christmasRetryAt.delete(ctx.key);return true;
+  }catch(_){
+    const ids=new Set(created.map(m=>m.id));for(let i=list.length-1;i>=0;i--)if(ids.has(list[i]&&list[i].id))list.splice(i,1);
+    if(flagged&&ctx.owner._calFired&&ctx.owner._calFired[ctx.key]===ctx.date){if(prior===undefined)delete ctx.owner._calFired[ctx.key];else ctx.owner._calFired[ctx.key]=prior;}
+    _christmasRetryAt.set(ctx.key,Date.now()+60000);return false;
+  }
+}
+async function christmasTick(replay){
+  const ctx=christmasContext(Date.now(),replay);
+  if(!ctx||!christmasContextValid(ctx)||typeof document!=='undefined'&&document.hidden||(S._calFired||{})[ctx.key]||msgs(ctx.cid).some(m=>m&&m._christmasEvent===ctx.key)||Date.now()<(_christmasRetryAt.get(ctx.key)||0))return false;
+  const flight=_christmasFlights.get(ctx.lane);
+  if(flight){if(flight.key===ctx.key)return flight.promise;await flight.promise;if(!christmasContextValid(ctx))return false;return christmasTick(replay);}
+  if(typeof replyGenerationBusy==='function'&&replyGenerationBusy(ctx.cid,ctx.aid)||typeof _call!=='undefined'&&_call||typeof wxLoginActive==='function'&&wxLoginActive())return false;
+  const job={key:ctx.key,promise:null};
+  job.promise=christmasDeliver(ctx).finally(()=>{if(_christmasFlights.get(ctx.lane)===job)_christmasFlights.delete(ctx.lane);});
+  _christmasFlights.set(ctx.lane,job);return job.promise;
+}
+function christmasReplayRequest(id,aid){
+  if(actId()!==aid||!S.couple||S.couple.cid!==id)return null;
+  const last=(msgs(id)||[]).slice(-1)[0];
+  if(!last||last.role!=='user'||!['text','voice'].includes(last.type)||!last.id||!String(last.content||'').includes('圣诞节快乐'))return null;
+  const ctx=christmasContext(Date.now(),last);
+  return ctx&&!(S._calFired||{})[ctx.key]?ctx:null;
+}
+async function christmasReplayRun(ctx){
+  const started=Date.now();
+  while(christmasContextValid(ctx)&&typeof replyGenerationBusy==='function'&&replyGenerationBusy(ctx.cid,ctx.aid)&&Date.now()-started<180000)await new Promise(resolve=>setTimeout(resolve,250));
+  if(!christmasContextValid(ctx))return false;
+  return christmasTick(ctx.replay);
+}
+
+function christmasReplaySchedule(id,aid,onDone){
+  const ctx=christmasReplayRequest(id,aid);if(!ctx)return false;
+  const finish=ok=>{if(typeof onDone==='function')try{onDone(ok);}catch(_){}if(!ok&&S===ctx.owner&&actId()===aid)toast('这份圣诞祝福暂未送达，可以稍后再说一次圣诞节快乐');};
+  Promise.resolve(christmasReplayRun(ctx)).then(finish,()=>finish(false));return true;
+}
+
+function christmasTreeSummary(m){return '圣诞树互动HTML文件：已经真实送出，打开可填写双方名字、选择粉色、蓝色、绿色、白色并播放高清星光动画与玻璃弹跳声。代码为内置资源，不需要重新编写或重新发送。';}
+let _christmasTemplatePromise=null;
+function christmasTemplateRead(){
+  if(location.protocol!=='file:')return fetchT('christmas-tree.html',{cache:'no-cache'},20000).then(response=>{if(!response.ok)throw new Error('christmas-asset-unavailable');return response.text();});
+  // WKWebView 的 file 页面不能依赖 fetch(file:)；从同包受信HTML读取，沿用原生只读资源权限。
+  return new Promise((resolve,reject)=>{
+    const frame=document.createElement('iframe'),token=uid();
+    frame.hidden=true;frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('aria-hidden','true');
+    const cleanup=()=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();};
+    const receive=event=>{const data=event.data;if(event.source!==frame.contentWindow||!data||data.type!=='christmas-tree-source-v1'||data.token!==token||typeof data.html!=='string')return;cleanup();resolve(data.html);};
+    const timer=setTimeout(()=>{cleanup();reject(new Error('christmas-asset-timeout'));},20000);
+    window.addEventListener('message',receive);
+    frame.src='christmas-tree.html?christmas-source='+encodeURIComponent(token);
+    document.body.appendChild(frame);
+  });
+}
+
+async function christmasTreeDocument(m){
+  if(!m||!m.christmasTree||m.christmasTree.version!==1)throw new Error('这张圣诞树卡片不可用');
+  if(!_christmasTemplatePromise)_christmasTemplatePromise=christmasTemplateRead().catch(error=>{_christmasTemplatePromise=null;throw error;});
+  const template=await _christmasTemplatePromise,doc=new DOMParser().parseFromString(template,'text/html'),defaults=doc.createElement('script');
+  defaults.id='christmas-defaults';defaults.type='application/json';
+  defaults.textContent=JSON.stringify({embeddedPlayer:true}).replace(/</g,'\\u003c');
+  doc.head.prepend(defaults);
+  return codeFileDocument('<!doctype html>\n'+doc.documentElement.outerHTML);
+}
+async function christmasTreeOpen(cid,mid){
+  const owner=S,aid=actId(),m=chatFileFind(cid,mid);if(!m||!m.christmasTree)return;
+  try{
+    const html=await christmasTreeDocument(m);
+    if(S!==owner||actId()!==aid||chatFileFind(cid,mid)!==m)return;
+    if(typeof privateNativeAppOn==='function'&&privateNativeAppOn()){
+      const result=await window.SmallPhoneNative.request('code.game.open',{name:m.name,html,hideTitleBar:true});
+      if(!result||!result.opened)throw new Error('圣诞树窗口暂未打开');
+      return;
+    }
+    if(!document.getElementById('christmas-player-style')){const style=document.createElement('style');style.id='christmas-player-style';style.textContent='#modal:has(#christmas_runtime){position:fixed!important;inset:0!important;width:100vw!important;max-width:none!important;height:100dvh!important;padding:0!important;align-items:stretch!important;z-index:2147483000!important}#modalSheet:has(#christmas_runtime){width:100%!important;max-width:none!important;height:100dvh!important;max-height:100dvh!important;padding:0!important;border:0!important;box-sizing:border-box!important;box-shadow:none!important;border-radius:0!important;overflow:hidden!important;background:#000!important}';document.head.appendChild(style);}
+    openModal('<iframe id="christmas_runtime" title="我们的圣诞树" sandbox="allow-scripts" referrerpolicy="no-referrer" allow="camera \'none\'; microphone \'none\'; geolocation \'none\'; autoplay" style="display:block;width:100%;height:100dvh;border:0;background:#000"></iframe>');
+    const frame=document.getElementById('christmas_runtime'),box=frame&&frame.parentElement;
+    if(box){
+      const cleanup=()=>{window.removeEventListener('message',receive);observer.disconnect();};
+      const receive=event=>{if(event.source===frame.contentWindow&&event.data&&event.data.type==='christmas-tree-close-v1'&&S===owner&&actId()===aid)closeModal();};
+      const observer=new MutationObserver(()=>{if(!frame.isConnected)cleanup();});
+      observer.observe(box,{childList:true});window.addEventListener('message',receive);frame.srcdoc=html;
+    }
+  }catch(_){toast('圣诞树暂未打开，请稍后再点这张卡片');}
+}
+async function christmasTreeSave(cid,mid){
+  const owner=S,aid=actId(),m=chatFileFind(cid,mid);
+  try{const html=await christmasTreeDocument(m);if(S!==owner||actId()!==aid)return;downloadBlob(new Blob([html],{type:'text/html;charset=utf-8'}),m.name||'我们的圣诞树.html');}
+  catch(_){toast('圣诞树文件暂未加载，请稍后再试');}
+}
+
 async function holidayGreet(id,hol){if(roleOnlineProactiveBlocked(id))return false;const c=getC(id);try{let sent=0;
   const content=await chatAPI([{role:'system',content:buildSystem(c)},{role:'user',content:'[系统：今天是'+hol+'，请你给'+S.me.name+'发一句节日祝福，并单独一行 [红包|金额|祝福语] 发个应景红包——金额走心、用有寓意的吉利数（如 520、1314、521、188、888 或跟'+hol+'相关的数字），别太小气。]'}]);
   if(roleOnlineProactiveBlocked(id))return false;
