@@ -107,7 +107,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    assert.match(rejected.detail,finishReason==='stop'?/指令包含分页请求，未提交工具/:/指令未正常结束，未提交工具/);
    assert.equal(session.session,null);assert.equal(modelWork.length,0);
    }
-   const preparation=page.evaluate(async()=>{
+   const prepared=await page.evaluate(async()=>{
     const role=getC(testId);role.persona='完整长人设资料。'.repeat(4000)+'PERSONA-END';
     window.neteaseOriginalMessages=[{role:'system',content:buildSystem(role)},{role:'user',content:'完整原上下文。'.repeat(3000)+'HISTORY-END'},{role:'assistant',content:'原角色上次回复'},{role:'user',content:'我想听歌，陪我去网易云一起听吧。'}];
     window.neteaseModelRequests=[];const previous=fetchT;
@@ -120,11 +120,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     const answer=await chatAPI(neteaseOriginalMessages,{mcpContext:neteaseContext,aux:false,max:9000,complete:true});
     return{answer,count:neteaseModelRequests.length,fullContext:neteaseModelRequests.every(body=>JSON.stringify(body.messages.slice(0,neteaseOriginalMessages.length))===JSON.stringify(neteaseOriginalMessages)),outputBudget:neteaseModelRequests.map(body=>body.max_tokens),trace:msgs(testId).at(-1)._mcpTrace};
    });
-   const approval=page.getByRole('button',{name:'允许本次',exact:true});
-   await approval.waitFor();
-   assert.equal(session.session,null);
-   await approval.click();
-   const prepared=await preparation;
+   assert.equal(await page.locator('.mcp-approval').count(),0);
    assert.equal(prepared.count,2);assert.equal(prepared.fullContext,true);assert.deepEqual(prepared.outputBudget,[9000,9000]);
    assert.equal(prepared.trace.modelRequests,2);assert.equal(prepared.trace.modelRequestLimit,2);
    assert.match(prepared.answer,/等你/);assert.equal(session.session.listening.phase,'waiting');assert.equal(modelWork.length,0);
@@ -144,11 +140,43 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    for(const width of [320,390,430]){
     await page.setViewportSize({width,height:900});await page.evaluate(()=>{go('mcp');NorthNeteaseApp.open();});
     assert.equal(await page.getByLabel('陪你听的角色',{exact:true}).count(),1);
+    const actions=page.locator('.netease-actions');
+    assert.deepEqual(await actions.getByRole('button').allTextContents(),['准备陪听','角色登录','同步对话','结束一起听','断开连接']);
+    const image=page.locator('.netease-heading img');
+    assert(await image.evaluate(img=>img.complete&&img.naturalWidth===60&&img.src===MCPTools.icon('netease-private')));
+    const layout=await actions.evaluate(grid=>{
+     const area=grid.getBoundingClientRect();
+     return [...grid.querySelectorAll('button')].map(btn=>{
+      const r=btn.getBoundingClientRect();return {width:btn.offsetWidth,height:btn.offsetHeight,
+       inside:r.left>=area.left-1&&r.right<=area.right+1,overflows:btn.scrollWidth>btn.clientWidth+1};
+     });
+    });
+    assert(layout.every(btn=>btn.width>=90&&btn.height>=44&&btn.inside&&!btn.overflows),JSON.stringify({width,layout}));
     const fit=await page.evaluate(()=>{const box=document.getElementById('modalSheet'),field=document.getElementById('netease-url'),r=field.getBoundingClientRect();return{width:innerWidth,right:r.right,left:r.left,scroll:box.scrollWidth,client:box.clientWidth};});
     assert(fit.left>=0&&fit.right<=fit.width+1&&fit.scroll<=fit.client+1,JSON.stringify(fit));
     await page.getByRole('button',{name:'关闭',exact:true}).last().click();
    }
-   await page.evaluate(()=>NorthNeteaseApp.manual('end'));
+   const stopped = await page.evaluate(async()=>{
+    const role=getC(testId),source={id:'netease-voice-stop',role:'user',type:'voice',content:'那就先不听了。',time:Date.now()};
+    msgs(testId).push(source);
+    const context=MCPTools.chatContext(testId,()=>true,source);
+    if(!context)throw Error('语音转写没有识别为退出请求');
+    let calls=0;const previous=fetchT;
+    fetchT=async (url,opt)=>{
+     if(!String(url).startsWith('https://fake.invalid/'))return previous(url,opt);
+     calls++;
+     const body=JSON.parse(opt.body);
+     if(!body.messages.some(row=>row.content.includes('"phase":"ended"')))throw Error('退出回执尚未生成');
+     return Response.json({choices:[{message:{content:'好，我已经退出一起听了。'},finish_reason:'stop'}]});
+    };
+    try{
+     const reply=await chatAPI([{role:'system',content:buildSystem(role)},{role:'user',content:msgToText(source)}],{mcpContext:context});
+     return {calls,reply,tool:source._mcpTrace?.steps.at(-1)?.tool};
+    }finally{fetchT=previous;}
+   });
+   assert.equal(stopped.calls,1);
+   assert.equal(stopped.tool,'netease_listen_end');
+   assert.match(stopped.reply,/已经退出/);
    assert(await page.evaluate(()=>buildSystem(getC(testId)).includes('这次网易云一起听已经结束')));
    assert.equal(session.session.snapshot.modelPlan,undefined);
    await page.evaluate(()=>{go('mcp');NorthNeteaseApp.open();});

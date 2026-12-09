@@ -52,6 +52,7 @@ test('private NetEase companion keeps one role, delayed songs, saved receipts an
  assert(client.includes('PRIVATE_NETEASE_DIRECT_TURN_V1'));
  assert(client.includes('PRIVATE_NETEASE_START_TRAILER_V1'));
  assert(client.includes('PRIVATE_NETEASE_MANUAL_START_V1'));
+ assert(client.includes('PRIVATE_NETEASE_SPOKEN_STOP_V1'));
  assert(read(PRIVATE).includes('NorthNeteaseApp.roleReply(messages,ctx'));
  assert(read(PRIVATE).includes('PRIVATE_NETEASE_RECEIPT_REASON_V1'));
  assert(read(PRIVATE).includes('PRIVATE_NETEASE_AUDIO_FOCUS_V1'));
