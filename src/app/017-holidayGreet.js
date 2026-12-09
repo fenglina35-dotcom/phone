@@ -25,7 +25,7 @@ async function christmasGreetingRequest(ctx){
   const c=ctx.contact,me=String(S.me&&S.me.name||'对方');
   const history=(typeof lastRounds==='function'?lastRounds(msgs(ctx.cid),Math.min(12,+S.settings.hist||12)):msgs(ctx.cid).slice(-24)).filter(m=>m&&(m.type==='text'||m.type==='voice')&&['user','assistant'].includes(m.role)&&m.content).map(m=>({role:m.role,content:String(m.content).slice(-6000)}));
   const note='[情侣圣诞祝福'+(ctx.replay?'重温':'')+'｜真实事实：'+(ctx.replay?'现在真实日期是'+ctx.date+'。'+me+'刚在当前消息里说出了“圣诞节快乐”，主动想与你重温圣诞祝福；这不表示今天就是12月25日。':'今天真实日期是'+ctx.date+'，是圣诞节。')+'你是情侣空间里与'+me+'绑定的恋人。请你本人结合基础人设、你们的关系、共同记忆和最近的对话，自由发挥只属于你们的圣诞祝福，可以分成一至三条；不要套固定台词，不用复述日期，不要扮演旁白或提系统。你实际送出的是一份可打开播放、可填双方名字的圣诞树HTML文件，祝福发完后文件卡片会真实附在最后，可以自然提到这份礼物。只写你要对恋人说的话，不要编写代码，不要输出工具标签，不要声称送出了其他未执行的礼物、红包或转账。]';
-  return chatAPI([{role:'system',content:buildSystem(c)},...history,{role:'user',content:note}],{diagnosticFeatureKey:'christmas_tree',independentRoleModel:true,allowSessionModel:true,routeIndex:typeof roleChatRouteIndex==='function'?roleChatRouteIndex(c):0,aux:c.model==='aux',complete:true,max:900,roleReplyLanguageGuard:true});
+  return chatAPI([{role:'system',content:buildSystem(c)},...history,{role:'user',content:note}],{diagnosticFeatureKey:'christmas_tree',independentRoleModel:true,allowSessionModel:true,routeIndex:typeof roleChatRouteIndex==='function'?roleChatRouteIndex(c):0,aux:c.model==='aux',complete:true,diagnosticRoleId:ctx.cid,diagnosticChannel:'wechat',roleReplyLanguageGuard:true});
 }
 async function christmasDeliver(ctx){
   const list=msgs(ctx.cid),prior=(S._calFired||{})[ctx.key],created=[];let flagged=false;
@@ -41,20 +41,40 @@ async function christmasDeliver(ctx){
     if(!await persistWechatMessagesNow())throw new Error('christmas-save-failed');
     if(S===ctx.owner&&actId()===ctx.aid){created.forEach(m=>notifyIncoming(ctx.contact,m));if(cur().p==='chat'&&cur().id===ctx.cid)refreshChatMessages(ctx.cid);else if(cur().p==='wechat')render();}
     _christmasRetryAt.delete(ctx.key);return true;
-  }catch(_){
+  }catch(error){
+    ctx.failureMessage=error&&error.code==='reasoning-budget'?'圣诞祝福没有生成正文：当前模型的思考用完了回复额度，请在网络连接中调高这条线路的回复长度后重试。':'这份圣诞祝福暂未送达，可以稍后再说一次圣诞节快乐';
     const ids=new Set(created.map(m=>m.id));for(let i=list.length-1;i>=0;i--)if(ids.has(list[i]&&list[i].id))list.splice(i,1);
     if(flagged&&ctx.owner._calFired&&ctx.owner._calFired[ctx.key]===ctx.date){if(prior===undefined)delete ctx.owner._calFired[ctx.key];else ctx.owner._calFired[ctx.key]=prior;}
-    _christmasRetryAt.set(ctx.key,Date.now()+60000);return false;
+    _christmasRetryAt.set(ctx.key,{until:Date.now()+60000,message:ctx.failureMessage});return false;
   }
+}
+/* CHRISTMAS_CONFIGURED_BUDGET_V1：沿用角色线路的输出额度，等待状态与真实请求同生共灭。 */
+function christmasGenerationBusy(id,aid){
+  const job=_christmasFlights.get((aid||actId())+'|'+id);
+  return !!(job&&christmasContextValid(job.ctx));
+}
+function christmasTypingHTML(id){
+  if(!christmasGenerationBusy(id,actId()))return '';
+  return '<div id="typing" data-christmas-event="'+esc(_christmasFlights.get(actId()+'|'+id).key)+'"></div>';
+}
+function christmasTyping(ctx,on){
+  if(typeof document==='undefined'||typeof document.getElementById!=='function')return;
+  const old=document.getElementById('typing');
+  if(!on){if(old&&old.dataset.christmasEvent===ctx.key)old.remove();}
+  else if(christmasContextValid(ctx)&&cur().p==='chat'&&cur().id===ctx.cid&&!old){
+    const box=document.getElementById('chatbg');
+    if(box){const node=document.createElement('div');node.id='typing';node.dataset.christmasEvent=ctx.key;box.appendChild(node);}
+  }
+  if(typeof replyGenerationRefresh==='function')replyGenerationRefresh(ctx.cid,ctx.aid);
 }
 async function christmasTick(replay){
   const ctx=christmasContext(Date.now(),replay);
-  if(!ctx||!christmasContextValid(ctx)||typeof document!=='undefined'&&document.hidden||(S._calFired||{})[ctx.key]||msgs(ctx.cid).some(m=>m&&m._christmasEvent===ctx.key)||Date.now()<(_christmasRetryAt.get(ctx.key)||0))return false;
+  if(!ctx||!christmasContextValid(ctx)||typeof document!=='undefined'&&document.hidden||(S._calFired||{})[ctx.key]||msgs(ctx.cid).some(m=>m&&m._christmasEvent===ctx.key)||Date.now()<((_christmasRetryAt.get(ctx.key)||{}).until||0))return false;
   const flight=_christmasFlights.get(ctx.lane);
   if(flight){if(flight.key===ctx.key)return flight.promise;await flight.promise;if(!christmasContextValid(ctx))return false;return christmasTick(replay);}
   if(typeof replyGenerationBusy==='function'&&replyGenerationBusy(ctx.cid,ctx.aid)||typeof _call!=='undefined'&&_call||typeof wxLoginActive==='function'&&wxLoginActive())return false;
-  const job={key:ctx.key,promise:null};
-  job.promise=christmasDeliver(ctx).finally(()=>{if(_christmasFlights.get(ctx.lane)===job)_christmasFlights.delete(ctx.lane);});
+  const job={key:ctx.key,ctx,promise:null};
+  job.promise=Promise.resolve().then(()=>{christmasTyping(ctx,true);return christmasDeliver(ctx);}).finally(()=>{if(_christmasFlights.get(ctx.lane)===job)_christmasFlights.delete(ctx.lane);christmasTyping(ctx,false);});
   _christmasFlights.set(ctx.lane,job);return job.promise;
 }
 function christmasReplayRequest(id,aid){
@@ -65,15 +85,16 @@ function christmasReplayRequest(id,aid){
   return ctx&&!(S._calFired||{})[ctx.key]?ctx:null;
 }
 async function christmasReplayRun(ctx){
+  const flight=_christmasFlights.get(ctx.lane);if(flight&&flight.key===ctx.key)return flight.promise;
   const started=Date.now();
   while(christmasContextValid(ctx)&&typeof replyGenerationBusy==='function'&&replyGenerationBusy(ctx.cid,ctx.aid)&&Date.now()-started<180000)await new Promise(resolve=>setTimeout(resolve,250));
   if(!christmasContextValid(ctx))return false;
-  return christmasTick(ctx.replay);
+  const ok=await christmasTick(ctx.replay);const failure=_christmasRetryAt.get(ctx.key);if(failure&&typeof failure==='object')ctx.failureMessage=failure.message;return ok;
 }
 
 function christmasReplaySchedule(id,aid,onDone){
   const ctx=christmasReplayRequest(id,aid);if(!ctx)return false;
-  const finish=ok=>{if(typeof onDone==='function')try{onDone(ok);}catch(_){}if(!ok&&S===ctx.owner&&actId()===aid)toast('这份圣诞祝福暂未送达，可以稍后再说一次圣诞节快乐');};
+  const finish=ok=>{if(typeof onDone==='function')try{onDone(ok);}catch(_){}if(!ok&&christmasContextValid(ctx))toast(ctx.failureMessage||'这份圣诞祝福暂未送达，可以稍后再说一次圣诞节快乐',6000);};
   Promise.resolve(christmasReplayRun(ctx)).then(finish,()=>finish(false));return true;
 }
 

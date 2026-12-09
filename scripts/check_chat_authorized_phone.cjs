@@ -99,9 +99,37 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    await frame.getByRole('button',{name:'返回聊天'}).tap();await page.locator('#christmas_runtime').waitFor({state:'detached'});
    await page.clock.setFixedTime(new Date(2026,11,26,0,0,0));assert.equal(await page.evaluate(()=>christmasTick()),false);
    await page.clock.setFixedTime(new Date(2026,11,8,12,0,0));
-   await page.evaluate(()=>{window.christmasRealRemarkNote=hisRemarkDiscoveryNote;hisRemarkDiscoveryNote=()=> '[其他真实事件提示]';document.getElementById('cinput').value='亲爱的，圣诞节快乐，今晚想和你一起看星星';sendText(testId);});
-   await page.waitForFunction(()=>msgs(testId).filter(m=>m.type==='file'&&m.christmasTree).length===2);
+   await page.evaluate(()=>{
+    window.christmasRealRemarkNote=hisRemarkDiscoveryNote;hisRemarkDiscoveryNote=()=> '[其他真实事件提示]';
+    const prior=fetchT;window.christmasHttp=[];window.christmasHttpMode='hold';
+    fetchT=async(url,opt,ms)=>{
+     const body=opt?.body?JSON.parse(opt.body):null;
+     if(body?.messages?.some(m=>typeof m.content==='string'&&m.content.includes('[情侣圣诞祝福'))){
+      christmasHttp.push(body);
+      if(christmasHttpMode==='hold')await new Promise(resolve=>window.christmasHttpRelease=resolve);
+      if(body.max_tokens<4096||christmasHttpMode==='budget-error')return{ok:true,status:200,json:async()=>({choices:[{message:{content:'<think>fixture reasoning only</think>'},finish_reason:'length'}]})};
+     }
+     return prior(url,opt,ms);
+    };
+    document.getElementById('cinput').value='亲爱的，圣诞节快乐，今晚想和你一起看星星';sendText(testId);
+   });
+   await page.waitForFunction(()=>christmasHttp.length===1);
+   assert.equal(await page.evaluate(()=>christmasHttp[0].max_tokens),9000,'configured route output budget reaches actual HTTP');
+   assert(await page.locator('.wx-title-typing').isVisible(),'Christmas request shows typing while HTTP is pending');
+   assert(await page.evaluate(()=>replyGenerationBusy(testId,actId())),'manual retry cannot duplicate the pending request');
+   await page.evaluate(()=>{refreshChatMessages(testId);openChat(testId);});
+   assert(await page.locator('.wx-title-typing').isVisible(),'reopening the chat preserves real pending state');
+   await page.evaluate(()=>christmasHttpRelease());
+   await page.waitForFunction(()=>msgs(testId).filter(m=>m.type==='file'&&m.christmasTree).length===2&&!replyGenerationBusy(testId,actId()));
+   assert.equal(await page.locator('#typing').count(),0,'successful delivery releases typing');
    const holidayRequests=await page.evaluate(()=>testCalls.map(x=>({christmas:(x.messages||[]).some(m=>typeof m.content==='string'&&m.content.includes('[情侣圣诞祝福'))})));assert.equal(holidayRequests.filter(x=>x.christmas).length,2,'one holiday request per event');
+   await page.evaluate(()=>{christmasHttpMode='budget-error';document.getElementById('cinput').value='圣诞节快乐';sendText(testId);});
+   await page.waitForFunction(()=>christmasHttp.length===2&&!replyGenerationBusy(testId,actId())&&document.getElementById('toast').classList.contains('show'));
+   assert((await page.locator('#toast').innerText()).includes('思考用完了回复额度'),'model budget failure is visible and specific');
+   assert.equal(await page.evaluate(()=>msgs(testId).filter(m=>m.christmasTree).length),2,'failed response cannot fabricate a gift or mark success');
+   assert.equal(await page.locator('#typing').count(),0,'failed request releases typing');
+   await page.evaluate(()=>{christmasHttpMode='normal';fixtureRaw='\u6211\u5728\uff0c\u7ee7\u7eed\u6162\u6162\u804a\u3002';hisRemarkDiscoveryNote=christmasRealRemarkNote;document.getElementById('cinput').value='普通聊天继续';sendText(testId);if(manualReplySceneOn('wechat'))manualReply(testId);});
+   await page.waitForFunction(()=>msgs(testId).at(-1)?.role==='assistant'&&!replyGenerationBusy(testId,actId()));
    const count=await page.evaluate(()=>msgs(testId).length);
    await page.evaluate(()=>{pushMsg(testId,{id:uid(),role:'user',type:'text',content:'圣诞快乐',time:Date.now()});window.partialRequest=christmasReplayRequest(testId,actId());});
    assert.equal(await page.evaluate(()=>partialRequest),null);assert.equal(await page.evaluate(()=>msgs(testId).length),count+1);

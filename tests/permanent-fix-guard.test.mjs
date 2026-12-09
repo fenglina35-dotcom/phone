@@ -2421,7 +2421,7 @@ test('joint memory carries role-selected queries, exact originals and numbered c
 test('couple Christmas egg keeps both bundled players, exact keyword replay and real-model delivery',()=>{
  for(const p of ['',PRIVATE_DIR]){
   const s=read(p+'app.js'),html=read(p+'christmas-tree.html');
-  for(const marker of ['CHRISTMAS_COUPLE_TREE_V1','christmasGreetingRequest','christmasTemplateRead','christmasReplayRun'])assert(s.includes(marker),p+marker);
+  for(const marker of ['CHRISTMAS_COUPLE_TREE_V1','CHRISTMAS_CONFIGURED_BUDGET_V1','christmasGreetingRequest','christmasTemplateRead','christmasReplayRun'])assert(s.includes(marker),p+marker);
   assert(s.includes("includes('圣诞节快乐')"));
   for(const marker of ['柔波漫光','maxRenderHeight: 2160','christmas-defaults','christmas-tree-source-v1','glass','sceneBack','CHRISTMAS_MANUAL_NAME_ORDER_V1','CHRISTMAS_SOFT_FOCUS_EXIT_V1'])assert(html.includes(marker),p+marker);
   assert(!html.includes('North')&&!html.includes('Claude'),'shared assets never embed private names');

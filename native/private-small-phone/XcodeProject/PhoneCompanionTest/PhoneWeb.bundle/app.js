@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1974'){
+if(window.__NORTH_SHELL_BUILD__!=='1975'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -646,7 +646,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1974 · 情侣圣诞树节日彩蛋';
+const APP_VER='v1975 · 圣诞祝福回复额度与等待状态修复';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -4530,7 +4530,7 @@ function appendChatHTML(cb,html,opt){if(!cb||!html)return null;opt=opt||{};const
   if(node&&node.classList&&node.classList.contains('msg')&&opt.animate!==false)node.classList.add('msg-enter');
   if(stick)chatPinBottom(cb);return node;}
 function appendChatMessageHTML(id,c,m,opt){const cb=$('#chatbg');if(!cb||!m)return null;const prev=chatPrevVisibleBefore(id,m),html=chatBoundaryHTML(prev,m)+bubbleRow(c,m),node=appendChatHTML(cb,html,opt||{});refreshChatMood(id);roleReadRefresh(id);return node;}
-function chatMessageListHTML(id,c){const all=msgs(id).filter(m=>!(m.type==='ticket'&&m.trip&&m.trip.taxiV2&&typeof NorthTravelTaxi!=='undefined'&&!NorthTravelTaxi.visible(NorthTravelTaxi.current(m.trip)))&&!(m.type==='ticket'&&(m.trip&&m.trip.concertV2)&&typeof NorthConcertBooking!=='undefined'&&!NorthConcertBooking.visible(NorthConcertBooking.current(m.trip)))&&!(m.type==='ticket'&&m.trip&&m.trip.railV2&&typeof NorthTrainBooking!=='undefined'&&!NorthTrainBooking.visible(NorthTrainBooking.current(m.trip)))&&!m._call&&!(m.type==='ticket'&&m.trip&&m.trip.flightV2&&typeof NorthFlightBooking!=='undefined'&&!NorthFlightBooking.visible(NorthFlightBooking.current(m.trip))));all.forEach(m=>{if(!m.id)m.id=uid();});const renderLimit=CHAT_RENDER_LIMIT+(_chatRenderExtra[id]||0),skipped=Math.max(0,all.length-renderLimit),list=skipped?all.slice(skipped):all;let body=skipped?`<div class="tstamp"><span onclick="showOlderChat('${id}')" style="cursor:pointer">加载更早 ${Math.min(CHAT_RENDER_LIMIT,skipped)} 条 · 还剩 ${skipped} 条</span></div>`:'';let prevVisible=null;list.forEach(m=>{if(m._silent)return;body+=chatBoundaryHTML(prevVisible,m);body+=bubbleRow(c,m);if(m._mcpTrace)body+=MCPTools.chatTraceHTML(m,id);prevVisible=m;});return body;}
+function chatMessageListHTML(id,c){const all=msgs(id).filter(m=>!(m.type==='ticket'&&m.trip&&m.trip.taxiV2&&typeof NorthTravelTaxi!=='undefined'&&!NorthTravelTaxi.visible(NorthTravelTaxi.current(m.trip)))&&!(m.type==='ticket'&&(m.trip&&m.trip.concertV2)&&typeof NorthConcertBooking!=='undefined'&&!NorthConcertBooking.visible(NorthConcertBooking.current(m.trip)))&&!(m.type==='ticket'&&m.trip&&m.trip.railV2&&typeof NorthTrainBooking!=='undefined'&&!NorthTrainBooking.visible(NorthTrainBooking.current(m.trip)))&&!m._call&&!(m.type==='ticket'&&m.trip&&m.trip.flightV2&&typeof NorthFlightBooking!=='undefined'&&!NorthFlightBooking.visible(NorthFlightBooking.current(m.trip))));all.forEach(m=>{if(!m.id)m.id=uid();});const renderLimit=CHAT_RENDER_LIMIT+(_chatRenderExtra[id]||0),skipped=Math.max(0,all.length-renderLimit),list=skipped?all.slice(skipped):all;let body=skipped?`<div class="tstamp"><span onclick="showOlderChat('${id}')" style="cursor:pointer">加载更早 ${Math.min(CHAT_RENDER_LIMIT,skipped)} 条 · 还剩 ${skipped} 条</span></div>`:'';let prevVisible=null;list.forEach(m=>{if(m._silent)return;body+=chatBoundaryHTML(prevVisible,m);body+=bubbleRow(c,m);if(m._mcpTrace)body+=MCPTools.chatTraceHTML(m,id);prevVisible=m;});return body+(typeof christmasTypingHTML==='function'?christmasTypingHTML(id):'');}
 function naturalInnerThoughtText(value){if(typeof value!=='string')return'';const text=value.replace(/[\u200B-\u200F\u2060\uFEFF]/g,'').replace(/\s+/g,' ').trim();if(!text||/[\[\]【】<>]/.test(text)||/^(?:null|undefined|none|nan)$/i.test(text)||!text.replace(/[\s.…·，。！？!?、:：;；|｜\-_]/g,''))return'';return text.slice(0,120);}
 function rememberValidInnerThought(c){if(!c)return false;const text=naturalInnerThoughtText(c.innerThought);if(!text||c.innerThoughtLastValid===text)return false;c.innerThoughtLastValid=text;c.innerThoughtLastValidAt=+c.innerThoughtAt||0;return true;}
 function visibleRoleThought(c){if(!wechatNaturalOn())return String(c&&c.mood||'');if(!c)return'';if(rememberValidInnerThought(c)&&typeof save==='function')save(500);return naturalInnerThoughtText(c.innerThought)||naturalInnerThoughtText(c.innerThoughtLastValid);}
@@ -8986,7 +8986,7 @@ async function christmasGreetingRequest(ctx){
   const c=ctx.contact,me=String(S.me&&S.me.name||'对方');
   const history=(typeof lastRounds==='function'?lastRounds(msgs(ctx.cid),Math.min(12,+S.settings.hist||12)):msgs(ctx.cid).slice(-24)).filter(m=>m&&(m.type==='text'||m.type==='voice')&&['user','assistant'].includes(m.role)&&m.content).map(m=>({role:m.role,content:String(m.content).slice(-6000)}));
   const note='[情侣圣诞祝福'+(ctx.replay?'重温':'')+'｜真实事实：'+(ctx.replay?'现在真实日期是'+ctx.date+'。'+me+'刚在当前消息里说出了“圣诞节快乐”，主动想与你重温圣诞祝福；这不表示今天就是12月25日。':'今天真实日期是'+ctx.date+'，是圣诞节。')+'你是情侣空间里与'+me+'绑定的恋人。请你本人结合基础人设、你们的关系、共同记忆和最近的对话，自由发挥只属于你们的圣诞祝福，可以分成一至三条；不要套固定台词，不用复述日期，不要扮演旁白或提系统。你实际送出的是一份可打开播放、可填双方名字的圣诞树HTML文件，祝福发完后文件卡片会真实附在最后，可以自然提到这份礼物。只写你要对恋人说的话，不要编写代码，不要输出工具标签，不要声称送出了其他未执行的礼物、红包或转账。]';
-  return chatAPI([{role:'system',content:buildSystem(c)},...history,{role:'user',content:note}],{diagnosticFeatureKey:'christmas_tree',independentRoleModel:true,allowSessionModel:true,routeIndex:typeof roleChatRouteIndex==='function'?roleChatRouteIndex(c):0,aux:c.model==='aux',complete:true,max:900,roleReplyLanguageGuard:true});
+  return chatAPI([{role:'system',content:buildSystem(c)},...history,{role:'user',content:note}],{diagnosticFeatureKey:'christmas_tree',independentRoleModel:true,allowSessionModel:true,routeIndex:typeof roleChatRouteIndex==='function'?roleChatRouteIndex(c):0,aux:c.model==='aux',complete:true,diagnosticRoleId:ctx.cid,diagnosticChannel:'wechat',roleReplyLanguageGuard:true});
 }
 async function christmasDeliver(ctx){
   const list=msgs(ctx.cid),prior=(S._calFired||{})[ctx.key],created=[];let flagged=false;
@@ -9002,20 +9002,40 @@ async function christmasDeliver(ctx){
     if(!await persistWechatMessagesNow())throw new Error('christmas-save-failed');
     if(S===ctx.owner&&actId()===ctx.aid){created.forEach(m=>notifyIncoming(ctx.contact,m));if(cur().p==='chat'&&cur().id===ctx.cid)refreshChatMessages(ctx.cid);else if(cur().p==='wechat')render();}
     _christmasRetryAt.delete(ctx.key);return true;
-  }catch(_){
+  }catch(error){
+    ctx.failureMessage=error&&error.code==='reasoning-budget'?'圣诞祝福没有生成正文：当前模型的思考用完了回复额度，请在网络连接中调高这条线路的回复长度后重试。':'这份圣诞祝福暂未送达，可以稍后再说一次圣诞节快乐';
     const ids=new Set(created.map(m=>m.id));for(let i=list.length-1;i>=0;i--)if(ids.has(list[i]&&list[i].id))list.splice(i,1);
     if(flagged&&ctx.owner._calFired&&ctx.owner._calFired[ctx.key]===ctx.date){if(prior===undefined)delete ctx.owner._calFired[ctx.key];else ctx.owner._calFired[ctx.key]=prior;}
-    _christmasRetryAt.set(ctx.key,Date.now()+60000);return false;
+    _christmasRetryAt.set(ctx.key,{until:Date.now()+60000,message:ctx.failureMessage});return false;
   }
+}
+/* CHRISTMAS_CONFIGURED_BUDGET_V1：沿用角色线路的输出额度，等待状态与真实请求同生共灭。 */
+function christmasGenerationBusy(id,aid){
+  const job=_christmasFlights.get((aid||actId())+'|'+id);
+  return !!(job&&christmasContextValid(job.ctx));
+}
+function christmasTypingHTML(id){
+  if(!christmasGenerationBusy(id,actId()))return '';
+  return '<div id="typing" data-christmas-event="'+esc(_christmasFlights.get(actId()+'|'+id).key)+'"></div>';
+}
+function christmasTyping(ctx,on){
+  if(typeof document==='undefined'||typeof document.getElementById!=='function')return;
+  const old=document.getElementById('typing');
+  if(!on){if(old&&old.dataset.christmasEvent===ctx.key)old.remove();}
+  else if(christmasContextValid(ctx)&&cur().p==='chat'&&cur().id===ctx.cid&&!old){
+    const box=document.getElementById('chatbg');
+    if(box){const node=document.createElement('div');node.id='typing';node.dataset.christmasEvent=ctx.key;box.appendChild(node);}
+  }
+  if(typeof replyGenerationRefresh==='function')replyGenerationRefresh(ctx.cid,ctx.aid);
 }
 async function christmasTick(replay){
   const ctx=christmasContext(Date.now(),replay);
-  if(!ctx||!christmasContextValid(ctx)||typeof document!=='undefined'&&document.hidden||(S._calFired||{})[ctx.key]||msgs(ctx.cid).some(m=>m&&m._christmasEvent===ctx.key)||Date.now()<(_christmasRetryAt.get(ctx.key)||0))return false;
+  if(!ctx||!christmasContextValid(ctx)||typeof document!=='undefined'&&document.hidden||(S._calFired||{})[ctx.key]||msgs(ctx.cid).some(m=>m&&m._christmasEvent===ctx.key)||Date.now()<((_christmasRetryAt.get(ctx.key)||{}).until||0))return false;
   const flight=_christmasFlights.get(ctx.lane);
   if(flight){if(flight.key===ctx.key)return flight.promise;await flight.promise;if(!christmasContextValid(ctx))return false;return christmasTick(replay);}
   if(typeof replyGenerationBusy==='function'&&replyGenerationBusy(ctx.cid,ctx.aid)||typeof _call!=='undefined'&&_call||typeof wxLoginActive==='function'&&wxLoginActive())return false;
-  const job={key:ctx.key,promise:null};
-  job.promise=christmasDeliver(ctx).finally(()=>{if(_christmasFlights.get(ctx.lane)===job)_christmasFlights.delete(ctx.lane);});
+  const job={key:ctx.key,ctx,promise:null};
+  job.promise=Promise.resolve().then(()=>{christmasTyping(ctx,true);return christmasDeliver(ctx);}).finally(()=>{if(_christmasFlights.get(ctx.lane)===job)_christmasFlights.delete(ctx.lane);christmasTyping(ctx,false);});
   _christmasFlights.set(ctx.lane,job);return job.promise;
 }
 function christmasReplayRequest(id,aid){
@@ -9026,15 +9046,16 @@ function christmasReplayRequest(id,aid){
   return ctx&&!(S._calFired||{})[ctx.key]?ctx:null;
 }
 async function christmasReplayRun(ctx){
+  const flight=_christmasFlights.get(ctx.lane);if(flight&&flight.key===ctx.key)return flight.promise;
   const started=Date.now();
   while(christmasContextValid(ctx)&&typeof replyGenerationBusy==='function'&&replyGenerationBusy(ctx.cid,ctx.aid)&&Date.now()-started<180000)await new Promise(resolve=>setTimeout(resolve,250));
   if(!christmasContextValid(ctx))return false;
-  return christmasTick(ctx.replay);
+  const ok=await christmasTick(ctx.replay);const failure=_christmasRetryAt.get(ctx.key);if(failure&&typeof failure==='object')ctx.failureMessage=failure.message;return ok;
 }
 
 function christmasReplaySchedule(id,aid,onDone){
   const ctx=christmasReplayRequest(id,aid);if(!ctx)return false;
-  const finish=ok=>{if(typeof onDone==='function')try{onDone(ok);}catch(_){}if(!ok&&S===ctx.owner&&actId()===aid)toast('这份圣诞祝福暂未送达，可以稍后再说一次圣诞节快乐');};
+  const finish=ok=>{if(typeof onDone==='function')try{onDone(ok);}catch(_){}if(!ok&&christmasContextValid(ctx))toast(ctx.failureMessage||'这份圣诞祝福暂未送达，可以稍后再说一次圣诞节快乐',6000);};
   Promise.resolve(christmasReplayRun(ctx)).then(finish,()=>finish(false));return true;
 }
 
@@ -21754,7 +21775,7 @@ function replyNoVisibleReasonGet(id,aid,token){return _replyNoVisibleReasons.get
 function replyNoVisibleReasonFromContent(content){const text=roleVisibleEnvelopeText(content);if(!text)return'接口请求成功，但返回正文为空';const rows=splitChatBubbles(text,30).map(x=>cleanRolePunct(normalizeImageLine(normTag(x)))).filter(Boolean);if(rows.length&&rows.every(x=>isRefusal(x)))return'模型只返回了拒绝或占位内容，已被聊天安全规则过滤';if(/^\s*(?:[\[【]\s*(?:内心|心情|心情值|记住|来电|同意游戏|拒绝游戏|改备注|换头像|删我好友|叫车查询|叫车|订演唱会查询|订演唱会|订火车票查询|订火车票|订机票查询|订机票|订票|送票|订酒店|联网|放行|发朋友圈|发推|锁定|解锁|禁言|解禁|限时|加时|记仇|消气|控制)[^\]】]*[\]】]\s*)+$/i.test(text))return'模型只返回了心情、记忆或操作指令，没有可显示的聊天内容';return'模型返回的内容没有通过聊天格式或安全检查，因此未显示';}
 function replyGenerationStore(){if(!_replying||typeof _replying!=='object'||Array.isArray(_replying))_replying={};return _replying;}
 function replyGenerationKey(id,aid){return replyStateKey(id,aid||actId());}
-function replyGenerationState(id,aid){const k=replyGenerationKey(id,aid);if(replyGenerationStore()[k])return'active';return (_replyQueue||[]).some(x=>x&&x.key===k)?'queued':'';}
+function replyGenerationState(id,aid){const k=replyGenerationKey(id,aid);if(replyGenerationStore()[k]||typeof christmasGenerationBusy==='function'&&christmasGenerationBusy(id,aid))return'active';return (_replyQueue||[]).some(x=>x&&x.key===k)?'queued':'';}
 function replyGenerationBusy(id,aid){return !!replyGenerationState(id,aid);}
 function replyGenerationCount(){return Object.keys(replyGenerationStore()).length;}
 function replyGenerationRefresh(id,aid){if((aid||actId())!==actId()||cur().p!=='chat'||cur().id!==id)return;const b=document.querySelector('.manual-reply-chip');if(!b)return;const state=replyGenerationState(id,aid),vision=hasPendingVision(id);b.disabled=!!(state||vision);b.textContent=vision?'正在识图…':state==='active'?'回复中…':state==='queued'?'排队中…':'▶ 让ta回';}
