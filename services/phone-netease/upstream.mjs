@@ -1,9 +1,20 @@
 import { ListenError } from './core.mjs';
 
 export function splitBubbles(text) {
-    const parts = Array.from(String(text).trim()), result = [];
-    if (!parts.length || parts.length > 2500) throw new ListenError('reply_exceeds_room_limit');
-    while (parts.length) result.push(parts.splice(0, 500).join(''));
+    const remaining = Array.from(String(text).trim()), result = [];
+    if (!remaining.length || remaining.length > 2500) throw new ListenError('reply_exceeds_room_limit');
+    while (remaining.length) {
+        const slots = 5 - result.length;
+        const minimum = Math.max(1, remaining.length - (slots - 1) * 500);
+        const target = Math.min(remaining.length, Math.max(Math.ceil(remaining.length / slots), 42));
+        const punctuation = /[。！？!?；;\n]/;
+        const boundary = remaining.slice(0, target).findIndex((char, index) =>
+            index + 1 >= minimum && (punctuation.test(char) && !punctuation.test(remaining[index + 1] || '') ||
+                char === '.' && /^(?:\s|$)/.test(remaining[index + 1] || '')));
+        const length = slots === 1 ? remaining.length : boundary >= 0 ? boundary + 1 : Math.max(minimum, target);
+        const bubble = remaining.splice(0, length).join('').trim();
+        if (bubble) result.push(bubble);
+    }
     return result;
 }
 
@@ -53,6 +64,10 @@ export class NcmUpstream {
         if (!result?.inRoom && Date.now() - this.startedAt < 15000) throw new ListenError('upstream_warming', 503);
         if (result?.inRoom && (!Number.isFinite(Date.parse(result.observedAt)) || Date.now() - Date.parse(result.observedAt) > 60000)) throw new ListenError('upstream_state_stale', 503);
         return result;
+    }
+    async realtimeRoom() {
+        const state = (await this.tool('netease_together_realtime_status')).structuredContent;
+        return { connected: state?.connected === true, roomId: state?.roomId, chatRoomId: state?.chatRoomId };
     }
     async sync() {
         const out = await this.tool('ncm_resonance_sync');
