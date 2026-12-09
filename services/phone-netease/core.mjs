@@ -28,7 +28,7 @@ export class ListenSession {
         this.upstream = upstream; this.model = model; this.save = save; this.now = now; this.songCommentsAllowed = songCommentsAllowed;
         this.session = load(); this.polling = false; this.generating = false; this.upstreamTail = Promise.resolve();
         if (this.session) {
-            if (this.session.operation) { this.session.paused = true; this.session.error = 'operation_result_unknown'; }
+            if (this.session.operation && !(this.session.operation.stage === 'generated' && this.session.operation.waitingForRoom === true)) { this.session.paused = true; this.session.error = 'operation_result_unknown'; }
             this.session.listening.lastPlayingAt = null;
             this.session.listening.playedMs = 0;
             this.session.listening.checkedAt = null;
@@ -176,20 +176,34 @@ export class ListenSession {
         const cycle = s.listening.cycle, roomId = s.listening.roomId;
         const trigger = pending || { id: 'song:' + s.id + ':' + cycle, kind: 'song', roomId };
         if (s.listening.phase !== 'listening' || trigger.roomId !== roomId) { s.paused = true; s.error = 'event_room_changed'; await this.persist(); return; }
+        const saved = s.operation;
+        const useGenerated = trigger.kind === 'chat' && saved?.stage === 'generated' && saved.waitingForRoom === true &&
+            saved.id === trigger.id && saved.roomId === roomId && typeof saved.text === 'string' && !!trigger.chatRoomId;
+        if (saved && !useGenerated) return;
         this.generating = true;
-        // Persist before the paid request. A crash will require review, never another automatic charge.
-        s.operation = { id: trigger.id, stage: 'model', cycle }; s.modelCalls++;
         try {
-            await this.persist();
-            const lyricSong = String(s.lyrics || '').match(/(?:^|\n)songId=(\d+)(?:\n|$)/);
-            const lyrics = s.currentPlayback && lyricSong && lyricSong[1] === s.listening.song?.id ? s.lyrics : '';
-            const text = await this.model({ snapshot: copy(s.snapshot), history: this.history(), trigger: copy(trigger),
-                playback: copy(s.currentPlayback), lyrics });
-            if (this.session !== s || s.closed || s.paused) return;
-            if (typeof text !== 'string' || !text.trim()) throw new ListenError('model_empty');
-            s.operation.text = text; s.operation.stage = 'generated'; await this.persist();
+            let text;
+            if (useGenerated) text = saved.text;
+            else {
+                // Persist before the paid request. A crash will require review, never another automatic charge.
+                s.operation = { id: trigger.id, stage: 'model', cycle, roomId }; s.modelCalls++;
+                await this.persist();
+                const lyricSong = String(s.lyrics || '').match(/(?:^|\n)songId=(\d+)(?:\n|$)/);
+                const lyrics = s.currentPlayback && lyricSong && lyricSong[1] === s.listening.song?.id ? s.lyrics : '';
+                text = await this.model({ snapshot: copy(s.snapshot), history: this.history(), trigger: copy(trigger),
+                    playback: copy(s.currentPlayback), lyrics });
+                if (this.session !== s || s.closed || s.paused) return;
+                if (typeof text !== 'string' || !text.trim()) throw new ListenError('model_empty');
+                s.operation.text = text; s.operation.stage = 'generated'; await this.persist();
+            }
             await this.exclusive(async () => {
-            const chatRoomId = await this.refresh({ allowStaleChat: trigger.kind === 'chat' });
+            let chatRoomId = await this.refresh({ allowStaleChat: trigger.kind === 'chat' });
+            if (useGenerated && !chatRoomId && !s.closed) {
+                const room = await this.upstream.realtimeRoom?.();
+                if (!room?.connected) throw new ListenError('upstream_state_stale', 503);
+                if (room.roomId !== roomId || room.chatRoomId !== trigger.chatRoomId) throw new ListenError('room_changed_before_delivery', 409);
+                chatRoomId = room.chatRoomId;
+            }
             if (this.session !== s || s.closed || s.paused || s.listening.phase !== 'listening' ||
                 s.listening.roomId !== roomId || chatRoomId && chatRoomId !== trigger.chatRoomId) throw new ListenError('room_changed_before_delivery', 409);
             if (trigger.kind === 'song' && (this.songCommentsAllowed() !== true || cycle !== s.listening.cycle || s.pending.length)) {
@@ -205,7 +219,10 @@ export class ListenSession {
             });
         } catch (error) {
             if (this.session === s && !s.closed) {
-                s.paused = true;
+                const awaitingRoom = trigger.kind === 'chat' && !!trigger.chatRoomId && s.operation?.stage === 'generated' &&
+                    ['upstream_state_stale', 'upstream_request_failed', 'upstream_warming'].includes(error?.code);
+                if (awaitingRoom) s.operation.waitingForRoom = true;
+                else s.paused = true;
                 s.error = error instanceof ListenError ? error.code : s.operation?.stage === 'sending' ? 'delivery_result_unknown' : 'model_request_failed';
                 await this.persist();
             }

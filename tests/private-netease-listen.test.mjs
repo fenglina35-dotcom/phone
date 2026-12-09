@@ -170,6 +170,31 @@ test('播放信息过期时，同一个实时聊天室仍可处理文字，但�
     assert.equal(h.session.session.listening.checkedAt, 1000);
 });
 
+test('发送前实时状态中断，已生成文字等待同一聊天室恢复并只投递一次', async () => {
+    let blocked = false, calls = 0;
+    const h = harness({model:async()=>{calls++;blocked=true;return '已经生成，不重做。';}});
+    const now = h.upstream.now;
+    h.upstream.now = async () => {
+        if (blocked) throw new ListenError('upstream_state_stale', 503);
+        return now();
+    };
+    h.upstream.realtimeRoom = async () => ({connected:!blocked,roomId:'room-a',chatRoomId:'chat-a'});
+    await h.session.start(snapshot());h.event(chat());
+    await h.session.tick();await flush();await flush();
+    assert.equal(h.session.session.paused,false);
+    assert.equal(h.session.session.operation.waitingForRoom,true);
+    assert.equal(h.delivered.length,0);
+    const restored = new ListenSession({...h.options,load:h.saved});
+    assert.equal(restored.session.paused,false);
+    await restored.tick();await flush();
+    assert.equal(calls,1);
+    blocked=false;
+    await restored.tick();await flush();await flush();
+    assert.equal(calls,1);
+    assert.equal(h.delivered.length,1);
+    assert.equal(restored.session.operation,null);
+});
+
 test('播放过期且实时聊天室无法核对时，不消费文字或调用模型', async () => {
     for (const status of [{ connected: false, roomId: 'room-a' }, { connected: true, roomId: 'other', chatRoomId: 'chat-a' }]) {
         const h = harness();
