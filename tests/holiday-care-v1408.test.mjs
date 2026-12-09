@@ -49,7 +49,7 @@ function christmasFixture(source){
  const list=[],calls=[],notices=[];let persist=true;
  const ctx=vm.createContext({S:owner,Date:Clock,Map,Set,Promise,TextEncoder,document:{hidden:false},actId:()=>account,isMain:()=>account==='main',gateOK:()=>true,getC:id=>owner.contacts.find(c=>c.id===id),msgs:()=>list,uid:()=> 'christmas-'+(++counter),roleChatRouteIndex:()=>2,buildSystem:c=>'真实角色系统：'+c.name,splitBubbles:s=>s.split('\n'),chatAPI:async(messages,opt)=>{calls.push({messages,opt});return '愿这一年的冬夜，都有我陪你。\n来，把星星点亮。';},persistWechatMessagesNow:async()=>persist,save(){},notifyIncoming:(c,m)=>notices.push(m),cur:()=>({p:'home'}),refreshChatMessages(){},render(){},replyGenerationBusy:()=>false});
  vm.runInContext('const _christmasFlights=new Map(),_christmasRetryAt=new Map();',ctx);
- for(const n of ['christmasDay','christmasContext','christmasContextValid','christmasGreetingLines','christmasGreetingRequest','christmasDeliver','christmasTick','christmasReplayRequest','christmasReplayRun'])vm.runInContext(fnSource(source,n),ctx);
+ for(const n of ['christmasDay','christmasContext','christmasContextValid','christmasGreetingLines','christmasGreetingRequest','christmasDeliver','christmasGenerationBusy','christmasTyping','christmasTick','christmasReplayRequest','christmasReplayRun'])vm.runInContext(fnSource(source,n),ctx);
  return{ctx,list,calls,notices,owner,contact,setNow:n=>now=+new Date(n),setAccount:a=>account=a,setPersist:b=>persist=b};
 }
 for(const [label,file]of BUNDLES){
@@ -98,5 +98,26 @@ for(const [label,file] of BUNDLES){
   }
   assert.equal(f.calls.length,3);
   f.list.push({id:'not-couple',role:'user',type:'text',content:'圣诞节快乐'});assert.equal(f.ctx.christmasReplayRequest('friend','main'),null);
+ });
+}
+
+for(const [label,file] of BUNDLES){
+ test(label+': Christmas thinking replies inherit the configured output budget',async()=>{
+  const source=christmasRead(file);
+  for(const aux of [false,true]){
+   const f=christmasFixture(source),configured=aux?8192:16384;
+   f.contact.model=aux?'aux':'main';
+   vm.runInContext(fnSource(source,'chatCompletionBody'),f.ctx);
+   const bodies=[];
+   f.ctx.chatAPI=async(messages,opt)=>{
+    const body=f.ctx.chatCompletionBody(messages,opt,{model:'gemini-thinking-fixture',temp:.7,maxTokens:configured,base:'https://fixture.invalid/v1'},false);
+    bodies.push(body);
+    if(body.max_tokens<4096)throw Object.assign(new Error('thinking used the output budget before visible text'),{code:'reasoning-budget'});
+    return '今晚的星光，想和你一起看。';
+   };
+   assert.equal(await f.ctx.christmasTick(),true,'a configured thinking model can deliver its own blessing');
+   assert.equal(bodies.length,1);assert.equal(bodies[0].max_tokens,configured);
+   assert.equal(f.list.at(-1).type,'file');assert.equal(f.list[0].content,'今晚的星光，想和你一起看。');
+  }
  });
 }
