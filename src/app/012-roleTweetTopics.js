@@ -217,9 +217,9 @@ function codeModelNativeResult(data,kind){
  else{const c=data.candidates&&data.candidates[0];text=(c&&c.content&&c.content.parts||[]).filter(x=>!x.thought&&typeof x.text==='string').map(x=>x.text).join('');finish=c&&c.finishReason==='STOP'?'stop':c&&c.finishReason==='MAX_TOKENS'?'length':c&&c.finishReason;}
  return {choices:[{message:{content:text},finish_reason:finish||''}]};
 }
-async function codeModelReadNative(res,kind){
+async function codeModelReadNative(res,kind,timeout=190000){
  // Bounded shared reader keeps JSON and SSE under the same deadline; never strip code text.
- const raw=await modelProbeRead(res,190000);let data;
+ const raw=await modelProbeRead(res,timeout);let data;
  if(!/^\s*(?:event:|data:|:)/.test(raw)){try{data=JSON.parse(raw);}catch(_){throw new Error('接口未返回有效模型 JSON');}return codeModelNativeResult(data,kind);}
  let text='',finish='',terminal=false,final=null;
  for(const event of raw.replace(/\r\n/g,'\n').split(/\n\n/)){
@@ -269,13 +269,30 @@ async function codeModelTest(){
   }
  }finally{_codeModelTesting=false;if(button&&button.isConnected)button.disabled=false;}
 }
-async function codeModelRequest(messages,config=codeModelConfig()){
+async function codeModelRequest(messages,config=codeModelConfig(),feature){
  if(config.enabled===false||!config.base||!config.key||!config.model)throw new Error('独立代码助手已停用或配置未完整');
- const opt={max:config.maxTokens,diagnosticFeatureKey:'code_model',diagnosticFeature:'代码模型',timeout:190000},row=chatRequestDiagnostic('begin',messages,opt);
+ // DRAWING_FAST_REQUEST_V1：绘画单独关思考，响应头和正文共用一分钟，不修改保存设置或其他代码任务。
+ const drawing=feature==='role_drawing',deadline=drawing?Date.now()+60000:0;
+ if(drawing)config=Object.assign({},config,{reasoningEnabled:false});
+ const remaining=()=>{if(deadline&&Date.now()>=deadline)throw new Error('绘画等待超过一分钟，画作尚未完成');return deadline?deadline-Date.now():190000;};
+ const opt={max:config.maxTokens,diagnosticFeatureKey:'code_model',diagnosticFeature:'代码模型',timeout:drawing?60000:190000};
+ if(feature==='role_drawing'){opt.diagnosticFeatureKey='role_drawing';opt.diagnosticFeature='角色代码绘画';}
+ const row=chatRequestDiagnostic('begin',messages,opt);
  try{
-  const plan=codeModelPlan(messages,config);chatRequestDiagnostic('configured',row,opt,config,config.streaming===true);
-  const res=await fetchT(plan.url,{method:'POST',headers:plan.headers,body:JSON.stringify(plan.body)},190000);
-  const data=plan.kind==='openai'?await chatReadDiagnosticResponse(res,row,config.streaming===true,190000):await codeModelReadNative(res,plan.kind);
+  const plan=codeModelPlan(messages,config);
+  // DeepSeek 默认开启思考，必须按官方协议显式关闭；省略参数并不等于关闭。
+  if(drawing&&(/deepseek/i.test(config.model)||new URL(config.base).hostname==='api.deepseek.com')){
+   if(plan.kind==='openai'||plan.kind==='anthropic'){plan.body.thinking={type:'disabled'};delete plan.body.reasoning_effort;}
+   else if(plan.kind==='responses')plan.body.reasoning={effort:'none'};
+  }
+  chatRequestDiagnostic('configured',row,opt,config,config.streaming===true);
+  const res=await fetchT(plan.url,{method:'POST',headers:plan.headers,body:JSON.stringify(plan.body)},remaining());
+  const readResponse=()=>plan.kind==='openai'?chatReadDiagnosticResponse(res,row,config.streaming===true,remaining()):codeModelReadNative(res,plan.kind,remaining());
+  let data,timer;
+  try{
+   data=drawing?await Promise.race([readResponse(),new Promise((_,reject)=>{timer=setTimeout(()=>{try{if(res.body)res.body.cancel().catch(()=>{});}catch(_){}reject(new Error('绘画等待超过一分钟，画作尚未完成'));},remaining());})]):await readResponse();
+  }finally{if(timer)clearTimeout(timer);}
+  if(drawing)remaining();
   if(config._probeInfo)config._probeInfo.actualStream=plan.kind==='openai'?!!(res.headers&&/event-stream/i.test(res.headers.get('content-type')||'')):!!data._codeActualStream;
   if(!res.ok)throw new Error(apiErrorCN(res.status,JSON.stringify(data)));
   if(data&&data.error)throw new Error('代码模型返回错误，未取得有效正文');
