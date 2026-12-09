@@ -19173,7 +19173,7 @@ function renderChat(id){const c=getC(id);if(!c)return '';
   const replyGenState=replyGenerationState(id);
   const qbar=quoteComposerHTML(id,c);
   const cohabBadge=cohabWechatNavBadge(c);
-  return `<div class="nav chat-glass-nav ${cohabBadge?'cohab-wx-nav':''}"><span class="l" onclick="back()">‹</span><span class="t ${cohabBadge?'cohab-wx-title':''}"><style>/* WX_TITLE_TYPING_V1：他真在写回复时（原来三个点那段时间），顶上名字换成「对方正在输入…」，回完变回名字；聊天里不再冒三个点 */.wx-title-typing{display:none}.page:has(#chatbg #typing) .wx-title-name{display:none}.page:has(#chatbg #typing) .wx-title-typing{display:inline}#chatbg #typing{display:none!important}.wx-title-wait{display:none}.page:has(#chatbg #typing[data-reply-wait]) .wx-title-typing{display:none}.page:has(#chatbg #typing[data-reply-wait="slow"]) .wx-title-slow,.page:has(#chatbg #typing[data-reply-wait="memory"]) .wx-title-memory{display:inline}</style><b><span class="wx-title-name">${esc(c.remark||c.name)}</span><span class="wx-title-typing">对方正在输入…</span><span class="wx-title-wait wx-title-slow" role="status">模型响应较慢…</span><span class="wx-title-wait wx-title-memory" role="status">正在核对记忆…</span>${c.muted?' 🔕':''}</b>${roleBusyHeaderBadge(c)}${cohabBadge}</span><span class="r" onclick="go('contactInfo',{id:'${id}'})">⋯</span></div>
+  return `<div class="nav chat-glass-nav ${cohabBadge?'cohab-wx-nav':''}"><span class="l" onclick="back()">‹</span><span class="t ${cohabBadge?'cohab-wx-title':''}"><style>/* WX_TITLE_TYPING_STEADY_V1：等待期间统一对方正在输入，不随慢响应或记忆阶段替换。WX_TITLE_TYPING_V1：他真在写回复时（原来三个点那段时间），顶上名字换成「对方正在输入…」，回完变回名字；聊天里不再冒三个点 */.wx-title-typing{display:none}.page:has(#chatbg #typing) .wx-title-name{display:none}.page:has(#chatbg #typing) .wx-title-typing{display:inline}#chatbg #typing{display:none!important}</style><b><span class="wx-title-name">${esc(c.remark||c.name)}</span><span class="wx-title-typing">对方正在输入…</span>${c.muted?' 🔕':''}</b>${roleBusyHeaderBadge(c)}${cohabBadge}</span><span class="r" onclick="go('contactInfo',{id:'${id}'})">⋯</span></div>
     ${mood}
     ${chatVoicePreviewControlsHTML()}${jointMemoryPreviewControlsHTML()}<div class="chatbg" id="chatbg" style="${bg}">${body}</div>
     <div class="panel chat-tools-panel" id="panel" data-page="${_panelPage}">
@@ -21302,7 +21302,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
       return {role:(_naturalOn&&m.type==='sys')||m._transferReceipt?'system':m.role,content:typeof NorthSkyRoleSync!=='undefined'?NorthSkyRoleSync.historyContent(m,msgToText(m)):msgToText(m)};}).filter(x=>x&&x.content!=null);
     if(note)hist.push({role:friendAcceptedAutoNote(note)||initiativeNoteActive(note)||wechatNaturalCallEventActive(note)||featureEventNoteActive(note)?'user':(_naturalOn?'system':'user'),content:note});
     const _pin=roleReplyRequestPin(c,Date.now()),_modelReplyStartedAt=Date.now();
-    // JOINT_MEMORY_REPLY_WAIT_V1: the title distinguishes a delayed model from a memory follow-up.
+    // JOINT_MEMORY_REPLY_WAIT_V1: keep internal wait stages and the remaining request budget; the title stays typing.
     if(typingEl)_modelWaitTimer=setTimeout(()=>{
       if(typingEl&&typingEl.isConnected&&!typingEl.dataset.replyWait)typingEl.dataset.replyWait='slow';
     },20000);

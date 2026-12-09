@@ -132,3 +132,64 @@ test('Android fullscreen is recognized by web health only when it is not an elem
   assert.equal(result.state,expected,JSON.stringify({ua,standalone,fullscreen,element}));
  }
 });
+
+
+// WEB_IOS_STATUS_EDGE_V1: verify page isolation, no painted cover and unchanged geometry.
+// Chromium checks DOM/paint only; these are not evidence that iOS 27's system blur disappeared.
+test('iPhone installed web shell supplies a nonpainting top edge without changing the page',async()=>{
+ const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright');
+ const {ROOT,read}=await import('./_helpers.mjs'),path=(await import('node:path')).default;
+ const browser=await chromium.launch({headless:true});
+ const modes=[
+  {name:'iPhone home',ua:'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2_1 like Mac OS X)',platform:'iPhone',home:true,edge:true},
+  {name:'iPhone Safari',ua:'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2_1 like Mac OS X)',platform:'iPhone',home:false,edge:false},
+  {name:'Android home',ua:'Mozilla/5.0 (Linux; Android 15)',platform:'Linux armv8l',home:true,edge:false},
+  {name:'iPad home',ua:'Mozilla/5.0 (Macintosh)',platform:'MacIntel',touch:5,home:true,edge:false},
+  {name:'private native flag',ua:'Mozilla/5.0 (iPhone)',platform:'iPhone',home:true,native:true,edge:false},
+  {name:'no clipping support',ua:'Mozilla/5.0 (iPhone)',platform:'iPhone',home:true,noClip:true,edge:false}
+ ];
+ try{for(const mode of modes){
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,userAgent:mode.ua}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(mode=>{
+   Object.defineProperty(navigator,'standalone',{configurable:true,get:()=>mode.home});
+   Object.defineProperty(navigator,'platform',{configurable:true,get:()=>mode.platform});
+   Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,get:()=>mode.touch||5});
+   if(mode.noClip){const prior=CSS.supports.bind(CSS);CSS.supports=(...args)=>args.some(a=>String(a).includes('background-clip'))?false:prior(...args);}
+  },mode);
+  await page.route('**/*',route=>{
+   const u=new URL(route.request().url());if(u.origin!=='http://status-edge.test')return route.abort();
+   const relative=decodeURIComponent(u.pathname).replace(/^\/+/,''),file=path.resolve(ROOT,relative);
+   if(!file.startsWith(ROOT+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404,body:''});
+   return route.fulfill({contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'application/octet-stream',body:/\.(?:html|js)$/.test(file)?read(relative):fs.readFileSync(file)});
+  });
+  await page.goto('http://status-edge.test/'+encodeURI('小手机.html')+'?northPreview=black-home');
+  await page.waitForFunction(()=>window.__northBootReady);
+  if(mode.native)await page.evaluate(()=>{window.__SMALL_PHONE_PRIVATE__=true;applyAppleHomeCompat();});
+  const bridge=page.locator('#north-ios-status-edge');
+  assert.equal(await bridge.count(),mode.edge?1:0,mode.name);
+  if(mode.edge){
+   for(const viewport of [{width:390,height:844},{width:430,height:932}]){
+    await page.setViewportSize(viewport);
+    const before=await page.evaluate(()=>{
+     document.getElementById('north-ios-status-edge').remove();
+     const rects=()=>['.phone','.screen','#app'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return[r.x,r.y,r.width,r.height];});
+     window.edgeBefore=rects();const probe=document.createElement('div');probe.id='edge-paint-probe';probe.style.cssText='position:fixed;top:0;left:0;width:100%;height:32px;z-index:2000000000;background:repeating-linear-gradient(90deg,#e13 0 8px,#15c 8px 16px);';probe.addEventListener('click',()=>window.edgeProbeClicks=(window.edgeProbeClicks||0)+1);document.body.appendChild(probe);return window.edgeBefore;
+    });
+    const without=await page.screenshot({clip:{x:0,y:0,width:viewport.width,height:32}});
+    await page.evaluate(()=>{appleHomeStatusEdgeSync(true);appleHomeStatusEdgeSync(true);});
+    const withEdge=await page.screenshot({clip:{x:0,y:0,width:viewport.width,height:32}});
+    assert(without.equals(withEdge),'the edge must paint zero pixels over the page');
+    const state=await bridge.evaluate(e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return{position:s.position,pointer:s.pointerEvents,clip:s.backgroundClip,height:r.height,width:r.width,aria:e.getAttribute('aria-hidden')};});
+    assert.equal(state.position,'fixed');assert.equal(state.pointer,'none');assert.equal(state.clip,'text');assert.equal(state.height,11);assert.equal(state.width,viewport.width);assert.equal(state.aria,'true');assert.equal(await bridge.count(),1);
+    await page.mouse.click(viewport.width/2,4);assert(await page.evaluate(()=>edgeProbeClicks>0),'top hit targets remain clickable');
+    const after=await page.evaluate(()=>['.phone','.screen','#app'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return[r.x,r.y,r.width,r.height];}));assert.deepEqual(after,before);
+    await page.evaluate(()=>document.getElementById('edge-paint-probe').remove());
+   }
+   await page.evaluate(()=>document.documentElement.style.setProperty('--north-shell-status-color','#143d63'));
+   assert.equal(await bridge.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(20, 61, 99)','existing status colour remains authoritative');
+   await page.evaluate(()=>appleHomeStatusEdgeSync(false));assert.equal(await bridge.count(),0);await page.evaluate(()=>applyAppleHomeCompat());assert.equal(await bridge.count(),1);
+  }
+  assert.deepEqual(errors,[],mode.name);await page.close();
+ }}finally{await browser.close();}
+ assert(!read('native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/app.js').includes('WEB_IOS_STATUS_EDGE_V1'),'private bundle must not receive the web-only workaround');
+});

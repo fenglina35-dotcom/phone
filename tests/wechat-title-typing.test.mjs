@@ -9,9 +9,10 @@ for (const file of ['app.js', 'native/private-small-phone/XcodeProject/PhoneComp
   test(file + ': the title says 对方正在输入… while he is typing, and the dots are hidden', () => {
     const s = fs.readFileSync(file, 'utf8');
     assert(s.includes('WX_TITLE_TYPING_V1'));
-    assert(s.includes('<b><span class="wx-title-name">${esc(c.remark||c.name)}</span><span class="wx-title-typing">对方正在输入…</span><span class="wx-title-wait wx-title-slow" role="status">模型响应较慢…</span><span class="wx-title-wait wx-title-memory" role="status">正在核对记忆…</span>${c.muted?\' 🔕\':\'\'}</b>'));
+    assert(s.includes('<b><span class="wx-title-name">${esc(c.remark||c.name)}</span><span class="wx-title-typing">对方正在输入…</span>${c.muted?\' 🔕\':\'\'}</b>'));
     assert(s.includes('.wx-title-typing{display:none}.page:has(#chatbg #typing) .wx-title-name{display:none}.page:has(#chatbg #typing) .wx-title-typing{display:inline}#chatbg #typing{display:none!important}'));
-    assert(s.includes('.page:has(#chatbg #typing[data-reply-wait]) .wx-title-typing{display:none}'));
+    assert(!s.includes('.page:has(#chatbg #typing[data-reply-wait]) .wx-title-typing{display:none}'));
+    assert(!s.includes('wx-title-slow')&&!s.includes('wx-title-memory'));
     assert(s.includes('typingEl=appendChatHTML(cb,`<div class="msg them" id="typing">'), 'the typing marker still comes and goes with the real reply');
   });
 }

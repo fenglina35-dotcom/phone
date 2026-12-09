@@ -1572,3 +1572,17 @@ SHORTCUT_CLOUD_LAYOUT_V1：仅公开入口弹窗，黑底细边、小圆叉，�
 核对到：2026-12-08（本机时区）。
 
 电脑独立横屏：`christmas-desktop/index.html`，原16:9构图，名字卡首次真实点击或文字/Enter键交互即请求浏览器全屏，无需先填名字；点亮保留全屏重试。自动请求每次访问只一次，Esc退出后编辑不会反复抢回全屏，拒绝/不支持全屏仍可窗口播放；电脑画面不显示左侧返回箭头，重新播放可刷新页面；不接入手机角色。
+
+
+## 微信顶部输入状态（1964）
+
+生成期间一直显示“对方正在输入…”，慢响应和共同记忆核对不再替换标题；完成/失败随真实typing结束恢复名字。仅移除呈现，原请求预算、20秒内部阶段标记和模型/存档规则保持。WX_TITLE_TYPING_STEADY_V1；回归见wechat-title-typing和cohab-memory-controls原慢回包用例。
+
+## iPhone 主屏幕网页版顶部雾层（iOS 27.2.1，本地候选）
+
+- 截图为iOS27.2.1，时间/电量下的黑色区域向壁纸边界扩散出雾感；WebKit公开问题301994有同版本、仅主屏幕网页出现的报告。截图相符不等于已取得本项目系统层复现。
+- 原v950稳定外壳仍保持：default状态栏、无viewport-fit=cover、100%布局及原底部规则。此候选不回退整页，不改HTML/meta/高度/安全区，不增加实体黑遮罩。
+- 入口：src/app/010-musicBlobEdgeSignature.js，仅//@@ web的appleHomeStatusEdgeSync，经applyAppleHomeCompat调用。只在iPhone/iPod独立主屏幕、非私人宿主、支持background-clip:text时创建一个空的11px固定顶边元素。它保留现有--north-shell-status-color供WebKit取色；背景裁剪到空文字，页面绘制零像素，pointer-events:none。重复调用不复制，不匹配环境或禁用时移除。iPad、安卓、Safari普通标签、私人包均不启用。
+- 新变量是WebKit的系统scroll-pocket及固定容器取色机制，不同于旧失败的“涂黑固定遮罩/抬高内容/采样底栏”。上游源码阅读与真机实验见https://zenn.dev/uakihir0/articles/260920-ios27-pwa-blur 和 https://github.com/rexdotsh/ios-pwa-top-blur 。这些是实验依据，不是苹果保证的公开控制API，发行版可能不同。
+- 验证：tests/ios-standalone-viewport.test.mjs的实际HTML环境矩阵、内存截图逐字节相同（无绘制覆盖）、点击穿透、390/430宽度外壳几何、颜色变量、去重及移除；v950-shell-rollback、跨包/生成和永久守卫一起保留。本机只有iOS26.5模拟器，Chromium不产生iOS27系统雾层，因此自动化通过只能证明隔离、页面无覆盖与旧外壳保持，不能宣称27.2.1已经消雾。
+- 用户现已授权随网页1964发布；实际27.2.1消雾仍待真机验证，本版不安装私人App。不要要求删除现有主屏幕图标或清浏览器数据来试验；原资料保持。若安装时系统缓存的元数据影响结果，另行设计不覆盖原存档的验证。

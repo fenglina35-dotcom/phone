@@ -2357,3 +2357,21 @@ test('standalone desktop Christmas opens the name card fullscreen before names a
  assert(html.includes("stage.addEventListener('keydown', offerDesktopFullscreen"));
  assert(!html.includes('sceneBack'),'the desktop return arrow stays removed');
 });
+
+test('Wechat title stays typing through slow responses and memory follow-ups',()=>{
+ for(const file of [WEB,PRIVATE]){
+  const code=read(file);
+  assert(code.includes('WX_TITLE_TYPING_STEADY_V1'),file);
+  assert(!code.includes('wx-title-slow')&&!code.includes('wx-title-memory'),file);
+  assert(code.includes('JOINT_MEMORY_REPLY_WAIT_V1'),'memory wait budget stays guarded');
+ }
+});
+
+test('iPhone Home Screen status-edge candidate stays web-only and does not repaint the shell',()=>{
+ const web=read(WEB),priv=read(PRIVATE);
+ assert(web.includes('WEB_IOS_STATUS_EDGE_V1'));
+ assert(!priv.includes('WEB_IOS_STATUS_EDGE_V1')&&!priv.includes('north-ios-status-edge'),'native/private bundle stays outside the workaround');
+ const source=web.slice(web.indexOf('function appleHomeStatusEdgeSync('),web.indexOf('\nfunction applyAppleHomeCompat('));
+ for(const marker of ['appleHomeCompatBrowserEnvironment()','!appleHomeCompatNative()','background-clip:text','pointer-events:none','height:11px'])assert(source.includes(marker),marker);
+ assert(!source.includes('S.settings')&&!source.includes('screen.height')&&!source.includes('innerHTML'),'edge sampling must not rewrite user state, viewport or page content');
+});

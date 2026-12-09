@@ -1423,10 +1423,16 @@ for(const entry of ['小手机.html',PRIV_DIR+'index.html'])test(entry+': slow s
   },{originals,other,request});
   await arrived;
   await page.clock.fastForward(127000);
-  await page.getByText('模型响应较慢…',{exact:true}).waitFor({state:'visible',timeout:4000});
+  await page.locator('.wx-title-typing').waitFor({state:'visible',timeout:4000});
+  assert.equal(await page.locator('.wx-title-typing').innerText(),'对方正在输入…');
+  assert.equal(await page.locator('.wx-title-slow,.wx-title-memory').count(),0,'waiting never replaces typing with technical status');
+  await page.evaluate(()=>{document.getElementById('typing').dataset.replyWait='memory';});
+  assert(await page.locator('.wx-title-typing').isVisible(),'memory follow-up status keeps the same typing title');
   releaseFirst();
   await page.getByText(/找到.*3 条.*没有记录删除决定/).waitFor({timeout:10000});
   await page.locator('#typing').waitFor({state:'detached'});
+  assert(await page.locator('.wx-title-name').isVisible(),'completed reply restores the role name');
+  assert(!await page.locator('.wx-title-typing').isVisible(),'typing ends when the actual reply ends');
   assert.deepEqual(requests,[{postReceipt:false}],'after a slow model reply, a repair must not trigger a second long wait');
   assert.deepEqual(await page.evaluate(()=>getC(cur().id).memory),[...originals,other]);
   await page.evaluate(()=>{
