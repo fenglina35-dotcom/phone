@@ -3203,3 +3203,5 @@ pair验证当前私人RPC返回linked、UUID和64位hex token，沿NS1内嵌私�
 公开独立分支v1962/c8118ab57dee7f057f25be001e7d285c2cff38ac首次推送成功，Pages48234602734 completed/success（https://github.com/fenglina35-dotcom/phone/actions/runs/48234602734）。两个入口、app.js、sw.js、web-hotfix.js、repair.html、glass-theme.css、两份公共运行文件、wechat-me.js和christmas-tree.html共11项线上字节与公开提交一致。全新隔离浏览器实读线上APP_VER为v1962，两个Name、手填顺序、固定竖屏、虚焦退场、WebGL播放通过，页面错误0、模型请求0。公开原生597基线保留，未拿公开分支打私人包；私人分支未推main。
 私人最终完整6000/6000、0失败0跳过。公开完整5937/5938、唯一shellSwitch瞬时动画检查失败，原整份home-entry-stability独立16/16通过；普通聊天、查手机及圣诞实页双包通过。公开查手机初验额外alarm.sync回调，原脚本单独通过，未改断言或闹钟逻辑。按实保留全量与补验，不能称公开全量零失败。
 本轮仅清理明确的回归临时图/日志；原18项预览日志、交接、旧源码历史、签名包和备份保留，本机互动预览继续供本人查看。工作区回到原私人分支，后续不自动续修共同记忆、请假、星露谷或朋友体验版。
+
+2026-12-08 电脑独立横屏已发布：https://fenglina35-dotcom.github.io/phone/christmas-desktop/index.html 。公开提交61efc0ea6f6309e75b8a124727b6ab879db09dd7，Pages48237508453成功。仅新增独立页及说明，手机网页v1962和私人620程序未改动、未重新安装。原16:9构图，两个Name手填，点亮触发浏览器全屏，Esc退出；三种电脑窗口及线上全新浏览器通过，线上字节与提交一致，页面错误0。本轮无新临时文件，保留旧资料。
