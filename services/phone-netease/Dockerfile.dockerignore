@@ -1,0 +1,10 @@
+**
+!services/
+!services/phone-netease/
+!services/phone-netease/*.mjs
+!native/
+!native/private-small-phone/
+!native/private-small-phone/XcodeProject/
+!native/private-small-phone/XcodeProject/PhoneCompanionTest/
+!native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/
+!native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/private-netease-data.js

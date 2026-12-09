@@ -1,0 +1,17 @@
+{
+  "name": "smallphone-netease-listen",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-09",
+  "account_id": "b027959e9b84821b92e89b52b734543a",
+  "workers_dev": true,
+  "observability": { "enabled": false },
+  "limits": { "cpu_ms": 50 },
+  "containers": [{
+    "class_name": "NeteaseListenContainer",
+    "scheduling_policy": "durable_object",
+    "images": { "base": { "dockerfile": "./Dockerfile", "build_context": "../.." } },
+    "observability": { "enabled": false }
+  }],
+  "durable_objects": { "bindings": [{ "name": "NETEASE", "class_name": "NeteaseListenContainer" }] },
+  "exports": { "NeteaseListenContainer": { "type": "durable-object", "storage": "sqlite" } }
+}

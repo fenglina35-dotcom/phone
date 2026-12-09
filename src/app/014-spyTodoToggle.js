@@ -106,6 +106,7 @@ const MCPTools=(()=>{
  function connection(id,key=scope()){
 //@@ private
   const local=typeof window!=='undefined'&&window.PhoneShortcutTools&&window.PhoneShortcutTools.connection(key);if(local&&local.id===id)return local;
+  const listen=typeof window!=='undefined'&&window.NorthNeteaseApp&&window.NorthNeteaseApp.connection(key);if(listen&&listen.id===id)return listen;
 //@@ end
   return data(key).connections.find(c=>c.id===id);
  }
@@ -212,6 +213,7 @@ const MCPTools=(()=>{
  async function rpc(c,method,params={},opt={}){
 //@@ private
   if(typeof window!=='undefined'&&window.PhoneShortcutTools&&window.PhoneShortcutTools.isConnection(c))return window.PhoneShortcutTools.rpc(c,method,params,opt);
+  if(typeof window!=='undefined'&&window.NorthNeteaseApp&&window.NorthNeteaseApp.isConnection(c))return window.NorthNeteaseApp.rpc(c,method,params,opt);
 //@@ end
  const key=opt.key||scope(),guard=opt.guard||(()=>{if(scope()!==key)throw cancelled();}),k=sessionKey(c,key),session=sessions.get(k),version=opt.version||session&&session.version||LEGACY,id=opt.notification?null:rpcId++,headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':version};let credential='';
 //@@ web
@@ -266,6 +268,7 @@ const MCPTools=(()=>{
   if(pending&&pending.root===S&&pending.expires>Date.now()&&typeof msgs==='function'){const rows=msgs(roleId),at=rows.indexOf(sourceMessage),previous=at>0?rows[at-1]:null;if(previous&&previous.role==='assistant'&&String(previous.content||'')===pending.question&&rows.includes(pending.source))return context(roleId,valid,sourceMessage);}
 //@@ private
   if(typeof window!=='undefined'&&window.PhoneShortcutTools&&window.PhoneShortcutTools.explicitRequest(text,roleId))return context(roleId,valid,sourceMessage);
+  if(typeof window!=='undefined'&&window.NorthNeteaseApp&&window.NorthNeteaseApp.explicitRequest(text,roleId))return context(roleId,valid,sourceMessage);
 //@@ end
   const action=/(?:查询|查一下|查下|查查|查看|查(?=\s|我的|外部|邮箱|邮件|笔记|项目|仓库)|搜索|搜一下|搜歌|找一首|帮我找|获取|读取|核对|列出|发送|发邮件|发给|创建|新建|更新|修改|改成|改为|改这|改一下|删除|调用|使用|用一下|用\s*(?:MCP|工具)|通过\s*MCP|帮我查|\b(?:search|find|list|read|send|create|update|delete|call)\b)/i;
   const service=/(?:\b(?:mcp|gmail|github|supabase|cloudflare|spotify|notion|workers|r2)\b|邮箱|邮件|收件箱|草稿|笔记|文档|仓库|项目|云端额度|云端用量|云服务|工具|歌曲|歌单|曲目)/i;
@@ -281,6 +284,7 @@ const MCPTools=(()=>{
  function context(roleId,valid=()=>true,sourceMessage=null){const key=scope(),root=S,role=getC(roleId);if(!role||role.deleted||role.blocked)return null;let cs=data(key).connections.filter(c=>c.enabled&&c.state==='connected'&&c.roles.includes(String(roleId))&&c.tools.length);
 //@@ private
   const shortcut=typeof window!=='undefined'&&window.PhoneShortcutTools&&window.PhoneShortcutTools.connection(key,String(roleId));if(shortcut)cs=cs.concat(shortcut);
+  const listen=typeof window!=='undefined'&&window.NorthNeteaseApp&&window.NorthNeteaseApp.connection(key,String(roleId));if(listen)cs=cs.concat(listen);
 //@@ end
   if(!cs.length||!cs.some(c=>c.tools.some(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model'))))return null;return{key,root,roleId:String(roleId),account:String(actId()),source:sourceMessage,trace:null,valid,executed:false,used:new Set(),catalog:cs.flatMap(c=>c.tools.filter(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model')).map(t=>({alias:c.id+'__'+t.name,c:json(c),t:json(t)})))};}
  function assertContext(ctx,item){const role=getC(ctx.roleId);if(scope()!==ctx.key||S!==ctx.root||!ctx.valid()||!role||role.deleted||role.blocked)throw cancelled();if(ctx.source&&!traceSource(ctx))throw cancelled();if(item){const c=connection(item.c.id,ctx.key);if(!c||!c.enabled||c.rev!==item.c.rev||!c.roles.includes(ctx.roleId)||c.disabledTools.includes(item.t.name)||!c.tools.some(t=>t.name===item.t.name))throw cancelled();}}
@@ -496,6 +500,7 @@ const MCPTools=(()=>{
  const api={catalog,icon,render:renderHTML,context,chatContext,roleReply,execute,chatTraceHTML,traceOpen,openCard,seekMusic,paintMusic,syncOfficial,hasOfficialMusic,connect,add,configure,disconnect,beginOAuth,finishOAuth,scope,data,connection,approve,start,resume,setup,verifySetup,edit,saveForm,goTab,detail,setRole,roleFilter,clearRoles,setMode,setTool,authorize,paste,finishUI,removeUI,copyReceipts,run,refresh,parseCall};
 //@@ private
  api.accountSync=accountSync;api.resolveAccountConflict=resolveAccountConflict;api.accountReset=function(){vaultEpoch++;vaultDevice=null;vaultLastAt=0;clearTimeout(vaultTimer);};
+ const listenRender=api.render;api.render=function(){const html=listenRender(),entry=typeof window!=='undefined'&&window.NorthNeteaseApp?window.NorthNeteaseApp.settingsEntry():'';return entry?html.replace('<p class="mcp-note mcp-bottom">',entry+'<p class="mcp-note mcp-bottom">'):html;};
  const vaultContext=context;context=function(...args){const ctx=vaultContext(...args);if(ctx)ctx.accountEpoch=vaultEpoch;return ctx;};api.context=context;
  const vaultAssertContext=assertContext;assertContext=function(ctx,item){if(ctx.accountEpoch!=null&&ctx.accountEpoch!==vaultEpoch)throw cancelled();return vaultAssertContext(ctx,item);};
  const vaultRender=api.render;api.render=function(){let html=vaultRender();if(vaultAvailable())html=html.replace('本机独立授权','账号加密同步').replace('连接凭据只在本机保存，不随备份或角色分享。网页和私人版分别授权；','已同步的连接由私人账号后台加密保管与统一续期，不随聊天备份或角色分享。自定义本机连接仍独立授权；');const c=selected&&connection(selected);if(c?.accountConflict)html=html.replace('</header>','</header><div class="section"><p>连接设置在其他设备也有修改，请选择要使用的版本。</p><div class="mcp-dialog-actions"><button class="btn p" onclick="MCPTools.run(\''+c.id+'\',()=>MCPTools.resolveAccountConflict(\''+c.id+'\',true))">保留本机设置</button><button class="btn g" onclick="MCPTools.run(\''+c.id+'\',()=>MCPTools.resolveAccountConflict(\''+c.id+'\',false))">采用账号设置</button></div></div>');return html;};

@@ -42,6 +42,18 @@ test('public North local view cannot overwrite a remote lock with cached UI stat
 test('private owner-pasted Screen Time records remain separate from native telemetry',()=>{for(const prefix of ['native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/']){const js=read(prefix+'phone-shortcuts.js');for(const marker of ['window.PhoneScreenTimeImport','cou_shortcut_screen_time','roleAccess:p.consent',"source:'ios-shortcut'",'r.date!==day()','id.account===p.account'])assert(js.includes(marker));assert(!js.includes('st.screenTimeSec=value'));}});
 const PRIVATE_DIR = 'native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/';
 const PRIVATE = PRIVATE_DIR + 'app.js';
+test('private NetEase companion keeps one role, delayed songs, saved receipts and separate credentials',()=>{
+ const data=read(PRIVATE_DIR+'private-netease-data.js'),client=read(PRIVATE_DIR+'private-netease-sync.js');
+ for(const source of [data,client])assert(source.includes('PRIVATE_NETEASE_LISTEN_V1'));
+ for(const entry of ['index.html','小手机.html'])for(const name of ['private-netease-data.js','private-netease-sync.js'])assert(read(PRIVATE_DIR+entry).includes(name));
+ for(const marker of ['NorthNeteaseApp.beforeChat(c)','NorthNeteaseApp.prompt(c)','NorthNeteaseApp.historyContent'])assert(read(PRIVATE).includes(marker),marker);
+ assert(!read(WEB).includes('NorthNeteaseApp'));
+ for(const marker of ['saveNowAsync','ackCursor','_memoryResetAt','memoryResetAt','recover','accountOpen','netease_listen'])assert(client.includes(marker),marker);
+ const core=read('services/phone-netease/core.mjs');
+ for(const marker of ['operation_result_unknown','unsynced_history','delete s.snapshot.modelPlan','await this.persist()','songReady'])assert(core.includes(marker),marker);
+ assert(read('services/phone-netease/model.mjs').includes('!allowedOrigins.includes(url.origin)'));
+ assert(read('services/phone-netease/store.mjs').includes('aes-256-gcm'));
+});
 test('private account sync retains automatic content hydration, scoped native stores and encrypted MCP management',()=>{
  const client=read(PRIVATE_DIR+'private-device-sync-client.js'),core=read(PRIVATE_DIR+'private-device-sync.js');
  for(const entry of ['index.html','小手机.html'])for(const name of ['private-device-sync.js','private-device-sync-client.js'])assert(read(PRIVATE_DIR+entry).includes(name),entry+' missing '+name);
@@ -2448,6 +2460,10 @@ test('Wechat title stays typing through slow responses and memory follow-ups',()
 test('iPhone Home Screen status-edge candidate stays web-only and does not repaint the shell',()=>{
  const web=read(WEB),priv=read(PRIVATE);
  assert(web.includes('WEB_IOS_STATUS_EDGE_V1'));
+ assert(web.includes('WEB_IOS_STATUS_EDGE_DESKTOP_UA_V1'));
+ const phone=web.slice(web.indexOf('function appleHomeStatusEdgePhone('),web.indexOf('function appleHomeStatusEdgeSync('));
+ for(const marker of ["n.platform==='MacIntel'",'n.maxTouchPoints>1','!/iPad/.test(ua)','short>0&&short<=480'])assert(phone.includes(marker),marker);
+ assert(!phone.includes('innerWidth')&&!phone.includes('style.'),'phone detection uses physical dimensions without changing layout');
  assert(!priv.includes('WEB_IOS_STATUS_EDGE_V1')&&!priv.includes('north-ios-status-edge'),'native/private bundle stays outside the workaround');
  const source=web.slice(web.indexOf('function appleHomeStatusEdgeSync('),web.indexOf('\nfunction applyAppleHomeCompat('));
  for(const marker of ['appleHomeCompatBrowserEnvironment()','!appleHomeCompatNative()','background-clip:text','pointer-events:none','height:11px'])assert(source.includes(marker),marker);

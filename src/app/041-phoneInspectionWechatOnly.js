@@ -475,6 +475,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
 //@@ web
     const _voiceRequired=!note&&explicitVoiceReplyRequest(_userText)&&!roleSongRequestAvailable(c,_userText),_voiceTurnPrompt=_voiceRequired?'\n\n# 本轮必须发语音\n'+S.me.name+'这一轮明确要求你发语音。回复正文必须合并成一条 [语音|要说的话]，不能只发普通文字，也不要在语音标签外重复一遍。严格满足ta提出的长度和内容要求，但语音最多'+VOICE_MAX_CHARS+'字。若角色语音语言不是中文，必须用 [语音|对应外语原文|中文翻译]。这条明确请求优先于“平时不主动发语音”的频率设置。':'';
 //@@ private
+    if(typeof window!=='undefined'&&window.NorthNeteaseApp){await window.NorthNeteaseApp.beforeChat(c);if(replyStale(id,replyToken,replyAccount))return;}
     const _robotFaceTurn=typeof robotFacePrepareTurn==='function'?await robotFacePrepareTurn(c,replyAccount,replyToken):null;
     const _voiceRequired=!note&&explicitVoiceReplyRequest(_userText)&&!roleSongRequestAvailable(c,_userText),_voiceTurnPrompt=(_robotFaceTurn?robotFacePrompt(_robotFaceTurn):'')+(_voiceRequired?'\n\n# 本轮必须发语音\n'+S.me.name+'这一轮明确要求你发语音。回复正文必须合并成一条 [语音|要说的话]，不能只发普通文字，也不要在语音标签外重复一遍。严格满足ta提出的长度和内容要求，但语音最多'+VOICE_MAX_CHARS+'字。若角色语音语言不是中文，必须用 [语音|对应外语原文|中文翻译]。这条明确请求优先于“平时不主动发语音”的频率设置。':'');
 //@@ end
@@ -487,7 +488,8 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
 //@@ web
       return {role:(_naturalOn&&m.type==='sys')||m._transferReceipt?'system':m.role,content:msgToText(m)};}).filter(x=>x&&x.content!=null);
 //@@ private
-      return {role:(_naturalOn&&m.type==='sys')||m._transferReceipt?'system':m.role,content:typeof NorthSkyRoleSync!=='undefined'?NorthSkyRoleSync.historyContent(m,msgToText(m)):msgToText(m)};}).filter(x=>x&&x.content!=null);
+      const _historyText=typeof NorthSkyRoleSync!=='undefined'?NorthSkyRoleSync.historyContent(m,msgToText(m)):msgToText(m);
+      return {role:(_naturalOn&&m.type==='sys')||m._transferReceipt?'system':m.role,content:typeof window!=='undefined'&&window.NorthNeteaseApp?window.NorthNeteaseApp.historyContent(m,_historyText):_historyText};}).filter(x=>x&&x.content!=null);
 //@@ end
     if(note)hist.push({role:friendAcceptedAutoNote(note)||initiativeNoteActive(note)||wechatNaturalCallEventActive(note)||featureEventNoteActive(note)?'user':(_naturalOn?'system':'user'),content:note});
     const _pin=roleReplyRequestPin(c,Date.now()),_modelReplyStartedAt=Date.now();

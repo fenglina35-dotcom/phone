@@ -126,6 +126,9 @@ function buildSystem(c,opt){
   s+='\n\n# 姓名与称呼边界（重要）\n当前玩家资料姓名是「'+S.me.name+'」。角色人设、玩家资料、双方真实聊天或长期记忆里已经建立的英文名、外文名、昵称和私下称呼都可以自然使用，不要因为它是英文就拦截。历史记录里单独出现“忆北的小手机”或“小手机”时，它们是应用/设备名称；“忆北”或“North”只有在资料、双方称呼习惯或当前对话能证明是人的名字/昵称时才用，不能仅凭设备名称自行猜成玩家名字。';
   s+=_main?adultRoleRule(c.remark||c.name||'角色'):altIdentityPrompt(c);
   s+=_main?memoryResetPrompt(c):'';
+//@@ private
+  if(typeof window!=='undefined'&&window.NorthNeteaseApp)s+=window.NorthNeteaseApp.prompt(c);
+//@@ end
   s+=_main?friendOriginPrompt(c):'';
   s+=_main?friendReaddPrompt(c)+(typeof pursuitPromptRecent==='function'?pursuitPromptRecent(c):''):'';
   if(_main&&typeof deskPetPrompt==='function')s+=deskPetPrompt(c);

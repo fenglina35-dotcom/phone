@@ -1,5 +1,7 @@
 /Generated/
 XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/*
+!XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/private-netease-data.js
+!XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/private-netease-sync.js
 !XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/private-device-sync.js
 !XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/private-device-sync-client.js
 !XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/private-reply-intercept.js

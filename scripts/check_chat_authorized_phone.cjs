@@ -55,6 +55,61 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
   });
 
 
+  if(process.env.NORTH_NETEASE_LISTEN==='1'){
+   if(!privateApp){
+    assert(await page.evaluate(()=>typeof window.NorthNeteaseApp==='undefined'));
+    console.log(JSON.stringify({privateApp,neteasePrivateOnly:true,pageErrors:errors.length}));await page.close();continue;
+   }
+   const {ListenSession}=await import('../services/phone-netease/core.mjs');
+   const {createHandler}=await import('../services/phone-netease/server.mjs');
+   const {createHash}=require('node:crypto');
+   let clock=Date.now(),playing={inRoom:false},event=null;
+   const modelWork=[],sent=[];
+   const session=new ListenSession({now:()=>clock,upstream:{
+    now:async()=>playing,sync:async()=>event?{hasEvent:true,event}:{hasEvent:false},ack:async()=>{},
+    dismiss:async()=>{event=null;},reply:async(id,text)=>{sent.push({id,text});event=null;return{completed:true};},
+    say:async text=>{sent.push({text});return{completed:true};},leave:async()=>({ok:true})
+   },model:async work=>{modelWork.push(work);return work.trigger.kind==='song'?'这首歌的歌词让我想起刚才聊的事。':'我记得，我们接着刚才说。';}});
+   const token='isolated-netease-browser-token',handler=createHandler({session,tokenHash:createHash('sha256').update(token).digest('hex')});
+   await page.route('https://listen.invalid/**',async route=>{
+    const req=route.request(),result=await handler(new Request(req.url(),{method:req.method(),headers:req.headers(),...(['GET','HEAD'].includes(req.method())?{}:{body:req.postData()||''})}));
+    await route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:await result.text()});
+   });
+   await page.evaluate(token=>{
+    document.getElementById('gate')?.remove();localStorage.setItem('yibei_unlocked',String(SHARE_EPOCH));renderLockScreen();
+    const scope=MCPTools.scope();localStorage.setItem('smallphone-private-netease-v1',JSON.stringify({[scope]:{enabled:true,verified:true,rev:1,roleId:String(testId),url:'https://listen.invalid',token,cursor:0}}));
+    const source={id:'netease-browser-request',role:'user',type:'text',content:'我想听歌',time:Date.now()};msgs(testId).push(source);
+    window.neteaseContext=MCPTools.chatContext(testId,()=>true,source);
+   },token);
+   assert(await page.evaluate(()=>neteaseContext?.catalog.some(item=>item.t.name==='netease_listen_start')));
+   const prepared=await page.evaluate(async()=>{const item=neteaseContext.catalog.find(item=>item.t.name==='netease_listen_start');return MCPTools.execute(neteaseContext,item,{});});
+   assert.equal(prepared.structuredContent.phase,'waiting');assert.equal(modelWork.length,0);
+   playing={inRoom:true,roomId:'fixture-room',song:{id:'10',name:'隔离测试曲',artist:'隔离测试歌手'},playStatus:'PLAY',progressMs:0};
+   event={id:'fixture-song',source:'netease.music_changed',dataContext:'NETEASE\nsongId=10\n隔离歌词资料'};
+   await session.tick();clock+=9999;await session.tick();await new Promise(r=>setImmediate(r));assert.equal(modelWork.length,0);
+   clock++;await session.tick();for(let i=0;i<20&&sent.length<1;i++)await new Promise(r=>setImmediate(r));
+   assert.equal(modelWork.length,1);assert.equal(sent.length,1);assert(modelWork[0].lyrics.includes('隔离歌词资料'));
+   await page.evaluate(()=>NorthNeteaseApp.manual('sync'));
+   assert(await page.evaluate(()=>buildSystem(getC(testId)).includes('正在网易云陪 North')));
+   event={id:'fixture-text',source:'netease.chatroom',visibleText:'【网易云聊天室】\n我们刚才在小手机聊到哪里了？',replyTarget:{roomId:'fixture-room',chatRoomId:'fixture-chat'}};
+   await session.tick();for(let i=0;i<20&&sent.length<2;i++)await new Promise(r=>setImmediate(r));
+   assert.equal(modelWork.length,2);assert.equal(modelWork[1].trigger.kind,'chat');
+   await page.evaluate(()=>NorthNeteaseApp.manual('sync'));
+   const imported=await page.evaluate(()=>msgs(testId).filter(m=>m._netease).map(m=>({role:m.role,text:m.content})));
+   assert.equal(imported.length,3);assert(imported.some(row=>row.role==='user'&&row.text==='我们刚才在小手机聊到哪里了？'));
+   for(const width of [320,390,430]){
+    await page.setViewportSize({width,height:900});await page.evaluate(()=>{go('mcp');NorthNeteaseApp.open();});
+    assert.equal(await page.getByLabel('陪你听的角色',{exact:true}).count(),1);
+    const fit=await page.evaluate(()=>{const box=document.getElementById('modalSheet'),field=document.getElementById('netease-url'),r=field.getBoundingClientRect();return{width:innerWidth,right:r.right,left:r.left,scroll:box.scrollWidth,client:box.clientWidth};});
+    assert(fit.left>=0&&fit.right<=fit.width+1&&fit.scroll<=fit.client+1,JSON.stringify(fit));
+    await page.getByRole('button',{name:'关闭',exact:true}).last().click();
+   }
+   await page.evaluate(()=>NorthNeteaseApp.manual('end'));
+   assert(await page.evaluate(()=>buildSystem(getC(testId)).includes('这次网易云一起听已经结束')));
+   assert.equal(session.session.snapshot.modelPlan,undefined);assert.deepEqual(errors,[]);
+   console.log(JSON.stringify({privateApp,neteaseListen:true,settledSongCalls:1,textCalls:1,historyImported:imported.length,sameRole:true,ended:true,narrowWidths:[320,390,430],pageErrors:0}));
+   await page.close();continue;
+  }
   if(process.env.NORTH_CHRISTMAS_TREE==='1'){
    await page.clock.setFixedTime(new Date(2026,11,24,23,59,59));
    await page.evaluate(()=>{
