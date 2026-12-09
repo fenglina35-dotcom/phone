@@ -1588,7 +1588,7 @@ PURSUIT_DELIVERY_TRANSACTION_V1：src/app/030-summarizeJail.js。旧实现到点
 
 - JOINT_MEMORY_PREVIEW_SCOPE_V1：当前主题的原文、编号和数量必须由共同记忆提示一起给出。本机测试转发只转这个指定片段、当前测试对话与真实工具回执。把本轮原文附在该片段外会在预览被裁掉，正常手机请求不经过该裁剪。双端回归按实际预览标记只读取可转发片段。
 
-- JOINT_MEMORY_REPLY_WAIT_V1：慢模型从发出请求约 20 秒后在微信标题标为「模型响应较慢…」；后续共同记忆调用显示「正在核对记忆…」。后续调用只使用首个模型请求开始后的剩余等待预算，超时就说明未记录决定，不能拉成多个漫长请求。明确范围内已保存的删除直接用实际保存回执出结果，不再向模型请求复述。旧标题、输入框、会话切换及保存守卫沿用原路径。
+- JOINT_MEMORY_REPLY_WAIT_V1 / WX_TITLE_TYPING_STEADY_V1：慢模型和后续共同记忆调用期间，微信顶部始终显示「对方正在输入…」，不显示慢模型或记忆阶段提示；仅移除标题替换样式与文案，内部等待阶段及本轮请求预算保持。后续调用只使用首个模型请求开始后的剩余等待预算，超时就说明未记录决定，不能拉成多个漫长请求。明确范围内已保存的删除直接用实际保存回执出结果，不再向模型请求复述。旧标题、输入框、会话切换及保存守卫沿用原路径。
 
 - JOINT_MEMORY_NAMED_DELETE_SCOPE_V1：对方明确指定主题和少量条数时，在角色作答前列出本轮真实候选编号和原文，他可自行换词、选条目、同意或保留。仅当条数、当前原文和角色明确表态一致、对方已确认删除时才保存。候选数量不符时不靠数量猜范围，也不借旧卡来替代本轮结果。短句「删了吧」仅承接同角色最近明确请求。原文有变化、切换账号、取消授权时不借用旧决定。
 
@@ -1666,3 +1666,13 @@ GIFT_LONG_TITLE_WRAP_V1：礼盒长标题卡内换行，三个HTML入口和双�
 - 回归：`tests/holiday-care-v1408.test.mjs`、永久修复守卫；实页 `NORTH_CHRISTMAS_TREE=1 scripts/run_tests_mac.sh --check scripts/check_chat_authorized_phone.cjs`。日期边界、情侣/账号隔离、并发去重、保存失败、任意日期关键词、真实文件播放与重开均须保留断言。真实模型或手机结果按维护记录单独陈述。
 
 核对到：2026-12-08（本机时区）。
+
+
+## iPhone 主屏幕网页版顶部雾层（iOS 27.2.1，本地候选）
+
+- 截图为iOS27.2.1，时间/电量下的黑色区域向壁纸边界扩散出雾感；WebKit公开问题301994有同版本、仅主屏幕网页出现的报告。截图相符不等于已取得本项目系统层复现。
+- 原v950稳定外壳仍保持：default状态栏、无viewport-fit=cover、100%布局及原底部规则。此候选不回退整页，不改HTML/meta/高度/安全区，不增加实体黑遮罩。
+- 入口：src/app/010-musicBlobEdgeSignature.js，仅//@@ web的appleHomeStatusEdgeSync，经applyAppleHomeCompat调用。只在iPhone/iPod独立主屏幕、非私人宿主、支持background-clip:text时创建一个空的11px固定顶边元素。它保留现有--north-shell-status-color供WebKit取色；背景裁剪到空文字，页面绘制零像素，pointer-events:none。重复调用不复制，不匹配环境或禁用时移除。iPad、安卓、Safari普通标签、私人包均不启用。
+- 新变量是WebKit的系统scroll-pocket及固定容器取色机制，不同于旧失败的“涂黑固定遮罩/抬高内容/采样底栏”。上游源码阅读与真机实验见https://zenn.dev/uakihir0/articles/260920-ios27-pwa-blur 和 https://github.com/rexdotsh/ios-pwa-top-blur 。这些是实验依据，不是苹果保证的公开控制API，发行版可能不同。
+- 验证：tests/ios-standalone-viewport.test.mjs的实际HTML环境矩阵、内存截图逐字节相同（无绘制覆盖）、点击穿透、390/430宽度外壳几何、颜色变量、去重及移除；v950-shell-rollback、跨包/生成和永久守卫一起保留。本机只有iOS26.5模拟器，Chromium不产生iOS27系统雾层，因此自动化通过只能证明隔离、页面无覆盖与旧外壳保持，不能宣称27.2.1已经消雾。
+- 当前不升版/提交/安装/推送，等待真机验证安排。不要要求删除现有主屏幕图标或清浏览器数据来试验；原资料和上一项未发标题候选均保护。若安装时系统缓存的元数据影响结果，另行设计不覆盖原存档的验证。

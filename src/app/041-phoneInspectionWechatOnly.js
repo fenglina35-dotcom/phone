@@ -491,7 +491,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
 //@@ end
     if(note)hist.push({role:friendAcceptedAutoNote(note)||initiativeNoteActive(note)||wechatNaturalCallEventActive(note)||featureEventNoteActive(note)?'user':(_naturalOn?'system':'user'),content:note});
     const _pin=roleReplyRequestPin(c,Date.now()),_modelReplyStartedAt=Date.now();
-    // JOINT_MEMORY_REPLY_WAIT_V1: the title distinguishes a delayed model from a memory follow-up.
+    // JOINT_MEMORY_REPLY_WAIT_V1: keep internal wait stages and the remaining request budget; the title stays typing.
     if(typingEl)_modelWaitTimer=setTimeout(()=>{
       if(typingEl&&typingEl.isConnected&&!typingEl.dataset.replyWait)typingEl.dataset.replyWait='slow';
     },20000);

@@ -5425,7 +5425,20 @@ function homeClockColorSet(value){S.me=S.me||{};S.me.homeClockColor=widgetHex(va
 function appleHomeCompatNative(){return typeof window!=='undefined'&&window.__SMALL_PHONE_PRIVATE__===true;}
 function appleHomeCompatBrowserEnvironment(){const n=typeof navigator==='undefined'?{}:navigator,ua=String(n.userAgent||''),ios=/iPhone|iPad|iPod/.test(ua)||(n.platform==='MacIntel'&&n.maxTouchPoints>1),standalone=n.standalone===true||(typeof matchMedia==='function'&&matchMedia('(display-mode: standalone)').matches);return !!(ios&&standalone);}
 function appleHomeCompatEnvironment(){return appleHomeCompatBrowserEnvironment();}
-function applyAppleHomeCompat(){const root=typeof document==='undefined'?null:document.documentElement,on=appleHomeCompatBrowserEnvironment();if(root&&root.classList){root.classList.remove('north-ios-home-safe');root.classList.remove('north-apple-remote-safe');root.classList.toggle('north-ios-standalone-status',on);}return on;}
+/* WEB_IOS_STATUS_EDGE_V1：仅iPhone主屏幕网页的系统顶边取色候选；空文字裁剪不覆盖页面，须27真机验收。 */
+function appleHomeStatusEdgeSync(enabled){
+  const doc=typeof document==='undefined'?null:document;
+  if(!doc||!doc.body||typeof doc.getElementById!=='function'||typeof doc.createElement!=='function')return false;
+  const id='north-ios-status-edge',existing=doc.getElementById(id),clip=typeof CSS!=='undefined'&&typeof CSS.supports==='function'&&(CSS.supports('background-clip','text')||CSS.supports('-webkit-background-clip','text'));
+  const on=enabled!==false&&appleHomeCompatBrowserEnvironment()&&!appleHomeCompatNative()&&/iPhone|iPod/.test(String(navigator.userAgent||''))&&clip;
+  if(!on){if(existing)existing.remove();return false;}
+  if(existing)return true;
+  const edge=doc.createElement('div');edge.id=id;edge.setAttribute('aria-hidden','true');edge.setAttribute('role','presentation');
+  // 11px高于WebKit取色的thin-border分支；背景仅裁剪到空文字，不画黑条、不拦触摸。
+  edge.style.cssText='position:fixed;top:0;left:0;right:0;height:11px;z-index:2147483000;pointer-events:none;background-color:var(--north-shell-status-color,#000);-webkit-background-clip:text;background-clip:text;color:transparent;user-select:none;';
+  doc.body.appendChild(edge);return true;
+}
+function applyAppleHomeCompat(){const root=typeof document==='undefined'?null:document.documentElement,on=appleHomeCompatBrowserEnvironment();if(root&&root.classList){root.classList.remove('north-ios-home-safe');root.classList.remove('north-apple-remote-safe');root.classList.toggle('north-ios-standalone-status',on);}if(typeof appleHomeStatusEdgeSync==='function')appleHomeStatusEdgeSync(on);return on;}
 function glassThemeOn(){return !!(S&&S.me&&S.me.uiMaterial==='glass');}
 let _nativeStatusBarTheme='';
 function privateNativeStatusBarThemeName(){const page=typeof cur==='function'?cur():null;if(page&&['mailRead','mailWrite'].includes(page.p))return 'black';const isWechat=page&&['wechat','chat','transferDetail','groupTransferDetail','rpSend','grpSend','tfSend','rpDetail','chatDetails','contactInfo','friendInfo','contactSettings','roleMoments','roleMomentDetail','roleFeatures','roleImageStudio','newfriends','wxonlychat','wxgroups','wxlabels','wxgroupcreate','contactEdit','wxsearch','pffriends','pfchat','pfgroup','group'].includes(page.p);if(isWechat)return S&&S.me&&S.me.wxTheme==='white'?'white':'black';const on=glassThemeOn(),pack=appIconPack();return on&&['black','gray','pink','blue'].includes(pack)?pack:(S&&S.me&&S.me.theme==='white'?'white':S&&S.me&&S.me.theme==='pink'?'pink':'black');}
@@ -18986,7 +18999,7 @@ function renderChat(id){const c=getC(id);if(!c)return '';
   const replyGenState=replyGenerationState(id);
   const qbar=quoteComposerHTML(id,c);
   const cohabBadge=cohabWechatNavBadge(c);
-  return `<div class="nav chat-glass-nav ${cohabBadge?'cohab-wx-nav':''}"><span class="l" onclick="back()">‹</span><span class="t ${cohabBadge?'cohab-wx-title':''}"><style>/* WX_TITLE_TYPING_V1：他真在写回复时（原来三个点那段时间），顶上名字换成「对方正在输入…」，回完变回名字；聊天里不再冒三个点 */.wx-title-typing{display:none}.page:has(#chatbg #typing) .wx-title-name{display:none}.page:has(#chatbg #typing) .wx-title-typing{display:inline}#chatbg #typing{display:none!important}.wx-title-wait{display:none}.page:has(#chatbg #typing[data-reply-wait]) .wx-title-typing{display:none}.page:has(#chatbg #typing[data-reply-wait="slow"]) .wx-title-slow,.page:has(#chatbg #typing[data-reply-wait="memory"]) .wx-title-memory{display:inline}</style><b><span class="wx-title-name">${esc(c.remark||c.name)}</span><span class="wx-title-typing">对方正在输入…</span><span class="wx-title-wait wx-title-slow" role="status">模型响应较慢…</span><span class="wx-title-wait wx-title-memory" role="status">正在核对记忆…</span>${c.muted?' 🔕':''}</b>${roleBusyHeaderBadge(c)}${cohabBadge}</span><span class="r" onclick="go('contactInfo',{id:'${id}'})">⋯</span></div>
+  return `<div class="nav chat-glass-nav ${cohabBadge?'cohab-wx-nav':''}"><span class="l" onclick="back()">‹</span><span class="t ${cohabBadge?'cohab-wx-title':''}"><style>/* WX_TITLE_TYPING_STEADY_V1：等待期间统一对方正在输入，不随慢响应或记忆阶段替换。WX_TITLE_TYPING_V1：他真在写回复时（原来三个点那段时间），顶上名字换成「对方正在输入…」，回完变回名字；聊天里不再冒三个点 */.wx-title-typing{display:none}.page:has(#chatbg #typing) .wx-title-name{display:none}.page:has(#chatbg #typing) .wx-title-typing{display:inline}#chatbg #typing{display:none!important}</style><b><span class="wx-title-name">${esc(c.remark||c.name)}</span><span class="wx-title-typing">对方正在输入…</span>${c.muted?' 🔕':''}</b>${roleBusyHeaderBadge(c)}${cohabBadge}</span><span class="r" onclick="go('contactInfo',{id:'${id}'})">⋯</span></div>
     ${mood}
     ${chatVoicePreviewControlsHTML()}${jointMemoryPreviewControlsHTML()}<div class="chatbg" id="chatbg" style="${bg}">${body}</div>
     <div class="panel chat-tools-panel" id="panel" data-page="${_panelPage}">
@@ -21106,7 +21119,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
       return {role:(_naturalOn&&m.type==='sys')||m._transferReceipt?'system':m.role,content:msgToText(m)};}).filter(x=>x&&x.content!=null);
     if(note)hist.push({role:friendAcceptedAutoNote(note)||initiativeNoteActive(note)||wechatNaturalCallEventActive(note)||featureEventNoteActive(note)?'user':(_naturalOn?'system':'user'),content:note});
     const _pin=roleReplyRequestPin(c,Date.now()),_modelReplyStartedAt=Date.now();
-    // JOINT_MEMORY_REPLY_WAIT_V1: the title distinguishes a delayed model from a memory follow-up.
+    // JOINT_MEMORY_REPLY_WAIT_V1: keep internal wait stages and the remaining request budget; the title stays typing.
     if(typingEl)_modelWaitTimer=setTimeout(()=>{
       if(typingEl&&typingEl.isConnected&&!typingEl.dataset.replyWait)typingEl.dataset.replyWait='slow';
     },20000);

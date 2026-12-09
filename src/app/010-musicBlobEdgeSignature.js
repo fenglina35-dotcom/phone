@@ -246,7 +246,24 @@ function homeClockColorSet(value){S.me=S.me||{};S.me.homeClockColor=widgetHex(va
 function appleHomeCompatNative(){return typeof window!=='undefined'&&window.__SMALL_PHONE_PRIVATE__===true;}
 function appleHomeCompatBrowserEnvironment(){const n=typeof navigator==='undefined'?{}:navigator,ua=String(n.userAgent||''),ios=/iPhone|iPad|iPod/.test(ua)||(n.platform==='MacIntel'&&n.maxTouchPoints>1),standalone=n.standalone===true||(typeof matchMedia==='function'&&matchMedia('(display-mode: standalone)').matches);return !!(ios&&standalone);}
 function appleHomeCompatEnvironment(){return appleHomeCompatBrowserEnvironment();}
+//@@ web
+/* WEB_IOS_STATUS_EDGE_V1：仅iPhone主屏幕网页的系统顶边取色候选；空文字裁剪不覆盖页面，须27真机验收。 */
+function appleHomeStatusEdgeSync(enabled){
+  const doc=typeof document==='undefined'?null:document;
+  if(!doc||!doc.body||typeof doc.getElementById!=='function'||typeof doc.createElement!=='function')return false;
+  const id='north-ios-status-edge',existing=doc.getElementById(id),clip=typeof CSS!=='undefined'&&typeof CSS.supports==='function'&&(CSS.supports('background-clip','text')||CSS.supports('-webkit-background-clip','text'));
+  const on=enabled!==false&&appleHomeCompatBrowserEnvironment()&&!appleHomeCompatNative()&&/iPhone|iPod/.test(String(navigator.userAgent||''))&&clip;
+  if(!on){if(existing)existing.remove();return false;}
+  if(existing)return true;
+  const edge=doc.createElement('div');edge.id=id;edge.setAttribute('aria-hidden','true');edge.setAttribute('role','presentation');
+  // 11px高于WebKit取色的thin-border分支；背景仅裁剪到空文字，不画黑条、不拦触摸。
+  edge.style.cssText='position:fixed;top:0;left:0;right:0;height:11px;z-index:2147483000;pointer-events:none;background-color:var(--north-shell-status-color,#000);-webkit-background-clip:text;background-clip:text;color:transparent;user-select:none;';
+  doc.body.appendChild(edge);return true;
+}
+function applyAppleHomeCompat(){const root=typeof document==='undefined'?null:document.documentElement,on=appleHomeCompatBrowserEnvironment();if(root&&root.classList){root.classList.remove('north-ios-home-safe');root.classList.remove('north-apple-remote-safe');root.classList.toggle('north-ios-standalone-status',on);}if(typeof appleHomeStatusEdgeSync==='function')appleHomeStatusEdgeSync(on);return on;}
+//@@ private
 function applyAppleHomeCompat(){const root=typeof document==='undefined'?null:document.documentElement,on=appleHomeCompatBrowserEnvironment();if(root&&root.classList){root.classList.remove('north-ios-home-safe');root.classList.remove('north-apple-remote-safe');root.classList.toggle('north-ios-standalone-status',on);}return on;}
+//@@ end
 function glassThemeOn(){return !!(S&&S.me&&S.me.uiMaterial==='glass');}
 let _nativeStatusBarTheme='';
 function privateNativeStatusBarThemeName(){const page=typeof cur==='function'?cur():null;if(page&&['mailRead','mailWrite'].includes(page.p))return 'black';const isWechat=page&&['wechat','chat','transferDetail','groupTransferDetail','rpSend','grpSend','tfSend','rpDetail','chatDetails','contactInfo','friendInfo','contactSettings','roleMoments','roleMomentDetail','roleFeatures','roleImageStudio','newfriends','wxonlychat','wxgroups','wxlabels','wxgroupcreate','contactEdit','wxsearch','pffriends','pfchat','pfgroup','group'].includes(page.p);if(isWechat)return S&&S.me&&S.me.wxTheme==='white'?'white':'black';const on=glassThemeOn(),pack=appIconPack();return on&&['black','gray','pink','blue'].includes(pack)?pack:(S&&S.me&&S.me.theme==='white'?'white':S&&S.me&&S.me.theme==='pink'?'pink':'black');}
