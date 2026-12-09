@@ -427,11 +427,58 @@ test('真实MCP规划入口：完整长人设与上下文不分页，开始陪�
     assert.equal(p.rows.at(-1)._mcpTrace.modelRequests, 2); assert.equal(p.rows.at(-1)._mcpTrace.modelRequestLimit, 2);
 });
 
+test('模型先说话再附一条开始指令时，执行一次并只显示经过真实回执确认的答复', async () => {
+    const h = harness(), p = plannerPhone(h);
+    const alias = p.context.catalog.find(row => row.t.name === 'netease_listen_start').alias;
+    const command = JSON.stringify({mcp_call:{tool:alias,arguments:{}}});
+    let calls = 0, starts = 0;
+    const fetch = p.sandbox.fetch;
+    p.sandbox.fetch = (url, ...args) => {
+        if (String(url).endsWith('/api/start')) starts++;
+        return fetch(url, ...args);
+    };
+    p.sandbox.chatAPI = async (rows, options) => {
+        options.mcpRequestGuard?.(options);
+        if (++calls === 1) return '[内心|合成测试]\n\n好，陪你听。请从网易云发邀请。\n\n' + command;
+        assert.match(JSON.stringify(rows.at(-1)), /waiting/);
+        return '已经准备好，等你邀请。';
+    };
+    assert.equal(await p.M.roleReply(p.messages, { mcpContext: p.context }), '已经准备好，等你邀请。');
+    assert.equal(calls, 2);
+    assert.equal(starts, 1);
+    assert.equal(h.session.session.listening.phase, 'waiting');
+});
+
+test('混合回包中的引用、多条指令、其他工具或混合任务均不提交', async () => {
+    for (const variant of ['example', 'multiple', 'wrong-tool', 'other-task', 'extra-argument', 'trailing-prose']) {
+        const h = harness(), p = plannerPhone(h);
+        const tool = p.context.catalog.find(row => row.t.name === (variant === 'wrong-tool' ? 'netease_listen_end' : 'netease_listen_start')).alias;
+        const command = JSON.stringify({mcp_call:{tool,arguments:variant === 'extra-argument' ? {extra:true} : {}}});
+        if (variant === 'other-task') p.context.source.content += '顺便查一下账单。';
+        const prefix = variant === 'example' ? '这是调用示例。' : '好，陪你听。';
+        const suffix = variant === 'multiple' ? '\n\n' + command : variant === 'trailing-prose' ? '\n后续说明' : '';
+        let calls = 0;
+        p.sandbox.chatAPI = async (rows, options) => {
+            options.mcpRequestGuard?.(options);
+            calls++;
+            return prefix + '\n\n' + command + suffix;
+        };
+        await assert.rejects(p.M.roleReply(p.messages, { mcpContext: p.context }), error => error.mcpStatus, variant);
+        assert.equal(calls, 1, variant);
+        assert.equal(h.session.session, null, variant);
+        assert.equal(p.context.executed, false, variant);
+    }
+});
+
 test('陪听短流程遇到分页协议立即停止，不为读取角色资料连续付费', async () => {
     const h = harness(), p = plannerPhone(h); let requests = 0;
     p.sandbox.chatAPI = async (rows, options) => { options.mcpRequestGuard?.(options); requests++; return '{"mcp_read":{"ref":"r1","offset":0,"length":600}}'; };
     await assert.rejects(p.M.roleReply(p.messages, { mcpContext: p.context }), error => error.mcpStatus && error.mcpNoRetry);
     assert.equal(requests, 1); assert.equal(h.session.session, null);
+    const receipt = p.M.data().receipts[0];
+    assert.equal(receipt.state, 'failed');
+    assert.match(receipt.detail, /指令包含分页请求，未提交工具/);
+    assert.doesNotMatch(receipt.detail, /mcp_read|r1/);
 });
 
 test('陪听短流程阻断模型内部自动重试，角色拒绝仍不创建会话', async () => {
@@ -443,6 +490,30 @@ test('陪听短流程阻断模型内部自动重试，角色拒绝仍不创建�
     p.sandbox.chatAPI = async (rows, options) => { options.mcpRequestGuard?.(options); return ++requests === 1 ? '{"mcp_skip":true}' : '我现在想安静一会儿，晚点再陪你听。'; };
     const answer = await p.M.roleReply(p.messages, { mcpContext: p.context });
     assert.match(answer, /晚点/); assert.equal(requests, 2); assert.equal(h.session.session, null);
+});
+
+test('陪听开始被后台拒绝后，工具失败与模型回复成功分别记账', async () => {
+    const h = harness(), p = plannerPhone(h);
+    let requests = 0, starts = 0;
+    const fetch = p.sandbox.fetch;
+    p.sandbox.fetch = async (url, ...args) => {
+        if (!String(url).endsWith('/api/start')) return fetch(url, ...args);
+        starts++;
+        return Response.json({ ok: false, error: 'upstream_unavailable' }, { status: 503 });
+    };
+    p.sandbox.chatAPI = async (rows, options) => {
+        options.mcpRequestGuard?.(options);
+        return ++requests === 1 ? JSON.stringify({ mcp_call: {
+            tool: p.context.catalog.find(row => row.t.name === 'netease_listen_start').alias, arguments: {},
+        } }) : '这次网易云没有准备好。';
+    };
+    assert.match(await p.M.roleReply(p.messages, { mcpContext: p.context }), /没有准备好/);
+    assert.equal(starts, 1);
+    assert.equal(requests, 2);
+    assert.equal(h.session.session, null);
+    const receipt = p.M.data().receipts[0];
+    assert.equal(receipt.state, 'unknown');
+    assert.match(receipt.detail, /工具结果待核对/);
 });
 
 test('陪听工具只执行一次，回执回复失败不会重新开始或产生第三次请求', async () => {

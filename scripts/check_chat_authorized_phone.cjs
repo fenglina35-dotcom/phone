@@ -82,6 +82,31 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     window.neteaseContext=MCPTools.chatContext(testId,()=>true,source);
    },token);
    assert(await page.evaluate(()=>neteaseContext?.catalog.some(item=>item.t.name==='netease_listen_start')));
+   for(const finishReason of ['stop','length']){
+   const rejected=await page.evaluate(async finishReason=>{
+    const previous=fetchT,role=getC(testId);
+    let calls=0;
+    fetchT=async(url,opt)=>{
+     if(!String(url).startsWith('https://fake.invalid/'))return previous(url,opt);
+     calls++;
+     const alias=neteaseContext.catalog.find(item=>item.t.name==='netease_listen_start').alias;
+     const content=finishReason==='stop'?JSON.stringify({mcp_read:{ref:'r1',offset:0,length:600}}):'好，陪你听。\n\n'+JSON.stringify({mcp_call:{tool:alias,arguments:{}}});
+     return Response.json({choices:[{message:{content},finish_reason:finishReason}]});
+    };
+    try{
+     await chatAPI([{role:'system',content:buildSystem(role)},{role:'user',content:'我想听歌'}],{mcpContext:neteaseContext,aux:false,max:9000});
+     return {unexpectedSuccess:true};
+    }catch(error){
+     const receipt=MCPTools.data().receipts[0];
+     const model=NorthRequestDiagnostics.listAll().find(row=>row.operationId===receipt.connectionId);
+     return {calls,status:error.mcpStatus,modelState:model?.state,receiptState:receipt.state,detail:receipt.detail};
+    }finally{fetchT=previous;}
+   },finishReason);
+   assert.equal(rejected.calls,1);assert.equal(rejected.status,true);
+   assert.equal(rejected.modelState,finishReason==='stop'?'returned':'failed');assert.equal(rejected.receiptState,'failed');
+   assert.match(rejected.detail,finishReason==='stop'?/指令包含分页请求，未提交工具/:/指令未正常结束，未提交工具/);
+   assert.equal(session.session,null);assert.equal(modelWork.length,0);
+   }
    const prepared=await page.evaluate(async()=>{
     const role=getC(testId);role.persona='完整长人设资料。'.repeat(4000)+'PERSONA-END';
     window.neteaseOriginalMessages=[{role:'system',content:buildSystem(role)},{role:'user',content:'完整原上下文。'.repeat(3000)+'HISTORY-END'},{role:'assistant',content:'原角色上次回复'},{role:'user',content:'我想听歌，陪我去网易云一起听吧。'}];
@@ -89,8 +114,8 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     fetchT=async(url,opt)=>{
      if(!String(url).startsWith('https://fake.invalid/'))return previous(url,opt);
      const body=JSON.parse(opt.body);neteaseModelRequests.push(body);
-     const text=neteaseModelRequests.length===1?JSON.stringify({mcp_call:{tool:neteaseContext.catalog.find(item=>item.t.name==='netease_listen_start').alias,arguments:{}}}):'我先准备好，等你从网易云邀请我。';
-     return{ok:true,json:async()=>({choices:[{message:{content:text},finish_reason:'stop'}]})};
+     const text=neteaseModelRequests.length===1?'[内心|合成测试]\n\n好，陪你听。请从网易云发邀请。\n\n'+JSON.stringify({mcp_call:{tool:neteaseContext.catalog.find(item=>item.t.name==='netease_listen_start').alias,arguments:{}}}):'我先准备好，等你从网易云邀请我。';
+     return Response.json({choices:[{message:{content:text},finish_reason:'stop'}]});
     };
     const answer=await chatAPI(neteaseOriginalMessages,{mcpContext:neteaseContext,aux:false,max:9000,complete:true});
     return{answer,count:neteaseModelRequests.length,fullContext:neteaseModelRequests.every(body=>JSON.stringify(body.messages.slice(0,neteaseOriginalMessages.length))===JSON.stringify(neteaseOriginalMessages)),outputBudget:neteaseModelRequests.map(body=>body.max_tokens),trace:msgs(testId).at(-1)._mcpTrace};

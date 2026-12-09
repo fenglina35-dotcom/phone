@@ -78,6 +78,11 @@ async function chatAPI(messages,opt){opt=opt||{};const _modelFeature=typeof mode
   try{const out=await chatResultText(messages,opt,d);roleInterceptDiagnosticTurnCandidate(opt.roleInterceptAudit,out,opt.roleInterceptStage);if(typeof roleThinkingCapture==='function')roleThinkingCapture(opt,d,out);if(opt._reasoningOnly&&!String(out||'').trim()){const e=new Error('思维链暴露未展示');e.code='reasoning-only';throw e;}chatRequestDiagnostic('result',_requestDiag,out);return out;}catch(e){throw annotateChatRequestError(e,opt,fixedRoute,a,startedAt);}
 //@@ private
   if(!res.ok){const raw=String((d&&d.error&&(d.error.message||JSON.stringify(d.error)))||(d&&JSON.stringify(d))||'');const e=new Error(apiErrorCN(res.status,raw));e.status=res.status;e.data=d||null;e.raw=raw;e.source='external-chat';throw e;}
+  if(opt.neteaseDecision&&!['stop','end_turn','stop_sequence'].includes(d?.choices?.[0]?.finish_reason)){
+    const error=new Error('陪听模型指令未正常结束，未提交工具');
+    error.neteaseFailure=error.message;
+    throw error;
+  }
   const out=await chatResultText(messages,opt,d);if(typeof roleThinkingCapture==='function')roleThinkingCapture(opt,d,out);if(opt._reasoningOnly&&!String(out||'').trim()){const e=new Error('思维链暴露未展示');e.code='reasoning-only';throw e;}chatRequestDiagnostic('result',_requestDiag,out);return out;
 //@@ end
 }catch(e){chatRequestDiagnostic('error',_requestDiag,e);throw e;}

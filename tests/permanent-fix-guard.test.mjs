@@ -50,7 +50,9 @@ test('private NetEase companion keeps one role, delayed songs, saved receipts an
  assert(!read(WEB).includes('NorthNeteaseApp'));
  for(const marker of ['saveNowAsync','ackCursor','_memoryResetAt','state.memoryResetAt','recover','accountOpen','netease_listen'])assert(client.includes(marker),marker);
  assert(client.includes('PRIVATE_NETEASE_DIRECT_TURN_V1'));
+ assert(client.includes('PRIVATE_NETEASE_START_TRAILER_V1'));
  assert(read(PRIVATE).includes('NorthNeteaseApp.roleReply(messages,ctx'));
+ assert(read(PRIVATE).includes('PRIVATE_NETEASE_RECEIPT_REASON_V1'));
  assert(!read(WEB).includes('NorthNeteaseApp.roleReply(messages,ctx'));
  const core=read('services/phone-netease/core.mjs');
  for(const marker of ['operation_result_unknown','unsynced_history','delete s.snapshot.modelPlan','await this.persist()','songReady'])assert(core.includes(marker),marker);
