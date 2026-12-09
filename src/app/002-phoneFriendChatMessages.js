@@ -237,9 +237,9 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1976 · 圣诞祝福回复额度与等待状态修复';
+const APP_VER='v1977 · 对方正在输入持续显示';
 //@@ private
-const APP_VER='v1975 · 圣诞祝福回复额度与等待状态修复';
+const APP_VER='v1976 · 对方正在输入持续显示';
 //@@ end
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;

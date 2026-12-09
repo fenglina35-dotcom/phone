@@ -43,6 +43,8 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
   await page.evaluate(()=>{
    S.me.locked=false;S.me.active='main';const role=S.contacts[0];window.testId=role.id;
    S.couple={cid:role.id};role.spy={granted:true,loc:false};role.proactive={enabled:false};S._spyCount={[role.id]:{date:new Date().toDateString(),n:2}}; // Opening an empty chat must not race this manual-reply test with an independent idle inspection; forced inspection is verified below.
+   // This fixture isolates requested replies; the unrelated daily 23:00 step report is already delivered.
+   S.me._stepRptDate=new Date().toDateString();
    S.settings.replyDelay=0;S.settings.chat={base:'https://fake.invalid/v1',key:'fixture',model:'fixture',maxTokens:9000,temp:.7};
    aiCoreOn=()=>false;window.testCalls=[];window.fixtureRaw='[内心|想听你说话]\n我在，慢慢说。';
    fetchT=async(url,opt)=>{if(!String(url).startsWith('https://fake.invalid/'))return{ok:true,json:async()=>false,text:async()=>'false'};testCalls.push(JSON.parse(opt.body));return{ok:true,json:async()=>({choices:[{message:{content:fixtureRaw},finish_reason:'stop'}]})};};
