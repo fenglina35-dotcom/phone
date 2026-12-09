@@ -416,7 +416,7 @@ const MODEL_FEATURES=[
  ['cohab','共同生活','聊天与通话',0,'在共同生活设置「对话模型」切换','cohabRoleChat'],
  ['offline','单次约会','聊天与通话',0,'在单次约会「约会设定」的「对话模型」切换','offAI'],
  ['code_model','代码模型','代码与文件',0,0,'codeModelRequest'],
- ['role_drawing','角色代码绘画','代码与文件',0,'使用设置里的代码模型','roleDrawingGenerate'],
+ ['role_drawing','角色绘画','聊天与通话',0,'固定使用当前角色的主模型路线','roleDrawingGenerate'],
  ['wechat_group','微信群聊','微信',0,1,'groupRoleReplyItems','groupBatchReplyItems'],
  ['wx_nearby','附近的人','微信',1,1,'wxNearbyRefresh'],
  ['friend_request','新好友申请','微信',0,1,'createFriendRequest'],

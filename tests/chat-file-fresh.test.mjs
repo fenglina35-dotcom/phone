@@ -74,15 +74,26 @@ test('both real chat pages deliver role code art and a user-authored painting',a
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!=='http://drawing.test')return r.abort();const rel=decodeURIComponent(u.pathname).replace(/^\/+/,''),file=path.resolve(ROOT,rel);if(!file.startsWith(ROOT+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return r.fulfill({status:404,body:''});return r.fulfill({body:/\.(?:html|js)$/.test(file)?read(rel):fs.readFileSync(file),contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'application/octet-stream'});});
   await page.goto('http://drawing.test/'+(label==='private'?PRIV_DIR+'index.html':encodeURI('小手机.html'))+'?northPreview=black-home');await page.waitForFunction(()=>window.__northBootReady);
+  const normalized=await page.evaluate(async()=>{
+   const raw='<?xml version="1.0" encoding="UTF-8"?><!-- local drawing --><svg viewBox="0 0 10 10"><desc>完整画</desc><rect width="10" height="10" fill="red"/></svg><!-- end -->';
+   const clean=drawingSanitizeSVG(raw,10,10);return{svg:clean.svg,png:await drawingSVGToPNG(clean.svg,10,10)};
+  });
+  assert(normalized.svg.includes('xmlns="http://www.w3.org/2000/svg"'));assert(normalized.png.startsWith('data:image/png;base64,'));
+  const rejected=await page.evaluate(()=>{
+   const invalid=['<svg><path/></sv','<!DOCTYPE svg [<!ENTITY a "x">]><svg/>','<?xml-stylesheet href="https://bad.invalid/x"?><svg/>'];
+   return invalid.map(raw=>{try{drawingSanitizeSVG(raw,10,10);return false;}catch(_){return true;}});
+  });assert.deepEqual(rejected,[true,true,true]);
+  const stripped=await page.evaluate(()=>drawingSanitizeSVG('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><foreignObject/><image href="https://bad.invalid/a"/><rect width="10" height="10" onclick="alert(1)" fill="url(https://bad.invalid/a)"/></svg>',10,10).svg);
+  assert(!/script|foreignObject|onclick|bad.invalid/.test(stripped));
   await page.evaluate(()=>{
    S.me.locked=false;S.me.active='main';S.me._stepRptDate=new Date().toDateString();const c=S.contacts[0];window.drawTestId=c.id;c.proactive={enabled:false};S.couple={cid:c.id};S.settings.replyDelay=0;
-   S.settings.chat={base:'https://drawing-chat.invalid/v1',key:'fixture',model:'chat-fixture',maxTokens:9000,temp:.7};
-   S.settings.codeModel={base:'https://drawing-code.invalid/v1',key:'fixture',model:'code-fixture',maxTokens:8192,protocol:'openai',streaming:false,enabled:true};
+   S.settings.chat={base:'https://drawing-chat.invalid/v1',key:'fixture',model:'chat-fixture',maxTokens:256,temp:.7};S.settings.chatRoutes=[{...S.settings.chat}];c.chatRouteIndex=0;
+   S.settings.codeModel={base:'https://drawing-code.invalid/v1',key:'fixture',model:'code-fixture',maxTokens:8192,protocol:'openai',streaming:false,enabled:false};
    aiCoreOn=()=>false;window.drawRequests=[];window.drawHoldCode=true;window.drawReply='画好了，你看看喜不喜欢。\n[画画|星光|960×640|蓝色夜空里一弯月亮，右下角写晚安]';
    window.drawSvg='<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640"><desc>深蓝夜空里一弯黄色月亮，右下角有晚安文字。</desc><rect width="960" height="640" fill="#101b42"/><path d="M580 80a170 170 0 1 0 150 240a150 150 0 0 1-150-240" fill="#f6d58b"/><text x="720" y="580" fill="white">晚安</text></svg>';
    fetchT=async(url,opt)=>{const body=JSON.parse(opt.body||'{}');drawRequests.push({url,body});const vision=(body.messages||[]).some(m=>Array.isArray(m.content)&&m.content.some(v=>v.type==='image_url'));
-    if(body.model==='code-fixture'&&drawHoldCode)await new Promise(r=>window.drawCodeRelease=r);
-    const text=body.model==='code-fixture'?drawSvg:vision?'这是一幅手绘画：白色画纸上有红色曲线和蓝色笔迹。':drawReply;
+    const art=(body.messages||[]).some(m=>typeof m.content==='string'&&m.content.startsWith('你正在完成自己决定的静态绘画'));if(art&&drawHoldCode)await new Promise(r=>window.drawCodeRelease=r);
+    const text=art?drawSvg:vision?'这是一幅手绘画：白色画纸上有红色曲线和蓝色笔迹。':drawReply;
     return {ok:true,status:200,headers:new Headers({'content-type':'application/json'}),json:async()=>({choices:[{message:{content:text},finish_reason:'stop'}]}),text:async()=>JSON.stringify({choices:[{message:{content:text},finish_reason:'stop'}]})};};
    go('chat',{id:c.id});pushMsg(c.id,{role:'user',type:'text',content:'给我画一幅你想画的画',id:uid()});
   });
@@ -96,7 +107,8 @@ test('both real chat pages deliver role code art and a user-authored painting',a
   const geometry=await page.locator('.imgmsg img').first().evaluate(img=>({w:img.getBoundingClientRect().width,h:img.getBoundingClientRect().height,pw:img.parentElement.clientWidth,ph:img.parentElement.clientHeight,nw:img.naturalWidth,nh:img.naturalHeight}));
   assert(geometry.pw>=geometry.w-.5&&geometry.ph>=geometry.h-.5,'the chat image container must never crop the drawing: '+JSON.stringify(geometry));
   assert(Math.abs(geometry.w/geometry.h-geometry.nw/geometry.nh)<.01,'the entire drawing retains its proportions');
-  assert.equal(await page.evaluate(()=>drawRequests.filter(r=>r.body.model==='code-fixture').length),1);
+  assert.equal(await page.evaluate(()=>drawRequests.filter(r=>(r.body.messages||[]).some(m=>typeof m.content==='string'&&m.content.startsWith('你正在完成自己决定的静态绘画'))).length),1);
+  assert.equal(await page.evaluate(()=>drawRequests.some(r=>r.body.model==='code-fixture')),false,'independent code model must never draw');
   assert(await page.evaluate(()=>msgToText(msgs(drawTestId).find(m=>m.drawing?.kind==='code')).includes('画')));
   await page.evaluate(()=>cDraw(drawTestId));await page.locator('#chat_draw_canvas').waitFor();
   await page.locator('#chat_draw_ink').fill('#e13850');await page.locator('#chat_draw_ink').dispatchEvent('input');
@@ -159,6 +171,12 @@ for(const [label,file] of BUNDLES){
   assert.equal(last.body.thinking?.type,'disabled');assert.equal(last.body.reasoning_effort,undefined);
   assert.equal(last.ms,60000);assert.equal(readMs,50000,'headers and body share a single 60-second budget');
   assert.equal(cfg.reasoningEnabled,true,'saved code settings are preserved');
+  const normalRead=ctx.chatReadDiagnosticResponse;
+  for(const finish of ['length','content_filter','']){
+   ctx.chatReadDiagnosticResponse=async()=>({choices:[{message:{content:'<svg>partial'},finish_reason:finish}]});
+   await assert.rejects(ctx.codeModelRequest([],cfg,'role_drawing'),e=>e.drawingRawSVG==='<svg>partial'&&e.drawingFinishReason===finish);
+  }
+  ctx.chatReadDiagnosticResponse=normalRead;
   await ctx.codeModelRequest([],cfg);
   assert.equal(last.ms,190000);assert.equal(last.body.thinking?.type,'enabled','ordinary code keeps the configured thinking');
   let expire,late;
@@ -170,3 +188,25 @@ for(const [label,file] of BUNDLES){
 
  });
 }
+
+
+for(const [label,file] of BUNDLES)test(label+': drawing uses its own main route and an independent art output budget',async()=>{
+ const source=read(file),role={id:'role',chatRouteIndex:1,model:'aux'},list=[{id:'art',role:'assistant',type:'image',drawing:{kind:'code',status:'pending',width:1024,height:1024,brief:'自由画一幅',title:'画'}}],state={settings:{chatRouteActive:0,chat:{base:'https://global.invalid',key:'global',model:'global'},chatRoutes:[{base:'https://global.invalid',key:'global',model:'global'},{base:'https://role.invalid',key:'role-key',model:'role-main',maxTokens:256,aux:{base:'https://aux.invalid',key:'aux',model:'role-aux'}}]}};
+ let requested;
+ const ctx=vm.createContext({S:state,Map,CHAT_ROUTE_NAMES:['一','二','三','四','五'],actId:()=> 'main',getC:()=>role,msgs:()=>list,chatDrawingPersist:async()=>true,primeImageForSave:async()=>{},refreshChatMessages(){},notifyIncoming(){},codeModelConfig:()=>({base:'https://code.invalid',key:'code',model:'independent-code',enabled:false}),codeModelRequest:async(rows,config)=>{requested=config;return '<svg></svg>';},drawingSanitizeSVG:()=>({svg:'safe',description:'画'}),drawingSVGToPNG:async()=> 'data:image/png;base64,fixture'});
+ for(const n of ['chatMainCopy','chatAuxCopy','chatRouteCopy','chatRoutesInit','roleChatRouteOwnIndex','roleChatRouteIndex','chatRequestRoute','roleDrawingValid'])vm.runInContext(fnSource(source,n),ctx);
+ if(source.includes('function roleDrawingModelConfig('))vm.runInContext(fnSource(source,'roleDrawingModelConfig'),ctx);
+ vm.runInContext('const _roleDrawingJobs=new Map();',ctx);vm.runInContext(fnSource(source,'roleDrawingGenerate'),ctx);
+ ctx.chatRoutesInit();const before=JSON.stringify(state.settings);
+ await ctx.roleDrawingGenerate('role','art');
+ assert.equal(requested.model,'role-main');assert.equal(requested.key,'role-key');assert(requested.maxTokens>=16384);
+ assert.equal(list[0].drawing.status,'complete');assert.equal(JSON.stringify(state.settings),before,'ordinary chat, aux and code settings remain unchanged');
+ // An already returned valid document is rendered locally, with no second billed request.
+ list[0].drawing={kind:'code',status:'error',rawSVG:'<svg/>',rawFinish:'stop',width:10,height:10};requested=null;
+ await ctx.roleDrawingGenerate('role','art');assert.equal(requested,null);assert.equal(list[0].drawing.status,'complete');
+ // An account switch during persistence must stop before even making a request.
+ list[0].drawing={kind:'code',status:'pending',width:10,height:10};requested=null;
+ ctx.chatDrawingPersist=async()=>{ctx.actId=()=> 'other';return true;};
+ await ctx.roleDrawingGenerate('role','art');assert.equal(requested,null);
+
+});

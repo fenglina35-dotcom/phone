@@ -270,13 +270,13 @@ async function codeModelTest(){
  }finally{_codeModelTesting=false;if(button&&button.isConnected)button.disabled=false;}
 }
 async function codeModelRequest(messages,config=codeModelConfig(),feature){
- if(config.enabled===false||!config.base||!config.key||!config.model)throw new Error('独立代码助手已停用或配置未完整');
+ if(config.enabled===false||!config.base||!config.key||!config.model)throw new Error(feature==='role_drawing'?'角色主模型路线未配置完整，无法绘画':'独立代码助手已停用或配置未完整');
  // DRAWING_FAST_REQUEST_V1：绘画单独关思考，响应头和正文共用一分钟，不修改保存设置或其他代码任务。
  const drawing=feature==='role_drawing',deadline=drawing?Date.now()+60000:0;
  if(drawing)config=Object.assign({},config,{reasoningEnabled:false});
  const remaining=()=>{if(deadline&&Date.now()>=deadline)throw new Error('绘画等待超过一分钟，画作尚未完成');return deadline?deadline-Date.now():190000;};
  const opt={max:config.maxTokens,diagnosticFeatureKey:'code_model',diagnosticFeature:'代码模型',timeout:drawing?60000:190000};
- if(feature==='role_drawing'){opt.diagnosticFeatureKey='role_drawing';opt.diagnosticFeature='角色代码绘画';}
+ if(feature==='role_drawing'){opt.diagnosticFeatureKey='role_drawing';opt.diagnosticFeature='角色绘画';opt.routeIndex=config._drawingRoleRoute;opt.diagnosticRoleId=config._drawingRoleId;}
  const row=chatRequestDiagnostic('begin',messages,opt);
  try{
   const plan=codeModelPlan(messages,config);
@@ -296,7 +296,13 @@ async function codeModelRequest(messages,config=codeModelConfig(),feature){
   if(config._probeInfo)config._probeInfo.actualStream=plan.kind==='openai'?!!(res.headers&&/event-stream/i.test(res.headers.get('content-type')||'')):!!data._codeActualStream;
   if(!res.ok)throw new Error(apiErrorCN(res.status,JSON.stringify(data)));
   if(data&&data.error)throw new Error('代码模型返回错误，未取得有效正文');
-  const choice=data&&data.choices&&data.choices[0],finish=String(choice&&choice.finish_reason||'');if(/length|max_tokens/i.test(finish))throw new Error('代码模型输出达到上限，内容尚未完整，请提高输出上限后重试');
+  const choice=data&&data.choices&&data.choices[0],finish=String(choice&&choice.finish_reason||'');
+  if(drawing&&finish!=='stop'){
+   const content=choice&&choice.message&&choice.message.content,raw=typeof content==='string'?content:Array.isArray(content)?content.filter(x=>x&&x.type==='text').map(x=>x.text||'').join(''):'';
+   const error=new Error(/length|max_tokens/i.test(finish)?'主模型绘画输出被截断，已保留返回内容，未当作完整图片':'主模型绘画未正常结束，已保留返回内容');
+   error.drawingRawSVG=raw.slice(0,240000);error.drawingFinishReason=finish;throw error;
+  }
+  if(/length|max_tokens/i.test(finish))throw new Error('代码模型输出达到上限，内容尚未完整，请提高输出上限后重试');
   if(finish!=='stop')throw new Error('代码模型未正常结束（'+(finish||'缺少结束状态')+'），未接收不完整代码');
   /* 代码是原始文件数据，不让聊天的心声/标点清洗改写JSON内的字符串。 */
   if(config._connectionProbe)modelProbeText(data);const content=choice&&choice.message&&choice.message.content,text=typeof content==='string'?content:Array.isArray(content)?content.filter(x=>x&&x.type==='text').map(x=>x.text||'').join(''):'';

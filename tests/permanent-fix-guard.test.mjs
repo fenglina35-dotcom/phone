@@ -2382,5 +2382,5 @@ test('iPhone Home Screen status-edge candidate stays web-only and does not repai
 
 // Drawing source and response ordering must survive later releases in both bundles.
 test('compact drawings retain arbitrary colors, full images and an isolated fast request',()=>{
- for(const file of [WEB,PRIVATE]){const source=read(file);for(const marker of ['CHAT_CODE_DRAWING_V1','CHAT_HAND_DRAWING_V1','DRAWING_COMPACT_DELIVERY_V1','DRAWING_FAST_REQUEST_V1','function drawingPaperSize(','if(art._drawingTask)await art._drawingTask',"if(!art){_replyAuditPartial=true;break;}",'aria-label="自由选择画笔颜色"','object-fit:contain'])assert(source.includes(marker),file+': '+marker);}
+ for(const file of [WEB,PRIVATE]){const source=read(file);for(const marker of ['DRAWING_ROLE_MAIN_V1','DRAWING_XML_DOCUMENT_V1','CHAT_CODE_DRAWING_V1','CHAT_HAND_DRAWING_V1','DRAWING_COMPACT_DELIVERY_V1','DRAWING_FAST_REQUEST_V1','function drawingPaperSize(','if(art._drawingTask)await art._drawingTask',"if(!art){_replyAuditPartial=true;break;}",'aria-label="自由选择画笔颜色"','object-fit:contain'])assert(source.includes(marker),file+': '+marker);}
 });
