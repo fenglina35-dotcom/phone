@@ -374,3 +374,14 @@ test('后台休眠重启后，已确认结束仍是历史事实，不被过期�
     assert.equal(restored.session.closed, true);
     assert.match(data.listeningPrompt(restored.session.listening), /一起听已经结束/);
 });
+
+test('角色重置记忆后停止旧陪听，不向新记忆注入旧房间状态', async () => {
+    const h = harness(), p = phone(h), conn = p.app.connection('owner:main', 'role-a'), options = { key: 'owner:main', roleId: 'role-a' };
+    await p.app.rpc(conn, 'tools/call', { name: 'netease_listen_start', arguments: {} }, options);
+    await h.session.tick(); await p.app.rpc(conn, 'tools/call', { name: 'netease_listen_status', arguments: {} }, options);
+    assert.match(p.app.prompt(p.role), /正在网易云陪/);
+    p.role._memoryResetAt = 2000;
+    await p.app.beforeChat(p.role);
+    assert.equal(h.session.session.closed, true);
+    assert.equal(p.app.prompt(p.role), '');
+});

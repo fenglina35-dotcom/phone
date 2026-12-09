@@ -7,6 +7,7 @@ window.NorthNeteaseApp = (() => {
         if (typeof _modelFeatureIndex !== 'undefined') _modelFeatureIndex = null;
     }
     const STORE = 'smallphone-private-netease-v1', ID = 'private_netease_listen';
+    const DEFAULT_URL = 'https://smallphone-netease-listen.fenglina35.workers.dev';
     let pending = null, syncing = null, lastSyncAt = 0, activeBinding = null, revoking = null, accountView = null;
     const tools = [
         { name: 'netease_listen_start', title: '开始网易云陪听', description: '准备以当前角色陪 North 一起听。当前先由 North 在网易云发出一起听邀请，后台识别后进房；返回等待邀请不代表已经进房，不能捏造邀请链接。', annotations: { readOnlyHint: false } },
@@ -17,7 +18,7 @@ window.NorthNeteaseApp = (() => {
     function available() { return typeof privateNativeAppOn === 'function' && privateNativeAppOn() && window.__SMALL_PHONE_MAC__ !== true && typeof MCPTools !== 'undefined'; }
     function key() { return available() ? MCPTools.scope() : ''; }
     function readAll() { try { const value = JSON.parse(localStorage.getItem(STORE) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch (_) { return {}; } }
-    function config(scope = key()) { return readAll()[scope] || { enabled: false, rev: 1, roleId: '', url: '', token: '', cursor: 0 }; }
+    function config(scope = key()) { return readAll()[scope] || { enabled: false, rev: 1, roleId: '', url: DEFAULT_URL, token: '', cursor: 0 }; }
     function write(value, scope = key()) { if (!scope) throw Error('请在 iPhone 小手机内设置'); const all = readAll(); all[scope] = value; localStorage.setItem(STORE, JSON.stringify(all)); }
     function binding(roleId) {
         if (!available() || !gateOK()) return null;
@@ -70,8 +71,8 @@ window.NorthNeteaseApp = (() => {
         if (result.accountId !== value.scope || result.roleId !== String(value.role.id) || result.sessionId !== value.cfg.sessionId || !Number.isSafeInteger(result.cursor)) throw Error('陪听回执与当前角色不匹配');
         const rows = msgsForAccount(value.role.id, value.account);
         const imported = NorthNeteaseData.importMessages(rows, result.rows || [], result.sessionId);
-        const previous = value.role._neteaseListening, next = { account: value.account, sessionId: result.sessionId, ...result.listening };
-        const stateKey = state => state && JSON.stringify([state.account, state.sessionId, state.phase, state.roomId, state.song?.id, state.playStatus, state.startedAt, state.endedAt]);
+        const previous = value.role._neteaseListening, next = { account: value.account, sessionId: result.sessionId, memoryResetAt: value.resetAt, ...result.listening };
+        const stateKey = state => state && JSON.stringify([state.account, state.sessionId, state.memoryResetAt, state.phase, state.roomId, state.song?.id, state.playStatus, state.startedAt, state.endedAt]);
         value.role._neteaseListening = next;
         const mustSave = imported > 0 || result.cursor !== (value.cfg.cursor || 0) || stateKey(previous) !== stateKey(next);
         if (mustSave && !await saveNowAsync()) throw Error('手机尚未保存这次对话，后台回执仍保留，请稍后同步');
@@ -93,7 +94,7 @@ window.NorthNeteaseApp = (() => {
         const work = (async () => {
             let result;
             if (!value.cfg.sessionId) {
-                result = await call(value.cfg, 'recover', { accountId: value.scope, roleId: String(value.role.id), memoryResetAt: value.resetAt }, timeout);
+                result = await call(value.cfg, 'recover', { accountId: value.scope, roleId: String(value.role.id), memoryResetAt: value.resetAt }, Math.max(timeout, 45000));
                 if (!current(value) || !result.found) return null;
                 const cfg = config(value.scope); cfg.sessionId = result.sessionId; cfg.cursor = 0; cfg.ackCursor = 0; cfg.closed = result.closed === true; cfg.resetAt = value.resetAt;
                 write(cfg, value.scope); value.cfg = cfg;
@@ -132,7 +133,7 @@ window.NorthNeteaseApp = (() => {
         const cfg = config();
         if (cfg.enabled && cfg.roleId === String(c?.id) && cfg.accountReady === false) return '\n\n# 网易云陪听连接\n给你使用的网易云账号尚未完成连接。不能说已经进入房间或已经发送邀请。';
         const state = c?._neteaseListening;
-        return state && state.account === String(actId()) ? NorthNeteaseData.listeningPrompt(state) : '';
+        return state && state.account === String(actId()) && (+state.memoryResetAt || 0) === (+c._memoryResetAt || 0) ? NorthNeteaseData.listeningPrompt(state) : '';
     }
     function historyContent(message, text) { return message?._netease ? '[你们在网易云一起听房间里的对话]\n' + text : text; }
     function connection(scope, roleId) {
@@ -197,7 +198,7 @@ window.NorthNeteaseApp = (() => {
             if (view.root !== S || view.scope !== key()) return;
             const cfg = { ...old, roleId, url, token, rev: old.rev + 1, enabled: true, verified: false };
             paint('正在验证连接…');
-            const result = await call(cfg, 'capabilities', {});
+            const result = await call(cfg, 'capabilities', {}, 45000);
             if (result.protocol !== 1 || !result.authenticated) throw Error('服务没有返回有效的陪听协议');
             if (view.root !== S || view.scope !== key()) return;
             cfg.verified = true; cfg.accountReady = result.neteaseReady === true; cfg.status = cfg.accountReady ? '' : '后台已连接，请登录给角色使用的网易云账号'; write(cfg); open();
@@ -227,7 +228,7 @@ window.NorthNeteaseApp = (() => {
             '<div class="field"><label for="netease-inviter">你平时听歌的网易云 ID</label><input id="netease-inviter" inputmode="numeric" placeholder="个人主页链接中 id= 后的数字"></div>' +
             '<button class="btn p" onclick="NorthNeteaseApp.accountAction(\'inviter\')">绑定我的听歌账号</button><p class="hint">后台只接受这个账号的邀请。你和角色需要是两个不同的账号。</p>');
         try {
-            const result = await call(cfg, 'account/status', {});
+            const result = await call(cfg, 'account/status', {}, 45000);
             if (!accountCurrent(view)) return;
             const input = document.getElementById('netease-inviter'); if (input) input.value = result.inviterUid || '';
             accountPaint(result.connected ? '已登录：' + result.nickname + (result.ready ? ' · 已绑定你的听歌账号' : ' · 还需绑定你的听歌账号') : '尚未登录角色账号');
