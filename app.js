@@ -5426,11 +5426,18 @@ function appleHomeCompatNative(){return typeof window!=='undefined'&&window.__SM
 function appleHomeCompatBrowserEnvironment(){const n=typeof navigator==='undefined'?{}:navigator,ua=String(n.userAgent||''),ios=/iPhone|iPad|iPod/.test(ua)||(n.platform==='MacIntel'&&n.maxTouchPoints>1),standalone=n.standalone===true||(typeof matchMedia==='function'&&matchMedia('(display-mode: standalone)').matches);return !!(ios&&standalone);}
 function appleHomeCompatEnvironment(){return appleHomeCompatBrowserEnvironment();}
 /* WEB_IOS_STATUS_EDGE_V1：仅iPhone主屏幕网页的系统顶边取色候选；空文字裁剪不覆盖页面，须27真机验收。 */
+/* WEB_IOS_STATUS_EDGE_DESKTOP_UA_V1：部分iPhone主屏幕使用Mac UA；只按物理屏幕识别手机，不用窄窗口误判iPad。 */
+function appleHomeStatusEdgePhone(){
+  const n=typeof navigator==='undefined'?{}:navigator,ua=String(n.userAgent||'');
+  if(/iPhone|iPod/.test(ua))return true;
+  const display=typeof window==='undefined'?null:window.screen,short=Math.min(Number(display&&display.width)||0,Number(display&&display.height)||0);
+  return n.platform==='MacIntel'&&n.maxTouchPoints>1&&!/iPad/.test(ua)&&short>0&&short<=480;
+}
 function appleHomeStatusEdgeSync(enabled){
   const doc=typeof document==='undefined'?null:document;
   if(!doc||!doc.body||typeof doc.getElementById!=='function'||typeof doc.createElement!=='function')return false;
   const id='north-ios-status-edge',existing=doc.getElementById(id),clip=typeof CSS!=='undefined'&&typeof CSS.supports==='function'&&(CSS.supports('background-clip','text')||CSS.supports('-webkit-background-clip','text'));
-  const on=enabled!==false&&appleHomeCompatBrowserEnvironment()&&!appleHomeCompatNative()&&/iPhone|iPod/.test(String(navigator.userAgent||''))&&clip;
+  const on=enabled!==false&&appleHomeCompatBrowserEnvironment()&&!appleHomeCompatNative()&&appleHomeStatusEdgePhone()&&clip;
   if(!on){if(existing)existing.remove();return false;}
   if(existing)return true;
   const edge=doc.createElement('div');edge.id=id;edge.setAttribute('aria-hidden','true');edge.setAttribute('role','presentation');
