@@ -1668,18 +1668,19 @@ GIFT_LONG_TITLE_WRAP_V1：礼盒长标题卡内换行，三个HTML入口和双�
 核对到：2026-12-08（本机时区）。
 
 
-## iPhone 主屏幕网页版顶部雾层（iOS 27.2.1，v1964 实机反馈未解决）
-- 2026-12-09：本人确认主屏幕入口v1964顶部仍糊，现网修复未完成。本轮在原主屏幕PWA实读standalone=true、Macintosh UA、MacIntel、5触点、物理屏幕393×852及视口393×793；旧appleHomeStatusEdgeSync额外要求iPhone/iPod UA，导致顶边不创建，手工补上的节点会被原render移除。不能再归因旧缓存。
+## iPhone 主屏幕网页版顶部雾层（iOS 27.2.1，v1965 已发布）
+- 当前交付：用户授权后公开分支63fdf9fa19ea03d8695d14680b5595ea2b12d59a单次推main成功，Pages48295763500 completed/success，线上11文件逐字节匹配。全新空存储/阻外域静音浏览器读回1965，Mac格式iPhone环境三轮设置/首页导航及整体reload后顶边自动存在，页面错误0、真实模型请求0。正式手机重开后的系统外观待本人体验；先前同一临时规则的真实多页切换已本人确认清晰。私人622未编译/安装，另一聊天网易云提交完整保留。
+- 2026-12-09：本人当时确认主屏幕入口v1964顶部仍糊，旧版修复未完成。本轮在原主屏幕PWA实读standalone=true、Macintosh UA、MacIntel、5触点、物理屏幕393×852及视口393×793；旧appleHomeStatusEdgeSync额外要求iPhone/iPod UA，导致顶边不创建，手工补上的节点会被原render移除。不能再归因旧缓存。
 - 同日隔离诊断：两次短暂清晰后复发；远程检查连接曾失去响应并断开，恢复后实读临时函数与节点均已消失，页面环境重新建立，不能拿检查器旧DOM证明当时状态。重新建立同一临时规则并记录生命周期后，实际x/phoneapp/微信/聊天/首页多页切换顶边始终保留，本人确认清晰。未证实theme-color更新是根因，本轮不改meta、布局或动画，也不加轮询/重建补丁。
-- 未发布候选WEB_IOS_STATUS_EDGE_DESKTOP_UA_V1：仅网页增加手机判定；保留iPhone/iPod，Mac UA须MacIntel、多点触控、非显式iPad、物理屏幕最短边大于0且不超过480。物理尺寸只作设备判定，不用于页面高度；iPad窄窗口、无触摸桌面、普通Safari、安卓、私人App、无裁剪支持仍不启用。私人app.js构建前后字节相同。新实页回归在旧实现以iPhone desktop UA home失败，修后连同外壳/生成/跨包/永久守卫1373/1373通过、无跳过；曾发现Chromium把screen=0回退为视口，测试显式提供零尺寸后保留禁用断言。未跑本轮完整Node全量，未提交/升版/推送/安装；刷新后需已发布源码才能保留修正。
+- WEB_IOS_STATUS_EDGE_DESKTOP_UA_V1发布前核验记录：仅网页增加手机判定；保留iPhone/iPod，Mac UA须MacIntel、多点触控、非显式iPad、物理屏幕最短边大于0且不超过480。物理尺寸只作设备判定，不用于页面高度；iPad窄窗口、无触摸桌面、普通Safari、安卓、私人App、无裁剪支持仍不启用。私人app.js构建前后字节相同。新实页回归在旧实现以iPhone desktop UA home失败，修后连同外壳/生成/跨包/永久守卫1373/1373通过、无跳过；曾发现Chromium把screen=0回退为视口，测试显式提供零尺寸后保留禁用断言。随后公开完整5944项中5942通过、0失败、2项版本工具按midRelease条件跳过；提交后原bump-version-tool整份5/5通过、无跳过。普通及查手机双包实页门禁通过、页面错误0。公开已交付，私人不安装。
 
 
 - 截图为iOS27.2.1，时间/电量下的黑色区域向壁纸边界扩散出雾感；WebKit公开问题301994有同版本、仅主屏幕网页出现的报告。截图相符不等于已取得本项目系统层复现。
 - 原v950稳定外壳仍保持：default状态栏、无viewport-fit=cover、100%布局及原底部规则。此候选不回退整页，不改HTML/meta/高度/安全区，不增加实体黑遮罩。
-- 入口：src/app/010-musicBlobEdgeSignature.js，仅//@@ web的appleHomeStatusEdgeSync，经applyAppleHomeCompat调用。只在iPhone/iPod独立主屏幕、非私人宿主、支持background-clip:text时创建一个空的11px固定顶边元素。它保留现有--north-shell-status-color供WebKit取色；背景裁剪到空文字，页面绘制零像素，pointer-events:none。重复调用不复制，不匹配环境或禁用时移除。iPad、安卓、Safari普通标签、私人包均不启用。
+- 入口：src/app/010-musicBlobEdgeSignature.js，仅//@@ web的appleHomeStatusEdgeSync，经applyAppleHomeCompat调用。只在匹配手机判定的iPhone独立主屏幕（含受限Mac UA）、非私人宿主、支持background-clip:text时创建一个空的11px固定顶边元素。它保留现有--north-shell-status-color供WebKit取色；背景裁剪到空文字，页面绘制零像素，pointer-events:none。重复调用不复制，不匹配环境或禁用时移除。iPad、安卓、Safari普通标签、私人包均不启用。
 - 新变量是WebKit的系统scroll-pocket及固定容器取色机制，不同于旧失败的“涂黑固定遮罩/抬高内容/采样底栏”。上游源码阅读与真机实验见https://zenn.dev/uakihir0/articles/260920-ios27-pwa-blur 和 https://github.com/rexdotsh/ios-pwa-top-blur 。这些是实验依据，不是苹果保证的公开控制API，发行版可能不同。
 - 验证：tests/ios-standalone-viewport.test.mjs的实际HTML环境矩阵、内存截图逐字节相同（无绘制覆盖）、点击穿透、390/430宽度外壳几何、颜色变量、去重及移除；v950-shell-rollback、跨包/生成和永久守卫一起保留。本机只有iOS26.5模拟器，Chromium不产生iOS27系统雾层，因此自动化通过只能证明隔离、页面无覆盖与旧外壳保持，不能宣称27.2.1已经消雾。
-- 当前不升版/提交/安装/推送，等待真机验证安排。不要要求删除现有主屏幕图标或清浏览器数据来试验；原资料和上一项未发标题候选均保护。若安装时系统缓存的元数据影响结果，另行设计不覆盖原存档的验证。
+- 当前网页1965已发布，私人不安装；正式更新后系统视觉仍待本人体验。不要要求删除现有主屏幕图标或清浏览器数据来试验；原资料和上一项未发标题候选均保护。若安装时系统缓存的元数据影响结果，另行设计不覆盖原存档的验证。
 
 
 ## 网易云陪听（私人 iPhone）
