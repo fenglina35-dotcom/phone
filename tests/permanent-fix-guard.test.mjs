@@ -2349,3 +2349,11 @@ test('couple Christmas egg keeps both bundled players, exact keyword replay and 
  }
  assert.equal(read('christmas-tree.html'),read(PRIVATE_DIR+'christmas-tree.html'));
 });
+
+test('standalone desktop Christmas opens the name card fullscreen before names are complete',()=>{
+ const html=read('christmas-desktop/index.html');
+ for(const marker of ['CHRISTMAS_DESKTOP_EARLY_FULLSCREEN_V1','function enterDesktopFullscreen(','function offerDesktopFullscreen(','desktopFullscreenOffered','desktopFullscreenPending'])assert(html.includes(marker),marker);
+ assert(html.includes("stage.addEventListener('click', offerDesktopFullscreen"));
+ assert(html.includes("stage.addEventListener('keydown', offerDesktopFullscreen"));
+ assert(!html.includes('sceneBack'),'the desktop return arrow stays removed');
+});

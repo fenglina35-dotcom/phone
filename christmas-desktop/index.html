@@ -3232,6 +3232,27 @@ async function startAnimation() {
   }
 }
 
+// CHRISTMAS_DESKTOP_EARLY_FULLSCREEN_V1：名字卡首次真实交互即可全屏，不等名字填完。
+let desktopFullscreenPending = false;
+let desktopFullscreenOffered = false;
+function enterDesktopFullscreen() {
+  const root = document.documentElement;
+  const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (document.fullscreenElement || document.webkitFullscreenElement || desktopFullscreenPending || !enter) return;
+  try {
+    desktopFullscreenPending = true;
+    Promise.resolve(enter.call(root)).catch(() => {}).finally(() => { desktopFullscreenPending = false; });
+  } catch (_) { desktopFullscreenPending = false; }
+}
+function offerDesktopFullscreen(event) {
+  if (!event.isTrusted || desktopFullscreenOffered || stage.dataset.phase !== 'intro') return;
+  if (event.type === 'keydown' && (event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1 && event.key !== 'Enter')) return;
+  desktopFullscreenOffered = true;
+  enterDesktopFullscreen();
+}
+stage.addEventListener('click', offerDesktopFullscreen, {capture: true});
+stage.addEventListener('keydown', offerDesktopFullscreen, {capture: true});
+
 async function beginNameAnimation(form) {
   if (beginButton.disabled) return;
   nameForm = form;
@@ -3245,15 +3266,8 @@ async function beginNameAnimation(form) {
   if (!nameForm.reportValidity()) return;
   // CHRISTMAS_MANUAL_NAME_ORDER_V1：第一框在前，第二框在后，不推断身份或调整顺序。
   dedicationLabel = `${firstInput.value} ${secondInput.value}`;
-  // 浏览器全屏需要这次真实点按；音效也在同一次手势中解锁。
-  try {
-    const root = document.documentElement;
-    const enter = root.requestFullscreen || root.webkitRequestFullscreen;
-    if (!document.fullscreenElement && !document.webkitFullscreenElement && enter) {
-      const result = enter.call(root);
-      if (result && typeof result.catch === 'function') result.catch(() => {});
-    }
-  } catch (_) { /* 拒绝全屏时仍可在窗口中正常播放。 */ }
+  // 首次交互未获准全屏时，点亮手势仍可重试；拒绝全屏不阻止窗口播放。
+  enterDesktopFullscreen();
   await startAnimation();
 }
 nameForms.forEach(form => {
