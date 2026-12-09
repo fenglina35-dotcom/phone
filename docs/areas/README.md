@@ -1570,4 +1570,4 @@ SHORTCUT_CLOUD_LAYOUT_V1：仅公开入口弹窗，黑底细边、小圆叉，�
 
 核对到：2026-12-08（本机时区）。
 
-电脑独立横屏：`christmas-desktop/index.html`，原16:9构图，点亮手势进入浏览器全屏，Esc退出；不接入手机角色。
+电脑独立横屏：`christmas-desktop/index.html`，原16:9构图，点亮手势进入浏览器全屏，Esc退出；电脑画面不显示左侧返回箭头，重新播放可刷新页面；不接入手机角色。

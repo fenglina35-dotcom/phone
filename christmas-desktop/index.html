@@ -82,8 +82,6 @@
   #christmas-experience .quiet-button { min-height: 38px; padding: 7px 12px; border: 1px solid rgba(198,219,241,.19); border-radius: 7px; background: rgba(190,214,242,.035); color: #c9d9ea; font-size: 12px; letter-spacing: .04em; }
   #christmas-experience .quiet-button:hover { background: rgba(190,214,242,.10); }
   #christmas-experience .sound-status { color: #acbed2; font-size: 12px; }
-  #christmas-experience .scene-back { position: absolute; z-index: 7; top: 8px; left: 8px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #03101a38; color: #e8f4ff; font-size: 30px; line-height: 1; opacity: .7; }
-  #christmas-experience .scene-back:hover { opacity: 1; }
   #christmas-experience .tree-color-section { margin-top: 20px; }
   #christmas-experience .tree-color-label { display: block; margin-bottom: 9px; color: #ced9e6; font-size: 12px; letter-spacing: .08em; }
   #christmas-experience .tree-colors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -3048,17 +3046,7 @@ const editButton = document.createElement('button');
 editButton.type = 'button';
 editButton.className = 'quiet-button cursor-interaction';
 editButton.textContent = '修改名字';
-const sceneBack = document.createElement('button');
-sceneBack.type = 'button';
-sceneBack.className = 'scene-back cursor-interaction';
-sceneBack.textContent = '‹';
-sceneBack.setAttribute('aria-label', embeddedPlayer ? '返回聊天' : '返回名字卡片');
-sceneBack.hidden = !embeddedPlayer;
-sceneBack.addEventListener('click', () => {
-  if (stage.dataset.phase === 'playing') editButton.click();
-  else if (embeddedPlayer) parent.postMessage({type:'christmas-tree-close-v1'}, '*');
-});
-stage.append(sceneBack);
+
 const soundButton = document.createElement('button');
 soundButton.type = 'button';
 soundButton.className = 'quiet-button cursor-interaction';
@@ -3210,8 +3198,6 @@ async function startAnimation() {
     nameIntro.hidden = false;
     nameIntro.style.pointerEvents = 'none';
     controls.hidden = true;
-    sceneBack.hidden = false;
-    sceneBack.setAttribute('aria-label', '返回名字卡片');
     stage.dataset.phase = 'playing';
     stage.setAttribute('aria-label', sceneDescription());
     nextImpact = 0;
@@ -3303,8 +3289,6 @@ editButton.addEventListener('click', () => {
   stage.setAttribute('aria-label', '冬夜星光');
   nameIntro.hidden = false;
   controls.hidden = true;
-  sceneBack.hidden = !embeddedPlayer;
-  sceneBack.setAttribute('aria-label', embeddedPlayer ? '返回聊天' : '返回名字卡片');
   fit();
   paint(elapsed);
   firstInput.focus({ preventScroll: true });
