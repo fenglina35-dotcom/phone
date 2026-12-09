@@ -19,6 +19,7 @@ function buildPart(c,m,me){
   /* ROLE_VIDEO_V1：角色拍的「我眼中的你」视频卡片，没有气泡包边 */if(m.type==='jointmemory')return jointMemoryCardHTML(c,m);
   if(m.type==='rolevideo')return typeof RoleVideo!=='undefined'?RoleVideo.cardHTML(c,m):'<div class="tstamp"><span>[视频]</span></div>';
   if(m.type==='image'){
+    if(m.drawing)return chatDrawingImageHTML(c,m);
     if(m.textCard)return `<div class="photo-text-card" role="img" aria-label="照片：${esc(m.desc||'未填写描述')}"><div class="photo-text-title">照片</div><div class="photo-text-desc">${esc(m.desc||'未填写描述')}</div></div>`;
     if(m.pending)return `<div class="imgmsg imgpending"><span class="dots"><span></span><span></span><span></span></span>照片生成中…</div>`;
     if(!m.src)return `<div class="imgmsg imgfail"${m.failed&&m.genPrompt?` onclick="event.stopPropagation();retryGeneratedImage('${c.id}','${m.id}')" style="cursor:pointer"`:''}>[${m.mediaCleaned?'图片缓存已清理':'图片'}]${m.desc?'：'+esc(m.desc):''}<br><small style="opacity:.68">${m.failed?esc(generatedImageFailureLabel(m.errText))+(m.genPrompt?' · 点这里重试':''):''}</small></div>`;
@@ -615,10 +616,10 @@ function hasPendingVision(id){return pendingVisionMessages(id).length>0;}
 async function awaitPendingVision(id,timeout){const pending=pendingVisionMessages(id),jobs=pending.map(m=>_visionTasks.get(m.id)).filter(Boolean);if(!pending.length)return true;if(!jobs.length)return false;
   let timed=false;await Promise.race([Promise.allSettled(jobs),new Promise(r=>setTimeout(()=>{timed=true;r();},timeout||150000))]);return !timed&&!hasPendingVision(id);}
 function visionStatusRefresh(id){if(cur().p==='chat'&&cur().id===id)render();}
-function runVisionForMessage(id,m,sourceFactory,prompt){m.visionState='pending';m.visionError='';delete m.visionModel;delete m.visionProtocol;save();visionStatusRefresh(id);
-  const task=(async()=>{try{let source=await sourceFactory(),d=await visionAPI(source,prompt);m.desc=d;m.visionState='success';m.visionModel=(_visionLast&&_visionLast.model)||'';m.visionProtocol=(_visionLast&&_visionLast.protocol)||'';m.visionFallback=!!(_visionLast&&_visionLast.fallback);return true;}
-    catch(e){m.visionState='failed';m.visionError=visionPlainError(e);return false;}
-    finally{save(0);visionStatusRefresh(id);}})();
+function runVisionForMessage(id,m,sourceFactory,prompt,scopeValid){m.visionState='pending';m.visionError='';delete m.visionModel;delete m.visionProtocol;save();visionStatusRefresh(id);
+  const task=(async()=>{try{const source=await sourceFactory();if(scopeValid&&!scopeValid())return false;const d=await visionAPI(source,prompt,scopeValid?{scopeValid}:undefined);if(scopeValid&&!scopeValid())return false;m.desc=d;m.visionState='success';m.visionModel=(_visionLast&&_visionLast.model)||'';m.visionProtocol=(_visionLast&&_visionLast.protocol)||'';m.visionFallback=!!(_visionLast&&_visionLast.fallback);return true;}
+    catch(e){if(scopeValid&&!scopeValid())return false;m.visionState='failed';m.visionError=visionPlainError(e);return false;}
+    finally{if(!scopeValid||scopeValid()){save(0);visionStatusRefresh(id);}}})();
   _visionTasks.set(m.id,task);task.finally(()=>{if(_visionTasks.get(m.id)===task)_visionTasks.delete(m.id);});return task;}
 function visionDataURLSource(src,max,q){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{try{let w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;if(Math.max(w,h)>max){const z=max/Math.max(w,h);w=Math.max(1,Math.round(w*z));h=Math.max(1,Math.round(h*z));}const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);res(c.toDataURL('image/jpeg',q));}catch(e){rej(e);}};im.onerror=()=>rej(new Error('图片读取失败'));im.src=src;});}
 async function retryVisionMessage(id,mid){const m=msgs(id).find(x=>x.id===mid&&x.type==='image');if(!m||!m.src||m.visionState==='pending')return;const ok=await runVisionForMessage(id,m,()=>visionDataURLSource(m.src,1200,.74),'请仔细、客观地用中文描述这张图片。读出关键文字并说明主体、动作、场景和最明显的细节，用2到3句自然白话说清楚。');if(m._deleted)return;if(ok){suspicionFulfillRequest(getC(id),m);toast('图片已经看清了');scheduleReply(id);}else toast('识图仍失败：'+(m.visionError||'检查识图线路'));}

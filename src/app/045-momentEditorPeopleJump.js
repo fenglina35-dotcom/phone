@@ -57,6 +57,7 @@ async function refreshMoments(){const pool=S.contacts.filter(c=>!c.deleted&&!c.b
 
 /* ---------- 通用弹窗 ---------- */
 function openModal(html){
+  if(typeof chatDrawingRelease==='function')chatDrawingRelease();
   const m=$('#modal'),p=cur().p,host=document.fullscreenElement;
   const wxPages=['wechat','chat','chatDetails','contactInfo','friendInfo','contactSettings','roleMoments','roleMomentDetail','roleFeatures','newfriends','wxonlychat','wxgroups','wxlabels','wxgroupcreate','contactEdit','wxprofile','wxqr','wxscan','wxsearch','wxservices','wxsmarthome','wxwallet','wxchange','wxbank','wxfamily','wxbills','wxsupport','wxfavorites','wxalbum','wxemoji','wxsettings','wxaccounts','wxsteps'];
   if(!m._home)m._home=m.parentNode;
@@ -128,7 +129,7 @@ function appSolidMark(m,p){if(!m)return;m.classList.toggle('cs-modal',p==='coupl
   if(light!==null)m.classList.toggle('dy-solid-light',!!light);dySolidStyle();}
 if(typeof document!=='undefined')dySolidStyle();
 function openCallModal(html){openModal(html);$('#modal').classList.add('call-modal');}
-function closeModal(){const m=$('#modal');if(!m)return false;const runtime=m.querySelector('#code_runtime');if(runtime)runtime.remove();const christmasRuntime=m.querySelector('#christmas_runtime');if(christmasRuntime)christmasRuntime.remove();m.classList.remove('show');m.classList.remove('wxmodal-light');m.classList.remove('wxmodal-green');m.classList.remove('call-modal');if(m._home&&m.parentNode!==m._home)m._home.appendChild(m);return true;}
+function closeModal(){const m=$('#modal');if(!m)return false;if(typeof chatDrawingRelease==='function')chatDrawingRelease();const runtime=m.querySelector('#code_runtime');if(runtime)runtime.remove();const christmasRuntime=m.querySelector('#christmas_runtime');if(christmasRuntime)christmasRuntime.remove();m.classList.remove('show');m.classList.remove('wxmodal-light');m.classList.remove('wxmodal-green');m.classList.remove('call-modal');if(m._home&&m.parentNode!==m._home)m._home.appendChild(m);return true;}
 /* 自建确认弹窗：主屏幕Web应用里原生 confirm() 会被静默拦截(点了没反应)，所以全部走这个 */
 let _uiConfirmDone=null;
 function uiConfirm(msg,opt){opt=opt||{};if(_uiConfirmDone)_uiConfirmDone(false);return new Promise(res=>{let el=document.getElementById('cfm');
