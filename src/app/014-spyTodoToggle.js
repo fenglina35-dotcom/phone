@@ -303,7 +303,11 @@ const MCPTools=(()=>{
  // Bounded preflight for obvious parameter mistakes. The server remains responsible for its full JSON Schema.
  function inputIssues(schema,value,path='$',depth=0){if(!isObj(schema)||depth>10)return[];const errors=[],types=Array.isArray(schema.type)?schema.type:schema.type?[schema.type]:[],matches=type=>type==='object'?isObj(value):type==='array'?Array.isArray(value):type==='null'?value===null:type==='integer'?Number.isInteger(value):type==='number'?typeof value==='number'&&Number.isFinite(value):typeof value===type;if(types.length&&!types.some(matches))return[path+' 类型不正确'];if(Array.isArray(schema.enum)&&value!==null&&typeof value!=='object'&&!schema.enum.includes(value))return[path+' 不在允许值中'];if(isObj(value)){for(const key of Array.isArray(schema.required)?schema.required:[])if(!Object.prototype.hasOwnProperty.call(value,key))errors.push(path+'.'+key+' 缺少必填值');const properties=isObj(schema.properties)?schema.properties:{};for(const key of Object.keys(value)){if(Object.prototype.hasOwnProperty.call(properties,key))errors.push(...inputIssues(properties[key],value[key],path+'.'+key,depth+1));else if(schema.additionalProperties===false&&!schema.patternProperties)errors.push(path+'.'+key+' 不是允许的参数');if(errors.length>=4)break;}}else if(Array.isArray(value)&&isObj(schema.items)){for(let i=0;i<Math.min(value.length,100)&&errors.length<4;i++)errors.push(...inputIssues(schema.items,value[i],path+'['+i+']',depth+1));}return errors.slice(0,4);}
  function ask(ctx,item,args){ensureStyle();const id='p'+random(12);return new Promise(resolve=>{const timer=setTimeout(()=>finish(false),120000),poll=setInterval(()=>{try{assertContext(ctx,item);}catch(_){finish(false);}},300);function finish(ok){clearTimeout(timer);clearInterval(poll);pending.delete(id);const panel=document.getElementById('mcp-confirm-'+id);if(panel)panel.remove();resolve(ok);}pending.set(id,{finish,key:ctx.key,connectionId:item.c.id});const node=document.createElement('div');node.id='mcp-confirm-'+id;node.className='mcp-approval';node.setAttribute('role','dialog');node.setAttribute('aria-modal','true');node.innerHTML='<div><small>角色工具请求</small><h3>'+esc((getC(ctx.roleId)||{}).remark||(getC(ctx.roleId)||{}).name||'角色')+' · '+esc(item.c.name)+'</h3><b>'+esc(item.t.title)+'</b><pre>'+esc(secretSafeResult(JSON.stringify(args,null,2),ctx))+'</pre><p>将把上面的参数发给这个连接。只批准本次操作。</p><footer><button onclick="MCPTools.approve(\''+id+'\',false)">拒绝</button><button class="mcp-primary" onclick="MCPTools.approve(\''+id+'\',true)">允许本次</button></footer></div>';document.body.appendChild(node);syncOfficial();node.querySelector('button').focus();});}
+//@@ web
  async function execute(ctx,item,args){
+//@@ private
+ async function execute(ctx,item,args,expectedSessionId){
+//@@ end
   assertContext(ctx,item);if(!isObj(args)||JSON.stringify(args).length>32000)throw new Error('工具参数必须是 JSON 对象，且不能超过 32KB');args=json(args);
   if(item.t.annotations.readOnlyHint!==true&&taskUnread(ctx))return{isError:true,content:[{type:'text',text:'当前任务仍有未读全文，请先用 mcp_read 读完当前任务引用，再根据完整内容请求修改。'}]};
   const fingerprint=item.alias+'|'+JSON.stringify(args);if(ctx.used.has(fingerprint))return{isError:true,content:[{type:'text',text:'同一轮不重复执行相同操作；请使用已有结果。'}]};ctx.used.add(fingerprint);traceStart(ctx,item);
@@ -323,7 +327,11 @@ const MCPTools=(()=>{
   }
 //@@ end
   ctx.executed=true;receipt(c,'执行工具','running',item.t.name,ctx.key);traceStage(ctx,'running');
+//@@ web
   try{const result=await rpc(c,'tools/call',{name:item.t.name,arguments:args},{key:ctx.key,guard,roleId:ctx.roleId,operationId:accountOperationId,approvalToken:accountApproval});assertContext(ctx,item);if(result.resultType&&result.resultType!=='complete')throw new Error('服务要求额外输入，操作尚未完成，请到服务官网核对');if(!Array.isArray(result.content)&&!isObj(result.structuredContent))throw new Error('工具未返回可识别的执行结果');receipt(c,'工具返回',result.isError?'failed':'ok',item.t.name,ctx.key);traceStage(ctx,result.isError?'failed':'ok',result.isError?'服务返回执行失败':'服务返回执行结果');if(!result.isError){captureCards(ctx,item,args,result);captureOfficialUI(ctx,item,args,result).catch(()=>{});}return result;}
+//@@ private
+  try{const result=await rpc(c,'tools/call',{name:item.t.name,arguments:args},{key:ctx.key,guard,roleId:ctx.roleId,operationId:accountOperationId,approvalToken:accountApproval,expectedSessionId});assertContext(ctx,item);if(result.resultType&&result.resultType!=='complete')throw new Error('服务要求额外输入，操作尚未完成，请到服务官网核对');if(!Array.isArray(result.content)&&!isObj(result.structuredContent))throw new Error('工具未返回可识别的执行结果');receipt(c,'工具返回',result.isError?'failed':'ok',item.t.name,ctx.key);traceStage(ctx,result.isError?'failed':'ok',result.isError?'服务返回执行失败':'服务返回执行结果');if(!result.isError){captureCards(ctx,item,args,result);captureOfficialUI(ctx,item,args,result).catch(()=>{});}return result;}
+//@@ end
   catch(e){if(e.mcpCancelled||(item.t.annotations.readOnlyHint!==true&&!e.status&&![-32600,-32601,-32602].includes(e.rpcCode)))e.unknown=true;receipt(c,e.mcpCancelled?'执行后流程停止':e.unknown?'执行结果待核对':'工具执行失败',e.unknown?'unknown':'failed',item.t.name+' · '+e.message,ctx.key);if(e.mcpCancelled)throw e;traceStage(ctx,e.unknown?'unknown':'failed',e.unknown?'请求已经提交，结果未确认，请到服务内核对':'服务未完成本次工具请求');return{isError:true,content:[{type:'text',text:secretSafe(e.message,ctx.key)+'；不要自动重试这次操作。'}]};}
  }
 
@@ -382,7 +390,7 @@ const MCPTools=(()=>{
   try{
 //@@ private
    if(typeof window!=='undefined'&&window.NorthNeteaseApp&&typeof window.NorthNeteaseApp.canHandle==='function'&&window.NorthNeteaseApp.canHandle(ctx)){
-    ctx.work.privateNetease=true;ctx.work.limit=2;const answer=await window.NorthNeteaseApp.roleReply(messages,ctx,{assert:()=>assertContext(ctx),request:(rows,stage)=>modelRequest(ctx,rows,Object.assign({},inner,{mcpSingleAttempt:true,neteaseDecision:stage==='网易云陪听决策',complete:false}),stage),readTask:()=>{const entry=ctx.work.windows.get(ctx.work.taskRef);entry.ranges.push([0,entry.text.length]);},confirm:(item,args)=>ask(ctx,item,args),execute:(item,args)=>execute(ctx,item,args),finish:text=>chatResultText(messages,finalReplyOptions(ctx,opt),{choices:[{message:{content:text},finish_reason:'stop'}]})});
+    ctx.work.privateNetease=true;ctx.work.limit=2;const answer=await window.NorthNeteaseApp.roleReply(messages,ctx,{assert:()=>assertContext(ctx),request:(rows,stage)=>modelRequest(ctx,rows,Object.assign({},inner,{mcpSingleAttempt:true,neteaseDecision:stage==='网易云陪听决策',complete:false}),stage),readTask:()=>{const entry=ctx.work.windows.get(ctx.work.taskRef);entry.ranges.push([0,entry.text.length]);},execute:(item,args,expectedSessionId)=>execute(ctx,item,args,expectedSessionId),finish:text=>chatResultText(messages,finalReplyOptions(ctx,opt),{choices:[{message:{content:text},finish_reason:'stop'}]})});
     if(answer.handled){if(answer.question&&ctx.source)chatClarifications.set(ctx.key+'|'+ctx.roleId,{root:S,source:ctx.source,question:String(answer.text),expires:Date.now()+120000});return answer.text;}ctx.work.privateNetease=false;ctx.work.limit=8;
    }
 //@@ end
@@ -488,8 +496,16 @@ const MCPTools=(()=>{
  async function run(id,action){const k=scope()+'|'+id;if(busy.has(k))return;busy.add(k);refresh();try{await action();}catch(e){if(!e.mcpCancelled){const c=connection(id);if(c)receipt(c,'操作未完成','failed',e.message);toast(secretSafe(e.message),6000);}}finally{busy.delete(k);refresh();}}
  function card(c,body){return '<section class="mcp-card">'+body+'</section>';}
  function button(label,code,primary=false,disabled=false,danger=false){const add=label==='＋',content=add?'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5v13M5.5 12h13"/></svg>':esc(label);return '<button type="button" aria-label="'+esc(label)+'" class="'+(primary?'mcp-primary':danger?'mcp-danger':'')+(add?' mcp-add':'')+'" onclick="'+esc(code)+'" '+(disabled?'disabled':'')+'>'+content+'</button>';}
+//@@ web
  function icon(id){return (brandAssets[id==='cloudflare-docs'?'cloudflare':id]||brandAssets.mcp).src;}
+//@@ private
+ function icon(id){if(typeof window!=='undefined'){if(id==='netease-private'&&window.NorthNeteaseApp?.iconSrc)return window.NorthNeteaseApp.iconSrc;}return (brandAssets[id==='cloudflare-docs'?'cloudflare':id]||brandAssets.mcp).src;}
+//@@ end
+//@@ web
  function knownService(c){if(!c)return null;const selected=catalog.find(p=>p.id===c.provider||p.id===c.id);if(selected)return selected;if(!c.url)return null;try{const origin=new URL(c.url).origin;return catalog.find(p=>p.url&&new URL(p.url).origin===origin)||null;}catch(_){return null;}}
+//@@ private
+ function knownService(c){if(typeof window!=='undefined'){if(window.NorthNeteaseApp?.isConnection(c))return {id:'netease-private',name:'网易云陪听'};}if(!c)return null;const selected=catalog.find(p=>p.id===c.provider||p.id===c.id);if(selected)return selected;if(!c.url)return null;try{const origin=new URL(c.url).origin;return catalog.find(p=>p.url&&new URL(p.url).origin===origin)||null;}catch(_){return null;}}
+//@@ end
  function mark(c){const known=knownService(c),id=known?known.id:'mcp';return '<i class="mcp-logo mcp-logo-'+(id==='cloudflare-docs'?'cloudflare':id)+'"><img src="'+icon(id)+'" alt="'+esc(known?known.name:c.name||'MCP')+'" draggable="false"></i>';}
 
  function ensureStyle(){if(!document.getElementById('mcp-approval-style')){const style=document.createElement('style');style.id='mcp-approval-style';style.textContent=mcpStyle();document.head.appendChild(style);}}
