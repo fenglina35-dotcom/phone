@@ -5,7 +5,7 @@ import { read, PRIV_DIR, fnSource } from './_helpers.mjs';
 import { ListenSession } from '../services/phone-netease/core.mjs';
 import { createHandler } from '../services/phone-netease/server.mjs';
 import { encryptedStore } from '../services/phone-netease/store.mjs';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, webcrypto } from 'node:crypto';
 import { modelMessages, prepareModelPlan, responseText } from '../services/phone-netease/model.mjs';
 import { createNeteaseAccount } from '../services/phone-netease/account.mjs';
 
@@ -384,4 +384,86 @@ test('角色重置记忆后停止旧陪听，不向新记忆注入旧房间状�
     await p.app.beforeChat(p.role);
     assert.equal(h.session.session.closed, true);
     assert.equal(p.app.prompt(p.role), '');
+});
+
+function plannerPhone(h) {
+    const p = phone(h), scope = p.sandbox;
+    Object.assign(scope, { TextEncoder, TextDecoder, crypto: webcrypto, URLSearchParams, Response,
+        NorthLicense: { session: () => ({ licenseId: 'owner' }) }, esc: value => String(value),
+        chatResultText: async (rows, options, response) => response.choices[0].message.content });
+    const app = read(PRIV_DIR + 'app.js'), start = app.indexOf('/* MCP_ROLE_TOOLS_V1'), end = app.indexOf('\n})();', start);
+    assert(start > 0 && end > start);
+    vm.runInContext(app.slice(start, end + 6) + '\nthis.realMCP=MCPTools;', scope);
+    scope.document.head = { appendChild() {} };
+    scope.document.createElement = () => ({ setAttribute() {}, querySelector: () => ({ focus() {} }) });
+    p.role.persona = '完整的原角色人设。'.repeat(4000) + 'PERSONA-END';
+    const source = { id: 'listen-planner-request', role: 'user', type: 'text', content: '我想听歌，陪我去网易云一起听吧。', time: h.now() };
+    p.rows.push(source);
+    const context = scope.realMCP.chatContext('role-a', () => true, source);
+    assert(context?.catalog.some(row => row.t.name === 'netease_listen_start'));
+    const messages = [{ role: 'system', content: p.role.persona },
+        { role: 'user', content: '原上下文全文。'.repeat(3000) + 'HISTORY-END' }, { role: 'assistant', content: '原角色上次回复' },
+        { role: 'user', content: source.content }];
+    return { ...p, context, messages, M: scope.realMCP };
+}
+
+test('真实MCP规划入口：完整长人设与上下文不分页，开始陪听最多两次模型请求', async () => {
+    const h = harness(), p = plannerPhone(h), requests = [];
+    const extra = Array.from({ length: 40 }, (_, i) => ({ alias: 'other__read_' + i, c: { id: 'other', name: '其他已授权服务' }, t: { name: 'read_' + i, description: '其他服务的长目录。'.repeat(500), inputSchema: { type: 'object' } } }));
+    p.context.catalog.push(...extra);
+    p.sandbox.chatAPI = async (rows, options) => {
+        options.mcpRequestGuard?.(options);
+        requests.push({ rows: plain(rows), options: { max: options.max, stage: options.roleInterceptStage } });
+        // Reproduce the old fragmented planner consuming the request budget before reaching the tool.
+        if (rows.some(row => row.content.startsWith('<tool_catalog>'))) return JSON.stringify({ mcp_read: { ref: 'r1', offset: (requests.length - 1) * 600, length: 600 } });
+        return requests.length === 1 ? JSON.stringify({ mcp_call: { tool: p.context.catalog.find(row => row.t.name === 'netease_listen_start').alias, arguments: {} } }) : '我准备好了，等你从网易云邀请我。';
+    };
+    const result = await p.M.roleReply(p.messages, { mcpContext: p.context, max: 8192 });
+    assert.equal(requests.length, 2); assert.equal(requests[0].options.max, 8192);
+    assert.deepEqual(requests[0].rows.slice(0, p.messages.length), plain(p.messages));
+    assert.deepEqual(requests[1].rows.slice(0, p.messages.length), plain(p.messages));
+    assert.equal(h.session.session.listening.phase, 'waiting'); assert.equal(h.calls.length, 0);
+    assert.match(JSON.stringify(requests[1].rows), /waiting/); assert.match(result, /准备好了/);
+    assert.equal(p.rows.at(-1)._mcpTrace.modelRequests, 2); assert.equal(p.rows.at(-1)._mcpTrace.modelRequestLimit, 2);
+});
+
+test('陪听短流程遇到分页协议立即停止，不为读取角色资料连续付费', async () => {
+    const h = harness(), p = plannerPhone(h); let requests = 0;
+    p.sandbox.chatAPI = async (rows, options) => { options.mcpRequestGuard?.(options); requests++; return '{"mcp_read":{"ref":"r1","offset":0,"length":600}}'; };
+    await assert.rejects(p.M.roleReply(p.messages, { mcpContext: p.context }), error => error.mcpStatus && error.mcpNoRetry);
+    assert.equal(requests, 1); assert.equal(h.session.session, null);
+});
+
+test('陪听短流程阻断模型内部自动重试，角色拒绝仍不创建会话', async () => {
+    const h = harness(), p = plannerPhone(h); let requests = 0;
+    p.sandbox.chatAPI = async (rows, options) => { options.mcpRequestGuard?.(options); requests++; options.mcpRequestGuard?.(options); requests++; return '{}'; };
+    await assert.rejects(p.M.roleReply(p.messages, { mcpContext: p.context }), error => error.mcpStatus && error.mcpNoRetry);
+    assert.equal(requests, 1); assert.equal(h.session.session, null);
+    requests = 0;
+    p.sandbox.chatAPI = async (rows, options) => { options.mcpRequestGuard?.(options); return ++requests === 1 ? '{"mcp_skip":true}' : '我现在想安静一会儿，晚点再陪你听。'; };
+    const answer = await p.M.roleReply(p.messages, { mcpContext: p.context });
+    assert.match(answer, /晚点/); assert.equal(requests, 2); assert.equal(h.session.session, null);
+});
+
+test('陪听工具只执行一次，回执回复失败不会重新开始或产生第三次请求', async () => {
+    const h = harness(), p = plannerPhone(h); let requests = 0;
+    p.sandbox.chatAPI = async (rows, options) => {
+        options.mcpRequestGuard?.(options);
+        if (++requests === 1) return JSON.stringify({ mcp_call: { tool: p.context.catalog.find(row => row.t.name === 'netease_listen_start').alias, arguments: {} } });
+        throw Error('isolated final reply failure');
+    };
+    await assert.rejects(p.M.roleReply(p.messages, { mcpContext: p.context }), /isolated final reply/);
+    assert.equal(requests, 2); assert.equal(h.session.session.listening.phase, 'waiting'); assert.equal(h.calls.length, 0);
+    assert.equal(p.rows.at(-1)._mcpTrace.steps.length, 1);
+});
+
+test('陪听规划后切账号不会执行，混合服务请求可以交还原工具流程', async () => {
+    const h = harness(), p = plannerPhone(h); let requests = 0;
+    p.sandbox.chatAPI = async () => { requests++; p.switchAccount('other'); return JSON.stringify({ mcp_call: { tool: p.context.catalog.find(row => row.t.name === 'netease_listen_start').alias, arguments: {} } }); };
+    await assert.rejects(p.M.roleReply(p.messages, { mcpContext: p.context }));
+    assert.equal(requests, 1); assert.equal(h.session.session, null);
+    p.switchAccount('main'); requests = 0;
+    p.sandbox.chatAPI = async (rows, options) => { options.mcpRequestGuard?.(options); return ++requests === 1 ? '{"mcp_delegate":true}' : '{"mcp_ask":"你还想核对哪个外部服务？"}'; };
+    assert.match(await p.M.roleReply(p.messages, { mcpContext: p.context }), /哪个外部服务/);
+    assert.equal(requests, 2); assert.equal(h.session.session, null);
 });

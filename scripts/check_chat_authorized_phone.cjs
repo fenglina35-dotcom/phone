@@ -82,8 +82,22 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     window.neteaseContext=MCPTools.chatContext(testId,()=>true,source);
    },token);
    assert(await page.evaluate(()=>neteaseContext?.catalog.some(item=>item.t.name==='netease_listen_start')));
-   const prepared=await page.evaluate(async()=>{const item=neteaseContext.catalog.find(item=>item.t.name==='netease_listen_start');return MCPTools.execute(neteaseContext,item,{});});
-   assert.equal(prepared.structuredContent.phase,'waiting');assert.equal(modelWork.length,0);
+   const prepared=await page.evaluate(async()=>{
+    const role=getC(testId);role.persona='完整长人设资料。'.repeat(4000)+'PERSONA-END';
+    window.neteaseOriginalMessages=[{role:'system',content:buildSystem(role)},{role:'user',content:'完整原上下文。'.repeat(3000)+'HISTORY-END'},{role:'assistant',content:'原角色上次回复'},{role:'user',content:'我想听歌，陪我去网易云一起听吧。'}];
+    window.neteaseModelRequests=[];const previous=fetchT;
+    fetchT=async(url,opt)=>{
+     if(!String(url).startsWith('https://fake.invalid/'))return previous(url,opt);
+     const body=JSON.parse(opt.body);neteaseModelRequests.push(body);
+     const text=neteaseModelRequests.length===1?JSON.stringify({mcp_call:{tool:neteaseContext.catalog.find(item=>item.t.name==='netease_listen_start').alias,arguments:{}}}):'我先准备好，等你从网易云邀请我。';
+     return{ok:true,json:async()=>({choices:[{message:{content:text},finish_reason:'stop'}]})};
+    };
+    const answer=await chatAPI(neteaseOriginalMessages,{mcpContext:neteaseContext,aux:false,max:9000,complete:true});
+    return{answer,count:neteaseModelRequests.length,fullContext:neteaseModelRequests.every(body=>JSON.stringify(body.messages.slice(0,neteaseOriginalMessages.length))===JSON.stringify(neteaseOriginalMessages)),outputBudget:neteaseModelRequests.map(body=>body.max_tokens),trace:msgs(testId).at(-1)._mcpTrace};
+   });
+   assert.equal(prepared.count,2);assert.equal(prepared.fullContext,true);assert.deepEqual(prepared.outputBudget,[9000,9000]);
+   assert.equal(prepared.trace.modelRequests,2);assert.equal(prepared.trace.modelRequestLimit,2);
+   assert.match(prepared.answer,/等你/);assert.equal(session.session.listening.phase,'waiting');assert.equal(modelWork.length,0);
    playing={inRoom:true,roomId:'fixture-room',song:{id:'10',name:'隔离测试曲',artist:'隔离测试歌手'},playStatus:'PLAY',progressMs:0};
    event={id:'fixture-song',source:'netease.music_changed',dataContext:'NETEASE\nsongId=10\n隔离歌词资料'};
    await session.tick();clock+=9999;await session.tick();await new Promise(r=>setImmediate(r));assert.equal(modelWork.length,0);
@@ -107,7 +121,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    await page.evaluate(()=>NorthNeteaseApp.manual('end'));
    assert(await page.evaluate(()=>buildSystem(getC(testId)).includes('这次网易云一起听已经结束')));
    assert.equal(session.session.snapshot.modelPlan,undefined);assert.deepEqual(errors,[]);
-   console.log(JSON.stringify({privateApp,neteaseListen:true,settledSongCalls:1,textCalls:1,historyImported:imported.length,sameRole:true,ended:true,narrowWidths:[320,390,430],pageErrors:0}));
+   console.log(JSON.stringify({privateApp,neteaseListen:true,plannerCalls:prepared.count,fullOriginalContext:prepared.fullContext,settledSongCalls:1,textCalls:1,historyImported:imported.length,sameRole:true,ended:true,narrowWidths:[320,390,430],pageErrors:0}));
    await page.close();continue;
   }
   if(process.env.NORTH_CHRISTMAS_TREE==='1'){
