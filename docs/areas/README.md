@@ -1569,3 +1569,5 @@ SHORTCUT_CLOUD_LAYOUT_V1：仅公开入口弹窗，黑底细边、小圆叉，�
 - 回归：`tests/holiday-care-v1408.test.mjs`、永久修复守卫；实页 `NORTH_CHRISTMAS_TREE=1 scripts/run_tests_mac.sh --check scripts/check_chat_authorized_phone.cjs`。日期边界、情侣/账号隔离、并发去重、保存失败、任意日期关键词、真实文件播放与重开均须保留断言。真实模型或手机结果按维护记录单独陈述。
 
 核对到：2026-12-08（本机时区）。
+
+电脑独立横屏：`christmas-desktop/index.html`，原16:9构图，点亮手势进入浏览器全屏，Esc退出；不接入手机角色。
