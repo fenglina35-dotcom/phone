@@ -8,7 +8,7 @@ window.NorthNeteaseApp = (() => {
     }
     const STORE = 'smallphone-private-netease-v1', ID = 'private_netease_listen';
     const DEFAULT_URL = 'https://smallphone-netease-listen.fenglina35.workers.dev';
-    let pending = null, syncing = null, lastSyncAt = 0, activeBinding = null, revoking = null, accountView = null;
+    let pending = null, syncing = null, lastSyncAt = 0, activeBinding = null, revoking = null, accountView = null, manualStarting = false;
     const tools = [
         { name: 'netease_listen_start', title: '开始网易云陪听', description: '准备以当前角色陪 North 一起听。当前先由 North 在网易云发出一起听邀请，后台识别后进房；返回等待邀请不代表已经进房，不能捏造邀请链接。', annotations: { readOnlyHint: false } },
         { name: 'netease_listen_status', title: '核对网易云陪听状态', description: '读取真实房间、歌曲和结束状态，不调用额外模型。', annotations: { readOnlyHint: true } },
@@ -162,19 +162,23 @@ window.NorthNeteaseApp = (() => {
             error.neteaseFailure = reason;
             return error;
         }
-        function parse(text, task, startAlias) {
+        function parse(text, startAlias) {
             const raw = String(text).trim();
-            try { return JSON.parse(raw.replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/, '$1')); }
+            try { return { decision: JSON.parse(raw.replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/, '$1')), confirm: false }; }
             catch {
-                /* PRIVATE_NETEASE_START_TRAILER_V1: accept only a final, exact start command after prose for an explicit start request. */
-                const startRequest = /^(?:我想听(?:歌|音乐)|陪我(?:去|在)?(?:网易云)?(?:一起)?听(?:歌|音乐)|陪我(?:去|在)?网易云一起听)(?:[，,。\s]+陪我(?:去|在)?网易云一起听(?:歌)?)?(?:吧|呀|啊|好吗)?[。！？!?\s]*$/;
-                const separator = /\r?\n[ \t]*\r?\n(?=\{)/;
-                const parts = raw.split(separator);
-                const trailer = /^\{\s*"mcp_call"\s*:\s*\{\s*"tool"\s*:\s*"([a-z0-9_]+)"\s*,\s*"arguments"\s*:\s*\{\s*\}\s*\}\s*\}$/;
-                if (startAlias && startRequest.test(task.trim()) && parts.length === 2 &&
-                    parts[0].length <= 800 && !/[{}`<>“”「」『』"']|mcp_|示例|举例|假设|指令|代码|不执行|不调用|不要邀请/i.test(parts[0]) &&
-                    trailer.exec(parts[1])?.[1] === startAlias) {
-                    return { mcp_call: { tool: startAlias, arguments: {} } };
+                /* PRIVATE_NETEASE_START_TRAILER_V1: a mixed reply can only propose a start for explicit confirmation. */
+                const tail = /(?:^|\r?\n)([ \t]*\{[\s\S]+)$/.exec(raw);
+                const prose = tail && raw.slice(0, tail.index).trim();
+                if (startAlias && prose && prose.length <= 800 &&
+                    !/[{}`<>]|mcp_|示例|举例|假设|指令|代码|不执行|不调用|不要邀请/i.test(prose)) {
+                    let candidate;
+                    try { candidate = JSON.parse(tail[1]); } catch (_) {}
+                    const call = candidate?.mcp_call;
+                    if (candidate && Object.keys(candidate).length === 1 && call && Object.keys(call).length === 2 &&
+                        call.tool === startAlias && call.arguments && typeof call.arguments === 'object' &&
+                        !Array.isArray(call.arguments) && Object.keys(call.arguments).length === 0) {
+                        return { decision: { mcp_call: { tool: startAlias, arguments: {} } }, confirm: true };
+                    }
                 }
                 throw invalid('返回内容不是单条工具指令，未提交工具');
             }
@@ -193,7 +197,7 @@ window.NorthNeteaseApp = (() => {
             '\n其他已授权连接：' + JSON.stringify(others);
         const task = String(msgToText(ctx.source)), base = messages.concat({ role: 'system', content: instruction }, { role: 'user', content: '本轮陪听请求原文：\n' + task });
         const startAlias = items.find(item => item.t.name === 'netease_listen_start')?.alias;
-        const decision = parse(await api.request(base, '网易云陪听决策'), task, startAlias);
+        const { decision, confirm } = parse(await api.request(base, '网易云陪听决策'), startAlias);
         guard(); api.readTask();
         if (!decision || typeof decision !== 'object' || Array.isArray(decision) || Object.keys(decision).length !== 1) throw invalid('返回的工具指令结构不正确，未提交工具');
         if (Object.hasOwn(decision, 'mcp_read')) throw invalid('指令包含分页请求，未提交工具');
@@ -206,6 +210,12 @@ window.NorthNeteaseApp = (() => {
             const call = decision.mcp_call, item = items.find(row => row.alias === call.tool);
             if (!item) throw invalid('指令未匹配已授权的陪听工具，未提交工具');
             if (!call.arguments || typeof call.arguments !== 'object' || Array.isArray(call.arguments) || Object.keys(call.arguments).length) throw invalid('陪听工具参数未通过检查，未提交工具');
+            if (confirm && !await api.confirm(item, call.arguments)) {
+                const error = invalid('本人未确认开始陪听，未提交工具');
+                error.mcpCancelled = true;
+                throw error;
+            }
+            guard();
             result = await api.execute(item, call.arguments); guard();
         } else if (decision.mcp_skip === true) result = { skipped: true, note: '角色本轮决定不执行任何陪听工具，尚未开始或改变房间状态。' };
         else throw invalid('未识别到有效的陪听决定，未提交工具');
@@ -245,7 +255,7 @@ window.NorthNeteaseApp = (() => {
             '<div class="field"><label for="netease-token">连接凭据（留空保留已有值）</label><input id="netease-token" type="password" autocomplete="new-password"></div>' +
             '<p class="hint">开启后，仅为网易云文字和换歌回应，向此后台提供这位角色的人设、原模型线路及按现有轮数选出的近期对话。凭据独立保存在本机，不进入存档备份。</p>' +
             '<button class="btn p" onclick="NorthNeteaseApp.saveForm()">保存并验证连接</button><p id="netease-status" class="hint" role="status" style="overflow-wrap:anywhere"></p>' +
-            (cfg.enabled ? '<div class="btns"><button class="btn g" onclick="NorthNeteaseApp.accountOpen()">登录角色的网易云</button><button class="btn g" onclick="NorthNeteaseApp.manual(\'sync\')">同步状态与对话</button><button class="btn g" onclick="NorthNeteaseApp.manual(\'end\')">结束一起听</button><button class="btn g" onclick="NorthNeteaseApp.disconnect()">断开陪听连接</button></div>' : ''));
+            (cfg.enabled ? '<div class="btns">' + (binding(cfg.roleId) ? '<button class="btn p" onclick="NorthNeteaseApp.manual(\'start\')">准备陪听</button>' : '') + '<button class="btn g" onclick="NorthNeteaseApp.accountOpen()">登录角色的网易云</button><button class="btn g" onclick="NorthNeteaseApp.manual(\'sync\')">同步状态与对话</button><button class="btn g" onclick="NorthNeteaseApp.manual(\'end\')">结束一起听</button><button class="btn g" onclick="NorthNeteaseApp.disconnect()">断开陪听连接</button></div>' : ''));
         paint();
     }
     function paint(text) {
@@ -272,7 +282,28 @@ window.NorthNeteaseApp = (() => {
             cfg.verified = true; cfg.accountReady = result.neteaseReady === true; cfg.status = cfg.accountReady ? '' : '后台已连接，请登录给角色使用的网易云账号'; write(cfg); open();
         } catch (error) { paint(error.message || '连接未完成'); }
     }
-    async function manual(action) { try { const cfg = config(); paint('正在核对…'); if (action === 'end') await end(cfg.roleId); else await sync(cfg.roleId, true); paint(); } catch (error) { paint(error.message); } }
+    /* PRIVATE_NETEASE_MANUAL_START_V1: an explicit button press prepares the same bound role without requesting a model. */
+    async function manual(action) {
+        const cfg = config();
+        if (action === 'start') {
+            if (manualStarting) return;
+            manualStarting = true;
+            try {
+                paint('正在准备陪听…');
+                const result = await start(cfg.roleId);
+                if (result.paused) { paint(); return; }
+                paint(result.listening?.phase === 'listening' ? '正在网易云陪听' : '准备好了，请在网易云邀请角色账号一起听');
+            } catch (error) { paint(error.message); }
+            finally { manualStarting = false; }
+            return;
+        }
+        try {
+            paint('正在核对…');
+            if (action === 'end') await end(cfg.roleId);
+            else await sync(cfg.roleId, true);
+            paint();
+        } catch (error) { paint(error.message); }
+    }
     async function disconnect() {
         try {
             const cfg = config();

@@ -107,7 +107,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    assert.match(rejected.detail,finishReason==='stop'?/指令包含分页请求，未提交工具/:/指令未正常结束，未提交工具/);
    assert.equal(session.session,null);assert.equal(modelWork.length,0);
    }
-   const prepared=await page.evaluate(async()=>{
+   const preparation=page.evaluate(async()=>{
     const role=getC(testId);role.persona='完整长人设资料。'.repeat(4000)+'PERSONA-END';
     window.neteaseOriginalMessages=[{role:'system',content:buildSystem(role)},{role:'user',content:'完整原上下文。'.repeat(3000)+'HISTORY-END'},{role:'assistant',content:'原角色上次回复'},{role:'user',content:'我想听歌，陪我去网易云一起听吧。'}];
     window.neteaseModelRequests=[];const previous=fetchT;
@@ -120,6 +120,11 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     const answer=await chatAPI(neteaseOriginalMessages,{mcpContext:neteaseContext,aux:false,max:9000,complete:true});
     return{answer,count:neteaseModelRequests.length,fullContext:neteaseModelRequests.every(body=>JSON.stringify(body.messages.slice(0,neteaseOriginalMessages.length))===JSON.stringify(neteaseOriginalMessages)),outputBudget:neteaseModelRequests.map(body=>body.max_tokens),trace:msgs(testId).at(-1)._mcpTrace};
    });
+   const approval=page.getByRole('button',{name:'允许本次',exact:true});
+   await approval.waitFor();
+   assert.equal(session.session,null);
+   await approval.click();
+   const prepared=await preparation;
    assert.equal(prepared.count,2);assert.equal(prepared.fullContext,true);assert.deepEqual(prepared.outputBudget,[9000,9000]);
    assert.equal(prepared.trace.modelRequests,2);assert.equal(prepared.trace.modelRequestLimit,2);
    assert.match(prepared.answer,/等你/);assert.equal(session.session.listening.phase,'waiting');assert.equal(modelWork.length,0);
@@ -145,7 +150,14 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    }
    await page.evaluate(()=>NorthNeteaseApp.manual('end'));
    assert(await page.evaluate(()=>buildSystem(getC(testId)).includes('这次网易云一起听已经结束')));
-   assert.equal(session.session.snapshot.modelPlan,undefined);assert.deepEqual(errors,[]);
+   assert.equal(session.session.snapshot.modelPlan,undefined);
+   await page.evaluate(()=>{go('mcp');NorthNeteaseApp.open();});
+   await page.getByRole('button',{name:'准备陪听',exact:true}).click();
+   await page.getByText('准备好了，请在网易云邀请角色账号一起听',{exact:true}).waitFor();
+   assert.equal(session.session.listening.phase,'waiting');
+   assert.equal(await page.evaluate(()=>neteaseModelRequests.length),2);
+   assert.equal(modelWork.length,2);
+   assert.deepEqual(errors,[]);
    console.log(JSON.stringify({privateApp,neteaseListen:true,plannerCalls:prepared.count,fullOriginalContext:prepared.fullContext,settledSongCalls:1,textCalls:1,historyImported:imported.length,sameRole:true,ended:true,narrowWidths:[320,390,430],pageErrors:0}));
    await page.close();continue;
   }

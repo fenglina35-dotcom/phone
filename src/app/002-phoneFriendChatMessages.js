@@ -237,9 +237,9 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1980 · 网易云陪听工具回包修复';
+const APP_VER='v1981 · 网易云直接准备陪听与确认';
 //@@ private
-const APP_VER='v1979 · 网易云陪听工具回包修复';
+const APP_VER='v1980 · 网易云直接准备陪听与确认';
 //@@ end
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;

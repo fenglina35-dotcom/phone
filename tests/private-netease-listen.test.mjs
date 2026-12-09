@@ -388,13 +388,14 @@ test('角色重置记忆后停止旧陪听，不向新记忆注入旧房间状�
 
 function plannerPhone(h) {
     const p = phone(h), scope = p.sandbox;
-    Object.assign(scope, { TextEncoder, TextDecoder, crypto: webcrypto, URLSearchParams, Response,
+    Object.assign(scope, { TextEncoder, TextDecoder, crypto: webcrypto, URLSearchParams, Response, clearInterval,
         NorthLicense: { session: () => ({ licenseId: 'owner' }) }, esc: value => String(value),
         chatResultText: async (rows, options, response) => response.choices[0].message.content });
     const app = read(PRIV_DIR + 'app.js'), start = app.indexOf('/* MCP_ROLE_TOOLS_V1'), end = app.indexOf('\n})();', start);
     assert(start > 0 && end > start);
     vm.runInContext(app.slice(start, end + 6) + '\nthis.realMCP=MCPTools;', scope);
     scope.document.head = { appendChild() {} };
+    scope.document.getElementById = id => id === 'mcp-approval-style' ? {} : null;
     scope.document.createElement = () => ({ setAttribute() {}, querySelector: () => ({ focus() {} }) });
     p.role.persona = '完整的原角色人设。'.repeat(4000) + 'PERSONA-END';
     const source = { id: 'listen-planner-request', role: 'user', type: 'text', content: '我想听歌，陪我去网易云一起听吧。', time: h.now() };
@@ -431,7 +432,13 @@ test('模型先说话再附一条开始指令时，执行一次并只显示经�
     const h = harness(), p = plannerPhone(h);
     const alias = p.context.catalog.find(row => row.t.name === 'netease_listen_start').alias;
     const command = JSON.stringify({mcp_call:{tool:alias,arguments:{}}});
-    let calls = 0, starts = 0;
+    let calls = 0, starts = 0, confirmations = 0;
+    p.sandbox.document.body = { appendChild(panel) {
+        confirmations++;
+        assert.equal(starts, 0);
+        p.M.approve(panel.id.slice('mcp-confirm-'.length), true);
+    } };
+    p.context.source.content = '我想听歌，陪我在网易云一起听一会儿。';
     const fetch = p.sandbox.fetch;
     p.sandbox.fetch = (url, ...args) => {
         if (String(url).endsWith('/api/start')) starts++;
@@ -446,15 +453,15 @@ test('模型先说话再附一条开始指令时，执行一次并只显示经�
     assert.equal(await p.M.roleReply(p.messages, { mcpContext: p.context }), '已经准备好，等你邀请。');
     assert.equal(calls, 2);
     assert.equal(starts, 1);
+    assert.equal(confirmations, 1);
     assert.equal(h.session.session.listening.phase, 'waiting');
 });
 
-test('混合回包中的引用、多条指令、其他工具或混合任务均不提交', async () => {
-    for (const variant of ['example', 'multiple', 'wrong-tool', 'other-task', 'extra-argument', 'trailing-prose']) {
+test('混合回包中的引用、多条指令、其他工具及多余参数均不提交', async () => {
+    for (const variant of ['example', 'multiple', 'wrong-tool', 'extra-argument', 'trailing-prose']) {
         const h = harness(), p = plannerPhone(h);
         const tool = p.context.catalog.find(row => row.t.name === (variant === 'wrong-tool' ? 'netease_listen_end' : 'netease_listen_start')).alias;
         const command = JSON.stringify({mcp_call:{tool,arguments:variant === 'extra-argument' ? {extra:true} : {}}});
-        if (variant === 'other-task') p.context.source.content += '顺便查一下账单。';
         const prefix = variant === 'example' ? '这是调用示例。' : '好，陪你听。';
         const suffix = variant === 'multiple' ? '\n\n' + command : variant === 'trailing-prose' ? '\n后续说明' : '';
         let calls = 0;
@@ -468,6 +475,39 @@ test('混合回包中的引用、多条指令、其他工具或混合任务均�
         assert.equal(h.session.session, null, variant);
         assert.equal(p.context.executed, false, variant);
     }
+});
+
+test('拒绝混合回包的开始确认后，只保留已发生的一次模型请求', async () => {
+    const h = harness(), p = plannerPhone(h);
+    const alias = p.context.catalog.find(row => row.t.name === 'netease_listen_start').alias;
+    let calls = 0;
+    p.sandbox.document.body = { appendChild(panel) {
+        p.M.approve(panel.id.slice('mcp-confirm-'.length), false);
+    } };
+    p.sandbox.chatAPI = async (rows, options) => {
+        options.mcpRequestGuard?.(options);
+        calls++;
+        return '好，陪你听。\n'+JSON.stringify({mcp_call:{arguments:{},tool:alias}});
+    };
+    await assert.rejects(p.M.roleReply(p.messages, {mcpContext:p.context}), error => error.mcpCancelled && error.mcpNoRetry);
+    assert.equal(calls,1);
+    assert.equal(p.context.executed,false);
+    assert.equal(h.session.session,null);
+});
+
+test('直接准备陪听走同一角色，两次同时点击只提交一次且不用模型', async () => {
+    const h = harness(), p = phone(h);
+    let starts = 0;
+    const fetch = p.sandbox.fetch;
+    p.sandbox.fetch = (url, ...args) => {
+        if (String(url).endsWith('/api/start')) starts++;
+        return fetch(url, ...args);
+    };
+    await Promise.all([p.app.manual('start'),p.app.manual('start')]);
+    assert.equal(starts,1);
+    assert.equal(h.session.session.listening.phase,'waiting');
+    assert.equal(p.role._neteaseListening.phase,'waiting');
+    assert.equal(h.calls.length,0);
 });
 
 test('陪听短流程遇到分页协议立即停止，不为读取角色资料连续付费', async () => {

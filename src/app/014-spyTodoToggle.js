@@ -382,7 +382,7 @@ const MCPTools=(()=>{
   try{
 //@@ private
    if(typeof window!=='undefined'&&window.NorthNeteaseApp&&typeof window.NorthNeteaseApp.canHandle==='function'&&window.NorthNeteaseApp.canHandle(ctx)){
-    ctx.work.privateNetease=true;ctx.work.limit=2;const answer=await window.NorthNeteaseApp.roleReply(messages,ctx,{assert:()=>assertContext(ctx),request:(rows,stage)=>modelRequest(ctx,rows,Object.assign({},inner,{mcpSingleAttempt:true,neteaseDecision:stage==='网易云陪听决策',complete:false}),stage),readTask:()=>{const entry=ctx.work.windows.get(ctx.work.taskRef);entry.ranges.push([0,entry.text.length]);},execute:(item,args)=>execute(ctx,item,args),finish:text=>chatResultText(messages,finalReplyOptions(ctx,opt),{choices:[{message:{content:text},finish_reason:'stop'}]})});
+    ctx.work.privateNetease=true;ctx.work.limit=2;const answer=await window.NorthNeteaseApp.roleReply(messages,ctx,{assert:()=>assertContext(ctx),request:(rows,stage)=>modelRequest(ctx,rows,Object.assign({},inner,{mcpSingleAttempt:true,neteaseDecision:stage==='网易云陪听决策',complete:false}),stage),readTask:()=>{const entry=ctx.work.windows.get(ctx.work.taskRef);entry.ranges.push([0,entry.text.length]);},confirm:(item,args)=>ask(ctx,item,args),execute:(item,args)=>execute(ctx,item,args),finish:text=>chatResultText(messages,finalReplyOptions(ctx,opt),{choices:[{message:{content:text},finish_reason:'stop'}]})});
     if(answer.handled){if(answer.question&&ctx.source)chatClarifications.set(ctx.key+'|'+ctx.roleId,{root:S,source:ctx.source,question:String(answer.text),expires:Date.now()+120000});return answer.text;}ctx.work.privateNetease=false;ctx.work.limit=8;
    }
 //@@ end

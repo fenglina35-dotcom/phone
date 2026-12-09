@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1979'){
+if(window.__NORTH_SHELL_BUILD__!=='1980'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -646,7 +646,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1979 · 网易云陪听工具回包修复';
+const APP_VER='v1980 · 网易云直接准备陪听与确认';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -7809,7 +7809,7 @@ const MCPTools=(()=>{
   const inner=Object.assign({},opt,{mcpContext:null,mcpInternal:true,independentRoleModel:true,diagnosticRoleId:ctx.roleId,diagnosticFeatureKey:'mcp_tools',diagnosticFeature:'MCP·角色工具调用',roleReplyLanguageGuard:false,roleInterceptAudit:null});let resultSummary='',traceError='';
   try{
    if(typeof window!=='undefined'&&window.NorthNeteaseApp&&typeof window.NorthNeteaseApp.canHandle==='function'&&window.NorthNeteaseApp.canHandle(ctx)){
-    ctx.work.privateNetease=true;ctx.work.limit=2;const answer=await window.NorthNeteaseApp.roleReply(messages,ctx,{assert:()=>assertContext(ctx),request:(rows,stage)=>modelRequest(ctx,rows,Object.assign({},inner,{mcpSingleAttempt:true,neteaseDecision:stage==='网易云陪听决策',complete:false}),stage),readTask:()=>{const entry=ctx.work.windows.get(ctx.work.taskRef);entry.ranges.push([0,entry.text.length]);},execute:(item,args)=>execute(ctx,item,args),finish:text=>chatResultText(messages,finalReplyOptions(ctx,opt),{choices:[{message:{content:text},finish_reason:'stop'}]})});
+    ctx.work.privateNetease=true;ctx.work.limit=2;const answer=await window.NorthNeteaseApp.roleReply(messages,ctx,{assert:()=>assertContext(ctx),request:(rows,stage)=>modelRequest(ctx,rows,Object.assign({},inner,{mcpSingleAttempt:true,neteaseDecision:stage==='网易云陪听决策',complete:false}),stage),readTask:()=>{const entry=ctx.work.windows.get(ctx.work.taskRef);entry.ranges.push([0,entry.text.length]);},confirm:(item,args)=>ask(ctx,item,args),execute:(item,args)=>execute(ctx,item,args),finish:text=>chatResultText(messages,finalReplyOptions(ctx,opt),{choices:[{message:{content:text},finish_reason:'stop'}]})});
     if(answer.handled){if(answer.question&&ctx.source)chatClarifications.set(ctx.key+'|'+ctx.roleId,{root:S,source:ctx.source,question:String(answer.text),expires:Date.now()+120000});return answer.text;}ctx.work.privateNetease=false;ctx.work.limit=8;
    }
    let executions=0;for(let n=0;n<24;n++){assertContext(ctx);if(ctx.trace&&ctx.trace.steps[ctx.trace.steps.length-1].state==='ok'){ctx.trace.state='replying';tracePersist(ctx);}const out=await modelTurn(ctx,inner);assertContext(ctx);let command;try{command=JSON.parse(String(out).trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/,'$1'));}catch(_){}
