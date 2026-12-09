@@ -237,7 +237,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1964 · 输入状态与苹果主屏幕顶部适配';
+const APP_VER='v1965 · 苹果主屏幕顶部清晰适配';
 //@@ private
 const APP_VER='v1951 · 手动更新与重生成、拉黑追联修复';
 //@@ end

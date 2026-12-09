@@ -142,18 +142,25 @@ test('iPhone installed web shell supplies a nonpainting top edge without changin
  const browser=await chromium.launch({headless:true});
  const modes=[
   {name:'iPhone home',ua:'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2_1 like Mac OS X)',platform:'iPhone',home:true,edge:true},
+  {name:'iPhone desktop UA home',ua:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/27.2 Safari/605.1.15',platform:'MacIntel',touch:5,home:true,screen:{width:393,height:852},viewport:{width:393,height:793},edge:true},
+  {name:'desktop UA ordinary Safari',ua:'Mozilla/5.0 (Macintosh)',platform:'MacIntel',touch:5,home:false,screen:{width:393,height:852},edge:false},
+  {name:'desktop without touch',ua:'Mozilla/5.0 (Macintosh)',platform:'MacIntel',touch:0,home:true,edge:false},
+  {name:'touch desktop large screen',ua:'Mozilla/5.0 (Macintosh)',platform:'MacIntel',touch:5,home:true,screen:{width:1440,height:900},edge:false},
   {name:'iPhone Safari',ua:'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2_1 like Mac OS X)',platform:'iPhone',home:false,edge:false},
   {name:'Android home',ua:'Mozilla/5.0 (Linux; Android 15)',platform:'Linux armv8l',home:true,edge:false},
-  {name:'iPad home',ua:'Mozilla/5.0 (Macintosh)',platform:'MacIntel',touch:5,home:true,edge:false},
+  {name:'iPad home narrow viewport',ua:'Mozilla/5.0 (Macintosh)',platform:'MacIntel',touch:5,home:true,screen:{width:820,height:1180},edge:false},
+  {name:'explicit iPad UA small screen',ua:'Mozilla/5.0 (iPad)',platform:'MacIntel',touch:5,home:true,edge:false},
+  {name:'missing physical screen',ua:'Mozilla/5.0 (Macintosh)',platform:'MacIntel',touch:5,home:true,screen:{width:0,height:0},edge:false},
   {name:'private native flag',ua:'Mozilla/5.0 (iPhone)',platform:'iPhone',home:true,native:true,edge:false},
   {name:'no clipping support',ua:'Mozilla/5.0 (iPhone)',platform:'iPhone',home:true,noClip:true,edge:false}
  ];
  try{for(const mode of modes){
-  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,userAgent:mode.ua}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await browser.newPage({viewport:mode.viewport||{width:390,height:844},screen:mode.screen||{width:390,height:844},hasTouch:true,isMobile:true,userAgent:mode.ua}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(mode=>{
    Object.defineProperty(navigator,'standalone',{configurable:true,get:()=>mode.home});
    Object.defineProperty(navigator,'platform',{configurable:true,get:()=>mode.platform});
-   Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,get:()=>mode.touch||5});
+   Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,get:()=>mode.touch??5});
+   if(mode.screen)for(const key of ['width','height'])Object.defineProperty(screen,key,{configurable:true,get:()=>mode.screen[key]});
    if(mode.noClip){const prior=CSS.supports.bind(CSS);CSS.supports=(...args)=>args.some(a=>String(a).includes('background-clip'))?false:prior(...args);}
   },mode);
   await page.route('**/*',route=>{
@@ -184,6 +191,14 @@ test('iPhone installed web shell supplies a nonpainting top edge without changin
     await page.mouse.click(viewport.width/2,4);assert(await page.evaluate(()=>edgeProbeClicks>0),'top hit targets remain clickable');
     const after=await page.evaluate(()=>['.phone','.screen','#app'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return[r.x,r.y,r.width,r.height];}));assert.deepEqual(after,before);
     await page.evaluate(()=>document.getElementById('edge-paint-probe').remove());
+   }
+   await bridge.evaluate(e=>window.edgeLifecycleNode=e);
+   for(let visit=0;visit<3;visit++){
+    await page.evaluate(()=>go('settings'));assert.equal(await page.evaluate(()=>cur().p),'settings');
+    assert.equal(await bridge.count(),1,'settings retains the top edge');
+    await page.evaluate(()=>back());assert.equal(await page.evaluate(()=>cur().p),'home');
+    assert.equal(await bridge.count(),1,'returning home retains the top edge');
+    assert.equal(await bridge.evaluate(e=>e===window.edgeLifecycleNode),true,'render keeps the same live edge');
    }
    await page.evaluate(()=>document.documentElement.style.setProperty('--north-shell-status-color','#143d63'));
    assert.equal(await bridge.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(20, 61, 99)','existing status colour remains authoritative');

@@ -1578,11 +1578,15 @@ SHORTCUT_CLOUD_LAYOUT_V1：仅公开入口弹窗，黑底细边、小圆叉，�
 
 生成期间一直显示“对方正在输入…”，慢响应和共同记忆核对不再替换标题；完成/失败随真实typing结束恢复名字。仅移除呈现，原请求预算、20秒内部阶段标记和模型/存档规则保持。WX_TITLE_TYPING_STEADY_V1；回归见wechat-title-typing和cohab-memory-controls原慢回包用例。
 
-## iPhone 主屏幕网页版顶部雾层（iOS 27.2.1，网页1964）
+## iPhone 主屏幕网页版顶部雾层（iOS 27.2.1，网页1965）
+- v1964实机仍糊后，通过原主屏幕PWA实读standalone=true、Macintosh UA/MacIntel/5触点、物理屏幕393×852及视口393×793；旧顶边helper额外只认iPhone/iPod UA，不创建节点且render会移除手工顶边。现按WEB_IOS_STATUS_EDGE_DESKTOP_UA_V1增加手机判定：原iPhone/iPod继续支持；Mac格式须MacIntel、多点触摸、非显式iPad且物理最短边大于0、不超过480。屏幕仅判环境，不用于页面高度；保留独立模式、非私人宿主与裁剪支持门禁。
+- 实机两次临时清晰后复发未算成功，远程连接曾失联且恢复后临时函数/节点消失。重新建立同一规则并记录生命周期后，微信/聊天/首页等多页切换顶边持续存在，本人确认清晰；结束时读回edge=true，移除诊断观察器但保留内存适配。未证实meta更新有关，不加轮询、不重建meta、不改布局/主题/外壳。永久刷新须读取1965源码，正式发布后重开效果仍需本人确认。
+- 新实页回归在旧实现以iPhone desktop UA home失败；覆盖iPad窄窗口、显式iPad、无触摸桌面、大物理屏幕、零尺寸、普通Safari、安卓、私人标记、无裁剪支持；三轮设置/首页实际render保持同一顶边，以及零绘制/触摸穿透/原几何检查。公开私人资源及原生基线有意保持，不拿此分支给本人打包。
+
 
 - 截图为iOS27.2.1，时间/电量下的黑色区域向壁纸边界扩散出雾感；WebKit公开问题301994有同版本、仅主屏幕网页出现的报告。截图相符不等于已取得本项目系统层复现。
 - 原v950稳定外壳仍保持：default状态栏、无viewport-fit=cover、100%布局及原底部规则。此候选不回退整页，不改HTML/meta/高度/安全区，不增加实体黑遮罩。
-- 入口：src/app/010-musicBlobEdgeSignature.js，仅//@@ web的appleHomeStatusEdgeSync，经applyAppleHomeCompat调用。只在iPhone/iPod独立主屏幕、非私人宿主、支持background-clip:text时创建一个空的11px固定顶边元素。它保留现有--north-shell-status-color供WebKit取色；背景裁剪到空文字，页面绘制零像素，pointer-events:none。重复调用不复制，不匹配环境或禁用时移除。iPad、安卓、Safari普通标签、私人包均不启用。
+- 入口：src/app/010-musicBlobEdgeSignature.js，仅//@@ web的appleHomeStatusEdgeSync，经applyAppleHomeCompat调用。只在匹配手机判定的iPhone独立主屏幕（含受限Mac UA）、非私人宿主、支持background-clip:text时创建一个空的11px固定顶边元素。它保留现有--north-shell-status-color供WebKit取色；背景裁剪到空文字，页面绘制零像素，pointer-events:none。重复调用不复制，不匹配环境或禁用时移除。iPad、安卓、Safari普通标签、私人包均不启用。
 - 新变量是WebKit的系统scroll-pocket及固定容器取色机制，不同于旧失败的“涂黑固定遮罩/抬高内容/采样底栏”。上游源码阅读与真机实验见https://zenn.dev/uakihir0/articles/260920-ios27-pwa-blur 和 https://github.com/rexdotsh/ios-pwa-top-blur 。这些是实验依据，不是苹果保证的公开控制API，发行版可能不同。
 - 验证：tests/ios-standalone-viewport.test.mjs的实际HTML环境矩阵、内存截图逐字节相同（无绘制覆盖）、点击穿透、390/430宽度外壳几何、颜色变量、去重及移除；v950-shell-rollback、跨包/生成和永久守卫一起保留。本机只有iOS26.5模拟器，Chromium不产生iOS27系统雾层，因此自动化通过只能证明隔离、页面无覆盖与旧外壳保持，不能宣称27.2.1已经消雾。
-- 用户现已授权随网页1964发布；实际27.2.1消雾仍待真机验证，本版不安装私人App。不要要求删除现有主屏幕图标或清浏览器数据来试验；原资料保持。若安装时系统缓存的元数据影响结果，另行设计不覆盖原存档的验证。
+- v1964原候选曾发布但本人仍反馈模糊；本轮用户已授权发布1965，临时实机清晰及多页切换已确认，正式版本重开仍待本人体验，本轮不安装私人App。不要要求删除现有主屏幕图标或清浏览器数据来试验；原资料保持。若安装时系统缓存的元数据影响结果，另行设计不覆盖原存档的验证。
