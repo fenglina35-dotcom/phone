@@ -104,7 +104,7 @@ const MCPTools=(()=>{
 //@@ end
  function write(d,key=scope()){const all=readAll();all[key]=d;try{localStorage.setItem(STORE,JSON.stringify(all));}catch(_){throw new Error('MCP 无法保存，请检查本机存储空间');}}
 //@@ web
- function connection(id,key=scope()){const listen=window.WebNeteaseListen?.connection(key);if(listen?.id===id)return listen;return data(key).connections.find(c=>c.id===id);}
+ function connection(id,key=scope()){const listen=window.WebNeteaseListen&&window.WebNeteaseListen.connection(key);if(listen&&listen.id===id)return listen;return data(key).connections.find(c=>c.id===id);}
 //@@ private
  function connection(id,key=scope()){return data(key).connections.find(c=>c.id===id);}
 //@@ end
@@ -210,7 +210,7 @@ const MCPTools=(()=>{
  function mcpHeaderValue(value){const text=String(value);return /[^\x20-\x7e\t]/.test(text)||text.trim()!==text||/^=\?base64\?.*\?=$/.test(text)?'=?base64?'+btoa(String.fromCharCode(...new TextEncoder().encode(text)))+'?=':text;}
 //@@ web
  async function rpc(c,method,params={},opt={}){
-  if(window.WebNeteaseListen?.isConnection(c))return window.WebNeteaseListen.rpc(c,method,params,opt);
+  if(window.WebNeteaseListen&&window.WebNeteaseListen.isConnection(c))return window.WebNeteaseListen.rpc(c,method,params,opt);
   const key=opt.key||scope(),guard=opt.guard||(()=>{if(scope()!==key)throw cancelled();}),k=sessionKey(c,key),session=sessions.get(k),version=opt.version||session&&session.version||LEGACY,id=opt.notification?null:rpcId++,headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':version};let credential='';
 //@@ private
  async function rpc(c,method,params={},opt={}){const key=opt.key||scope(),guard=opt.guard||(()=>{if(scope()!==key)throw cancelled();}),k=sessionKey(c,key),session=sessions.get(k),version=opt.version||session&&session.version||LEGACY,id=opt.notification?null:rpcId++,headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':version};let credential='';
@@ -266,7 +266,7 @@ const MCPTools=(()=>{
   if(!text||/^(?:算了|不用了|取消|晚安[呀啦了]?|听听[看吧]?|嗯|好[的吧]?)[。！!]*$/.test(text))return null;
   if(pending&&pending.root===S&&pending.expires>Date.now()&&typeof msgs==='function'){const rows=msgs(roleId),at=rows.indexOf(sourceMessage),previous=at>0?rows[at-1]:null;if(previous&&previous.role==='assistant'&&String(previous.content||'')===pending.question&&rows.includes(pending.source))return context(roleId,valid,sourceMessage);}
 //@@ web
-  if(window.WebNeteaseListen?.explicitRequest(text,roleId))return context(roleId,valid,sourceMessage);
+  if(window.WebNeteaseListen&&window.WebNeteaseListen.explicitRequest(text,roleId))return context(roleId,valid,sourceMessage);
 //@@ end
   const action=/(?:查询|查一下|查下|查查|查看|查(?=\s|我的|外部|邮箱|邮件|笔记|项目|仓库)|搜索|搜一下|搜歌|找一首|帮我找|获取|读取|核对|列出|发送|发邮件|发给|创建|新建|更新|修改|改成|改为|改这|改一下|删除|调用|使用|用一下|用\s*(?:MCP|工具)|通过\s*MCP|帮我查|\b(?:search|find|list|read|send|create|update|delete|call)\b)/i;
   const service=/(?:\b(?:mcp|gmail|github|supabase|cloudflare|spotify|notion|workers|r2)\b|邮箱|邮件|收件箱|草稿|笔记|文档|仓库|项目|云端额度|云端用量|云服务|工具|歌曲|歌单|曲目)/i;
@@ -280,7 +280,7 @@ const MCPTools=(()=>{
   return context(roleId,valid,sourceMessage);
  }
 //@@ web
- function context(roleId,valid=()=>true,sourceMessage=null){const key=scope(),root=S,role=getC(roleId);if(!role||role.deleted||role.blocked)return null;let cs=data(key).connections.filter(c=>c.enabled&&c.state==='connected'&&c.roles.includes(String(roleId))&&c.tools.length);const listen=window.WebNeteaseListen?.connection(key,String(roleId));if(listen)cs=cs.concat(listen);if(!cs.length||!cs.some(c=>c.tools.some(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model'))))return null;return{key,root,roleId:String(roleId),account:String(actId()),source:sourceMessage,trace:null,valid,executed:false,used:new Set(),catalog:cs.flatMap(c=>c.tools.filter(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model')).map(t=>({alias:c.id+'__'+t.name,c:json(c),t:json(t)})))};}
+ function context(roleId,valid=()=>true,sourceMessage=null){const key=scope(),root=S,role=getC(roleId);if(!role||role.deleted||role.blocked)return null;let cs=data(key).connections.filter(c=>c.enabled&&c.state==='connected'&&c.roles.includes(String(roleId))&&c.tools.length);const listen=window.WebNeteaseListen&&window.WebNeteaseListen.connection(key,String(roleId));if(listen)cs=cs.concat(listen);if(!cs.length||!cs.some(c=>c.tools.some(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model'))))return null;return{key,root,roleId:String(roleId),account:String(actId()),source:sourceMessage,trace:null,valid,executed:false,used:new Set(),catalog:cs.flatMap(c=>c.tools.filter(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model')).map(t=>({alias:c.id+'__'+t.name,c:json(c),t:json(t)})))};}
 //@@ private
  function context(roleId,valid=()=>true,sourceMessage=null){const key=scope(),root=S,role=getC(roleId);if(!role||role.deleted||role.blocked)return null;const cs=data(key).connections.filter(c=>c.enabled&&c.state==='connected'&&c.roles.includes(String(roleId))&&c.tools.length);if(!cs.length||!cs.some(c=>c.tools.some(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model'))))return null;return{key,root,roleId:String(roleId),account:String(actId()),source:sourceMessage,trace:null,valid,executed:false,used:new Set(),catalog:cs.flatMap(c=>c.tools.filter(t=>!c.disabledTools.includes(t.name)&&toolVisible(t,'model')).map(t=>({alias:c.id+'__'+t.name,c:json(c),t:json(t)})))};}
 //@@ end
@@ -477,12 +477,12 @@ const MCPTools=(()=>{
  function card(c,body){return '<section class="mcp-card">'+body+'</section>';}
  function button(label,code,primary=false,disabled=false,danger=false){const add=label==='＋',content=add?'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5v13M5.5 12h13"/></svg>':esc(label);return '<button type="button" aria-label="'+esc(label)+'" class="'+(primary?'mcp-primary':danger?'mcp-danger':'')+(add?' mcp-add':'')+'" onclick="'+esc(code)+'" '+(disabled?'disabled':'')+'>'+content+'</button>';}
 //@@ web
- function icon(id){if(typeof window!=='undefined'){if(id==='netease-web'&&window.WebNeteaseListen?.iconSrc)return window.WebNeteaseListen.iconSrc;}return (brandAssets[id==='cloudflare-docs'?'cloudflare':id]||brandAssets.mcp).src;}
+ function icon(id){if(typeof window!=='undefined'){if(id==='netease-web'&&window.WebNeteaseListen&&window.WebNeteaseListen.iconSrc)return window.WebNeteaseListen.iconSrc;}return (brandAssets[id==='cloudflare-docs'?'cloudflare':id]||brandAssets.mcp).src;}
 //@@ private
  function icon(id){return (brandAssets[id==='cloudflare-docs'?'cloudflare':id]||brandAssets.mcp).src;}
 //@@ end
 //@@ web
- function knownService(c){if(typeof window!=='undefined'){if(window.WebNeteaseListen?.isConnection(c))return {id:'netease-web',name:'网易云陪听'};}if(!c)return null;const selected=catalog.find(p=>p.id===c.provider||p.id===c.id);if(selected)return selected;if(!c.url)return null;try{const origin=new URL(c.url).origin;return catalog.find(p=>p.url&&new URL(p.url).origin===origin)||null;}catch(_){return null;}}
+ function knownService(c){if(typeof window!=='undefined'){if(window.WebNeteaseListen&&window.WebNeteaseListen.isConnection(c))return {id:'netease-web',name:'网易云陪听'};}if(!c)return null;const selected=catalog.find(p=>p.id===c.provider||p.id===c.id);if(selected)return selected;if(!c.url)return null;try{const origin=new URL(c.url).origin;return catalog.find(p=>p.url&&new URL(p.url).origin===origin)||null;}catch(_){return null;}}
 //@@ private
  function knownService(c){if(!c)return null;const selected=catalog.find(p=>p.id===c.provider||p.id===c.id);if(selected)return selected;if(!c.url)return null;try{const origin=new URL(c.url).origin;return catalog.find(p=>p.url&&new URL(p.url).origin===origin)||null;}catch(_){return null;}}
 //@@ end
@@ -535,7 +535,7 @@ const MCPTools=(()=>{
  const api={catalog,icon,render:renderHTML,context,chatContext,roleReply,execute,chatTraceHTML,traceOpen,openCard,seekMusic,paintMusic,syncOfficial,hasOfficialMusic,connect,add,configure,disconnect,beginOAuth,finishOAuth,scope,data,connection,approve,start,resume,setup,verifySetup,edit,saveForm,goTab,detail,setRole,roleFilter,clearRoles,setMode,setTool,authorize,paste,finishUI,removeUI,copyReceipts,run,refresh,parseCall};
 //@@ web
  api.serviceMark=mark;api.ensureServiceStyle=ensureStyle;
- const webRender=api.render;api.render=function(){const html=webRender(),entry=window.WebNeteaseListen?.settingsEntry();return entry?html.replace('<p class="mcp-note mcp-bottom">',entry+'<p class="mcp-note mcp-bottom">'):html;};
+ const webRender=api.render;api.render=function(){const html=webRender(),entry=window.WebNeteaseListen&&window.WebNeteaseListen.settingsEntry();return entry?html.replace('<p class="mcp-note mcp-bottom">',entry+'<p class="mcp-note mcp-bottom">'):html;};
 //@@ end
 //@@ private
  api.accountSync=accountSync;api.resolveAccountConflict=resolveAccountConflict;api.accountReset=function(){vaultEpoch++;vaultDevice=null;vaultLastAt=0;clearTimeout(vaultTimer);};

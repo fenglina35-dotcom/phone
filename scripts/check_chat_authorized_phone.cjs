@@ -61,6 +61,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
 
   if(process.env.NORTH_WEB_NETEASE_LIVE_HOST){
    if(privateApp){await page.close();continue;}
+   await page.waitForFunction(()=>!!window.WebNeteaseListen);
    await page.evaluate(()=>{
     document.getElementById('gate')?.remove();
     localStorage.setItem('yibei_unlocked',String(SHARE_EPOCH));
@@ -109,6 +110,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
      ...(request.method()==='POST'?{body:request.postData()||'{}'}:{})}));
     await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
    });
+   await page.waitForFunction(()=>!!window.WebNeteaseListen);
    await page.evaluate(()=>{
     document.getElementById('gate')?.remove();localStorage.setItem('yibei_unlocked',String(SHARE_EPOCH));renderLockScreen();
     go('mcp');
