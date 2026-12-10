@@ -121,3 +121,58 @@ for(const [label,file] of BUNDLES){
   }
  });
 }
+
+test('mobile Christmas gift opens under a legacy shell route, keeps the full portrait and returns with the arrow',async()=>{
+ const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright');
+ const browser=await chromium.launch({headless:true});
+ try{
+  for(const [width,height] of [[320,568],[390,844],[430,932]]){
+   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1}),errors=[],requests=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',route=>{
+    const request=route.request(),url=new URL(request.url());requests.push({path:url.pathname,nav:request.isNavigationRequest()});
+    if(url.origin!=='http://mobile-tree.test')return route.abort();
+    // 复现已观察到的旧缓存：普通HTML导航回到小手机；index.html直接访问独立页面。
+    if(request.isNavigationRequest()&&url.pathname==='/christmas-tree.html')return route.fulfill({body:'<!doctype html><title>cached phone</title><main id="cached-phone">小手机首页</main>',contentType:'text/html'});
+    const file=url.pathname==='/christmas-mobile/index.html'?'christmas-mobile/index.html':url.pathname==='/christmas-tree.html'?'christmas-tree.html':'';
+    return file?route.fulfill({body:read(file),contentType:'text/html'}):route.abort();
+   });
+   const entry=process.env.FIX_TEST_OLD?'/christmas-tree.html':'/christmas-mobile/index.html';
+   await page.goto('http://mobile-tree.test'+entry);
+   await page.getByLabel('第一个名字',{exact:true}).waitFor({timeout:2500});
+   assert.equal(await page.locator('#cached-phone').count(),0);
+   const box=await page.locator('#christmas-tree-preview').boundingBox();
+   assert(box.height>box.width&&Math.abs(box.height-height)<2&&box.width<=width+1,JSON.stringify(box));
+   assert.equal(await page.locator('body').evaluate(el=>el.scrollHeight<=innerHeight+1),true);
+   await page.getByRole('button',{name:'点亮我们的圣诞树',exact:true}).click();
+   assert.equal(await page.locator('#christmas-tree-preview').getAttribute('data-phase'),'intro','empty names must not start');
+   await page.getByLabel('第一个名字',{exact:true}).fill('送给');
+   await page.getByLabel('第二个名字',{exact:true}).fill('朋友');
+   for(const color of ['粉色','蓝色','绿色','白色']){
+    const button=page.getByRole('button',{name:color,exact:true});await button.click();assert.equal(await button.getAttribute('aria-pressed'),'true');
+   }
+   await page.getByRole('button',{name:'点亮我们的圣诞树',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('#christmas-tree-preview').dataset.phase==='playing');
+   const arrow=page.getByRole('button',{name:'返回名字卡片',exact:true});assert(await arrow.isVisible());
+   const arrowBox=await arrow.boundingBox();assert(arrowBox.x>=0&&arrowBox.y>=0&&arrowBox.x+arrowBox.width<=width);
+   await arrow.click();await page.waitForFunction(()=>document.querySelector('#christmas-tree-preview').dataset.phase==='intro');
+   assert.equal(await page.getByLabel('第二个名字',{exact:true}).inputValue(),'朋友');
+   assert.equal(requests.filter(r=>r.path==='/christmas-tree.html'&&!r.nav).length,1,'one asset fetch must load the existing template');
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
+ }finally{await browser.close();}
+});
+
+test('mobile Christmas gift shows a retry instead of opening the phone when its template is unavailable',async()=>{
+ const {createRequire}=await import('node:module'),{chromium}=createRequire(import.meta.url)('playwright');
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  await page.route('**/*',route=>new URL(route.request().url()).pathname==='/christmas-mobile/index.html'?route.fulfill({body:read('christmas-mobile/index.html'),contentType:'text/html'}):route.fulfill({status:503,body:'unavailable'}));
+  await page.goto('http://mobile-tree.test/christmas-mobile/index.html');
+  await page.getByRole('button',{name:'重新打开',exact:true}).waitFor();
+  assert.equal(await page.locator('#christmas-experience').count(),0);
+  assert.match(await page.locator('body').innerText(),/星光暂时没有打开/);
+ }finally{await browser.close();}
+});

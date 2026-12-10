@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>送你一棵圣诞树 · 手机版</title>
+<style>
+html,body{margin:0;width:100%;height:100%;background:#000;color:#e8f4ff;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{min-height:100dvh;display:grid;place-content:center;gap:18px;text-align:center;padding:0 24px;box-sizing:border-box}
+p{margin:0;font-size:14px;line-height:1.8}button{font:inherit;color:inherit;background:#142b3a;border:1px solid #c6e5ed55;border-radius:12px;padding:10px 24px;cursor:pointer}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main aria-live="polite"><p id="status">正在为你点亮星光…</p><button id="retry" type="button" hidden>重新打开</button></main>
+<noscript>请使用支持 JavaScript 的浏览器打开这棵圣诞树。</noscript>
+<script>
+/* CHRISTMAS_MOBILE_GIFT_ENTRY_V1: index.html沿用旧SW的独立文档通道；以资源请求复用原竖屏模板。 */
+(() => {
+  const status = document.getElementById('status');
+  const retry = document.getElementById('retry');
+  retry.addEventListener('click', () => location.reload());
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  (async () => {
+    try {
+      const source = new URL('../christmas-tree.html', location.href);
+      const response = await fetch(source.href, {cache:'no-cache', credentials:'omit', signal:controller.signal});
+      if (!response.ok) throw new Error('unavailable');
+      const html = await response.text();
+      if (!html.includes('CHRISTMAS_PORTRAIT_FRAME_V1') || !html.includes('id="christmas-experience"')) throw new Error('wrong-document');
+      // 唯一来源是同站固定静态模板，不拼接姓名、查询参数或外部HTML；完整文档在当前窗口运行，保留原返回箭头。
+      document.open();
+      document.write(html);
+      document.close();
+    } catch (_) {
+      status.textContent = '星光暂时没有打开，请稍后再试。';
+      retry.hidden = false;
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+})();
+</script>
+</body>
+</html>

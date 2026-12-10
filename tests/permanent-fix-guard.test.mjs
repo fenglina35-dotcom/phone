@@ -2401,3 +2401,11 @@ test('public browser NetEase requires an explicitly supplied self-hosted bridge'
  assert(worker.includes("idFromName('owner')"));
  assert(worker.includes('scopedForegroundToken'));
 });
+
+
+test('mobile Christmas gift retains an independent index entry and the original portrait source',()=>{
+ const entry=read('christmas-mobile/index.html'),tree=read('christmas-tree.html');
+ for(const marker of ['CHRISTMAS_MOBILE_GIFT_ENTRY_V1',"new URL('../christmas-tree.html'","credentials:'omit'",'CHRISTMAS_PORTRAIT_FRAME_V1'])assert(entry.includes(marker),marker);
+ for(const marker of ['CHRISTMAS_PORTRAIT_FRAME_V1',"sceneBack.textContent = '‹'","'返回名字卡片'"])assert(tree.includes(marker),marker);
+ assert(!entry.includes('localStorage')&&!entry.includes('app.js')&&!entry.includes('serviceWorker.register'));
+});
