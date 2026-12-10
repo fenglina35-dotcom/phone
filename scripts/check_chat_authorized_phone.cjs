@@ -25,7 +25,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
   if(privateApp)await page.addInitScript(()=>{window.__SMALL_PHONE_PRIVATE__=true;window.__SMALL_PHONE_DEVICE_SYNC_RETIRED__=true;window.SmallPhoneNative={request:async()=>({ok:false,error:'fixture-native-unavailable'})};});
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>(process.env.NORTH_WEB_NETEASE_LIVE_HOST&&new URL(r.request().url()).origin===process.env.NORTH_WEB_NETEASE_LIVE_HOST)?r.continue():(process.env.NORTH_MISSING_CONCERT==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-concert.js')||process.env.NORTH_MISSING_FLIGHT==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-flight.js')||process.env.NORTH_MISSING_TRAIN==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-train.js'))?r.abort():new URL(r.request().url()).origin===origin?r.continue():r.abort());
-  await page.goto(origin+(privateApp?'/native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/index.html':'/小手机.html')+'?northPreview='+(process.env.NORTH_PAGE_ART==='1'?'page-art':'black-home')+(!privateApp&&(process.env.NORTH_WEB_NETEASE_LISTEN==='1'||process.env.NORTH_WEB_NETEASE_LIVE_HOST)?'&neteaseTest=1':''));
+  await page.goto(origin+(privateApp?'/native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/index.html':'/小手机.html')+'?northPreview='+(process.env.NORTH_PAGE_ART==='1'?'page-art':'black-home'));
   await page.waitForFunction(()=>window.__northBootReady);if(privateApp)assert(await page.evaluate(()=>NorthPrivateDeviceSyncClient.status().retired===true),'private chat release gate must use the retired-sync runtime');
   if(process.env.NORTH_PAGE_ART==='1'){
    await page.evaluate(()=>{S.me.locked=false;localStorage.setItem('yibei_unlocked',String(SHARE_EPOCH));document.getElementById('gate')?.remove();renderLockScreen();});
@@ -61,7 +61,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
 
   if(process.env.NORTH_WEB_NETEASE_LIVE_HOST){
    if(privateApp){await page.close();continue;}
-   await page.waitForFunction(()=>!!window.WebNeteaseListen);
+   await page.waitForFunction(()=>!!window.WebNeteaseListen,null,{timeout:10000});
    await page.evaluate(()=>{
     document.getElementById('gate')?.remove();
     localStorage.setItem('yibei_unlocked',String(SHARE_EPOCH));
@@ -110,11 +110,12 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
      ...(request.method()==='POST'?{body:request.postData()||'{}'}:{})}));
     await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
    });
-   await page.waitForFunction(()=>!!window.WebNeteaseListen);
+   await page.waitForFunction(()=>!!window.WebNeteaseListen,null,{timeout:10000});
    await page.evaluate(()=>{
     document.getElementById('gate')?.remove();localStorage.setItem('yibei_unlocked',String(SHARE_EPOCH));renderLockScreen();
-    go('mcp');
+    go('settings');
    });
+   await page.getByRole('button',{name:/MCP 工具/}).click();
    await page.getByRole('button',{name:'连接与陪听状态',exact:true}).click();
    await page.getByRole('button',{name:'手机部署密钥',exact:true}).click();
    await page.getByLabel('角色模型接口地址').fill('https://model.example/v1');

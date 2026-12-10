@@ -1,7 +1,6 @@
 /* WEB_NETEASE_LISTEN_V1: one existing role, isolated connection credentials, no model polling. */
 window.WebNeteaseListen = (() => {
     'use strict';
-    if (new URLSearchParams(location.search).get('neteaseTest') !== '1') return null;
     // The base registry remains identical across bundles; this private module registers its own backend requests.
     if (typeof MODEL_FEATURES !== 'undefined' && !MODEL_FEATURES.some(row => row[0] === 'netease_listen')) {
         MODEL_FEATURES.push(['netease_listen', '网易云·陪听回复', '聊天与通话', 0, '后台跟随陪听角色原模型线路；仅文字与换歌触发']);

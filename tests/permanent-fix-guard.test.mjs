@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { REL } from './_helpers.mjs';
 
 // Every release must carry these repairs. They are user-visible fixes that were
 // paid for with real debugging, and at least one of them has already been lost
@@ -2388,7 +2389,10 @@ test('compact drawings retain arbitrary colors, full images and an isolated fast
 test('public browser NetEase requires an explicitly supplied self-hosted bridge',()=>{
  const web=read('netease-listen.js'),data=read('netease-listen-data.js');
  const bridge=read('services/phone-netease/wrangler.jsonc'),worker=read('services/phone-netease/worker.mjs');
- assert(read('小手机.html').includes('netease-listen.js'));
+ const shell=read('小手机.html');
+ for (const file of ['netease-listen-data.js','netease-listen.js']) assert(shell.includes(file+'?v='+REL.web),file+' 应跟随网页版本号');
+ assert(!shell.includes('neteaseTest'),'陪听入口应出现在普通网页');
+ assert(!web.includes('neteaseTest'),'模块不依赖测试链接');
  assert(read(WEB).includes('WebNeteaseListen'));
  assert(!read('native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/app.js').includes('WebNeteaseListen'));
  assert(web.includes('sameHost ? old.token'));

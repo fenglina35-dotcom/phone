@@ -1,6 +1,6 @@
-const BUILD='1967';
-const HOTFIX='v1967-owner-todo-report-1';
-const SHELL_CACHE='north-shell-v1967-owner-todo-report-1';
+const BUILD='1968';
+const HOTFIX='v1968-owner-todo-report-1';
+const SHELL_CACHE='north-shell-v1968-owner-todo-report-1';
 const GLASS_ICON_CACHE='north-glass-icons-v2';
 const GLASS_ICON_PACKS=['black','gray','pink','blue'];
 const GLASS_ICON_KEYS=['browser','calendar','cinema','couple','douyin','dread','food','games','mail','moments','music','offline','phoneapp','roleplay','settings','shop','spy','tale','tasks','travel','wechat','worldbook','x'];
@@ -20,7 +20,7 @@ const CORE_FILES=[
   {url:'./license-gate.js?v='+BUILD,kind:'license'},
   {url:'./app.js?v='+BUILD+'&r='+HOTFIX,kind:'app'},
   {url:'./cohab-theater.js?v='+BUILD+'&r=v1274-web-cohab-guests-1',kind:'theater'},
-  {url:'./web-hotfix.js?v='+BUILD+'&r=v1967-owner-todo-report-1',kind:'hotfix'},
+  {url:'./web-hotfix.js?v='+BUILD+'&r=v1968-owner-todo-report-1',kind:'hotfix'},
   {url:'./photo-album.js?v='+BUILD,kind:'album'},
   {url:'./role-video.js?v='+BUILD,kind:'roleVideo'},
   {url:'./task-notes.js?v='+BUILD,kind:'tasks'},
@@ -31,6 +31,8 @@ const OPTIONAL_FILES=[
   ...GLASS_ICON_PACKS.map(pack=>'./assets/app-icons/glass/'+pack+'/album.png'),
   './christmas-tree.html',
   './browser-diagnostics.js?v='+BUILD,
+  './netease-listen-data.js?v='+BUILD,
+  './netease-listen.js?v='+BUILD,
   './message-beijing-time.js?v='+BUILD+'&r=offline-me-1',
   './pixel-home-policy.js?v='+BUILD,
   './pixel-wardrobe-info.js?v='+BUILD,
@@ -201,7 +203,7 @@ function validShellText(kind,text){
     &&text.includes('theaterRevealActorItems')
     &&!text.includes('cohabReplyCore=async');
   if(kind==='hotfix')return text.length>800
-    &&text.includes("window.__NORTH_WEB_HOTFIX__='v1967-owner-todo-report-1'")
+    &&text.includes("window.__NORTH_WEB_HOTFIX__='v1968-owner-todo-report-1'")
     &&text.includes('reconcileExpiredWxLogin')
     &&text.includes('withBaseImageCheck')
     &&text.includes('isStoredImgRef');
@@ -372,7 +374,7 @@ self.addEventListener('fetch',event=>{
   // Otherwise an old cached app shell can replace the preview with the gate.
   if(request.mode==='navigate'&&(
     /\/theme-real-preview\.html$/.test(url.pathname)||
-    (/\/小手机\.html$/.test(decodedPath)&&(url.searchParams.has('northPreview')||url.searchParams.get('neteaseTest')==='1'))
+    (/\/小手机\.html$/.test(decodedPath)&&url.searchParams.has('northPreview'))
   )){
     event.respondWith(fetch(request,{cache:'no-store'}));
     return;
