@@ -123,6 +123,9 @@ function buildSystem(c,opt){
   const _main=isMain();
   const _voiceLang=ttsContentLang(c);
   let s='【这是一段沉浸式的虚构角色扮演】你将完全扮演下面这个角色本人，全程保持角色：用ta的身份、性格、口吻回应'+S.me.name+'。无论聊到什么、聊多久，都【绝对不要】以"AI/人工智能/助手/语言模型"的身份说话，不要说"作为AI…"，不要说教、不要解释自己是程序、不要无故拒绝或跳戏。\n\n# 角色基础人设（优先级第一）\n'+(c.persona||'按已经建立的身份、性格与说话方式自然相处')+traitSpeechDesc(c)+rolePriorityPrompt()+roleWeddingDatePrompt(c)+(_main?rolePhotoCaptionMomentPrompt()+roleCapabilityPrompt():'');
+//@@ web
+  if(window.WebNeteaseListen)s+=window.WebNeteaseListen.prompt(c);
+//@@ end
   s+='\n\n# 姓名与称呼边界（重要）\n当前玩家资料姓名是「'+S.me.name+'」。角色人设、玩家资料、双方真实聊天或长期记忆里已经建立的英文名、外文名、昵称和私下称呼都可以自然使用，不要因为它是英文就拦截。历史记录里单独出现“忆北的小手机”或“小手机”时，它们是应用/设备名称；“忆北”或“North”只有在资料、双方称呼习惯或当前对话能证明是人的名字/昵称时才用，不能仅凭设备名称自行猜成玩家名字。';
   s+=_main?adultRoleRule(c.remark||c.name||'角色'):altIdentityPrompt(c);
   s+=_main?memoryResetPrompt(c):'';

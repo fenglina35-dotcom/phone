@@ -267,18 +267,35 @@ function audioMicRouteCancel(){_audioMicCycleToken++;const stream=_audioMicCycle
 function audioMicRouteCycle(){if(!_audioMicGranted||_audioMicCycling||_rec||typeof _chatVoiceSession!=='undefined'&&_chatVoiceSession&&!_chatVoiceSession.finishing||_callHF||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return Promise.resolve(false);const token=++_audioMicCycleToken,stop=stream=>{try{stream&&stream.getTracks().forEach(t=>t.stop());}catch(_){}};_audioMicCycling=navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>new Promise(res=>{if(token!==_audioMicCycleToken){stop(stream);res(false);return;}_audioMicCycleStream=stream;setTimeout(()=>{stop(stream);const ok=token===_audioMicCycleToken;if(ok){_audioMicCycleStream=null;_audioMicCycling=null;}res(ok);},90);})).catch(()=>{if(token===_audioMicCycleToken)_audioMicCycling=null;return false;});return _audioMicCycling;}
 function audioHardWake(skipMic){const now=Date.now();if(now-_audioWakeAt<450)return audioUnlock();_audioWakeAt=now;const ac=audioRouteReset(true);audioMediaWake();if(!skipMic)audioMicRouteCycle().then(ok=>{if(!ok)return;try{if(ac&&ac.state!=='running')ac.resume().catch(()=>{});}catch(_){}audioMediaWake();try{if(_ma&&_mWantPlay&&_ma.paused)_ma.play().catch(()=>{});}catch(_){}});return ac;}
 // iOS：切回页面只恢复 WebAudio 和本机播放器；只有明确点通话麦克风时才唤醒媒体通道，避免抢占正在播放的后台音乐。
+//@@ web
+function neteasePreserveExternalPlayback(){return window.WebNeteaseListen?.preserveExternalPlayback?.()===true;}
+function audioKick(e){const mic=!!(e&&e.target&&e.target.closest&&e.target.closest('[data-call-mic]'));if(!mic&&neteasePreserveExternalPlayback())return;if(_audioWakeRequired&&mic)audioHardWake(true);else audioUnlock();try{if(_ma&&_mWantPlay&&_ma.paused&&(!_ma.duration||_ma.currentTime<_ma.duration-0.3))_ma.play().catch(()=>{});}catch(e){}}
+//@@ private
 function audioKick(e){const mic=!!(e&&e.target&&e.target.closest&&e.target.closest('[data-call-mic]'));if(_audioWakeRequired&&mic)audioHardWake(true);else audioUnlock();try{if(_ma&&_mWantPlay&&_ma.paused&&(!_ma.duration||_ma.currentTime<_ma.duration-0.3))_ma.play().catch(()=>{});}catch(e){}}
+//@@ end
 ['touchend','pointerdown','click'].forEach(ev=>document.addEventListener(ev,audioKick,{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)audioMarkWakeRequired();else audioProbeMicPermission();});
 window.addEventListener('pageshow',()=>{audioMarkWakeRequired();audioProbeMicPermission();},{passive:true});
+//@@ web
+document.addEventListener('click',()=>{if(!neteasePreserveExternalPlayback())initAudio();const liveLoc=S.contacts.some(c=>!c.deleted&&getSpy(c).loc);if(!S.weather||Date.now()-S.weather.time>(liveLoc?600000:72000000))fetchWeather();},{once:true});
+//@@ private
 document.addEventListener('click',()=>{initAudio();const liveLoc=S.contacts.some(c=>!c.deleted&&getSpy(c).loc);if(!S.weather||Date.now()-S.weather.time>(liveLoc?600000:72000000))fetchWeather();},{once:true});
+//@@ end
 function playDing(){if(_ma&&_mWantPlay&&!_ma.paused){webToneSequence([[880,.22]],{level:.12,decay:true});setTimeout(()=>{try{if(_ma&&_mWantPlay&&_ma.paused)_ma.play().catch(()=>{});}catch(_){}},180);return;}playMediaTone([[880,.28]],{key:'message-ding-soft-v3',level:.16,decay:true});}
 /* MESSAGE_MUSIC_MIX_V1: decode the user's original MP3; notification never owns or resets the music media element. */
 let _messageDingBuffer=null,_messageDingLoading=null;
 function officialMusicPresent(){return typeof MCPTools!=='undefined'&&typeof MCPTools.hasOfficialMusic==='function'&&MCPTools.hasOfficialMusic();}
 function messageDingPrepare(){if(_messageDingBuffer)return Promise.resolve(_messageDingBuffer);if(_messageDingLoading)return _messageDingLoading;if(!S.settings.sound)return Promise.resolve(null);const ac=ensureAudio();if(!ac)return Promise.resolve(null);_messageDingLoading=fetch(MESSAGE_NOTIFICATION_URL).then(r=>{if(!r.ok)throw new Error('notification audio unavailable');return r.arrayBuffer();}).then(bytes=>ac.decodeAudioData(bytes)).then(buffer=>{_messageDingBuffer=buffer;return buffer;}).catch(()=>null).finally(()=>{_messageDingLoading=null;});return _messageDingLoading;}
+//@@ web
+function messageDingMix(){const at=Date.now();return messageDingPrepare().then(buffer=>{if(neteasePreserveExternalPlayback()||!S.settings.sound||Date.now()-at>2000)return false;const ac=ensureAudio();if(!buffer||!ac){if(_ma&&_mWantPlay&&!_ma.paused||officialMusicPresent())webToneSequence([[880,.22]],{level:.12,decay:true});return false;}try{const source=ac.createBufferSource(),gain=ac.createGain();source.buffer=buffer;gain.gain.value=Math.max(0,Math.min(1,.72*volMul()));source.connect(gain);gain.connect(ac.destination);source.onended=()=>{source.disconnect();gain.disconnect();};source.start();return true;}catch(_){return false;}});}
+//@@ private
 function messageDingMix(){const at=Date.now();return messageDingPrepare().then(buffer=>{if(!S.settings.sound||Date.now()-at>2000)return false;const ac=ensureAudio();if(!buffer||!ac){if(_ma&&_mWantPlay&&!_ma.paused||officialMusicPresent())webToneSequence([[880,.22]],{level:.12,decay:true});return false;}try{const source=ac.createBufferSource(),gain=ac.createGain();source.buffer=buffer;gain.gain.value=Math.max(0,Math.min(1,.72*volMul()));source.connect(gain);gain.connect(ac.destination);source.onended=()=>{source.disconnect();gain.disconnect();};source.start();return true;}catch(_){return false;}});}
+//@@ end
+//@@ web
+function playMessageDing(){if(neteasePreserveExternalPlayback()||!S.settings.sound)return null;if(_ma&&_mWantPlay&&!_ma.paused||officialMusicPresent())return messageDingMix();const a=messageToneElement();if(!a){playDing();return null;}try{a.pause();a.loop=false;a.volume=Math.max(0,Math.min(1,.72*volMul()));if(!String(a.src||'').includes(MESSAGE_NOTIFICATION_URL))a.src=MESSAGE_NOTIFICATION_URL;a.currentTime=0;const p=a.play();if(p&&typeof p.catch==='function')p.catch(()=>{if(!neteasePreserveExternalPlayback())playDing();});return a;}catch(_){playDing();return null;}}
+//@@ private
 function playMessageDing(){if(!S.settings.sound)return null;if(_ma&&_mWantPlay&&!_ma.paused||officialMusicPresent())return messageDingMix();const a=messageToneElement();if(!a){playDing();return null;}try{a.pause();a.loop=false;a.volume=Math.max(0,Math.min(1,.72*volMul()));if(!String(a.src||'').includes(MESSAGE_NOTIFICATION_URL))a.src=MESSAGE_NOTIFICATION_URL;a.currentTime=0;const p=a.play();if(p&&typeof p.catch==='function')p.catch(()=>playDing());return a;}catch(_){playDing();return null;}}
+//@@ end
 function notifyIncoming(c,msg){
   if(!msg||roleInternalControlLine(msg.content))return;
   // 语音消息：不再自动播放，改成点一下语音条才播（点开能重复听）

@@ -1,0 +1,17 @@
+{
+  "name": "smallphone-netease-bridge",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-09",
+  "workers_dev": true,
+  "vars": { "NETEASE_MUSIC_REQUESTS": "1" },
+  "observability": { "enabled": false },
+  "limits": { "cpu_ms": 50 },
+  "containers": [{
+    "class_name": "NeteaseListenContainer",
+    "scheduling_policy": "durable_object",
+    "images": { "base": { "dockerfile": "./Dockerfile", "build_context": "../.." } },
+    "observability": { "enabled": false }
+  }],
+  "durable_objects": { "bindings": [{ "name": "NETEASE", "class_name": "NeteaseListenContainer" }] },
+  "exports": { "NeteaseListenContainer": { "type": "durable-object", "storage": "sqlite" } }
+}

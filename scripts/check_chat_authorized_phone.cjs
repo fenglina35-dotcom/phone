@@ -8,7 +8,12 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin=`http://127.0.0.1:${server.address().port}`;
  const browser=await chromium.launch({headless:true,executablePath:'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});
  try{for(const privateApp of [false,true]){
-  const page=await browser.newPage({viewport:{width:430,height:900},...(process.env.NORTH_CHRISTMAS_TREE==='1'?{deviceScaleFactor:3,isMobile:true,hasTouch:true}:{})}),errors=[];
+  const phone=process.env.NORTH_WEB_NETEASE_PHONE;
+  const profile=process.env.NORTH_WEB_NETEASE_LISTEN==='1'&&phone?{
+   isMobile:true,hasTouch:true,userAgent:phone==='ios'?'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1':
+    'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'
+  }:{};
+  const page=await browser.newPage({viewport:{width:430,height:900},...profile,...(process.env.NORTH_CHRISTMAS_TREE==='1'?{deviceScaleFactor:3,isMobile:true,hasTouch:true}:{})}),errors=[];
   if(process.env.NORTH_PHONE_MONITOR==='1'){
    // The fixture places three log entries up to two hours before "now".
    const monitorNoon=new Date();
@@ -19,7 +24,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
   await page.addInitScript(()=>{if(window.speechSynthesis){const speak=window.speechSynthesis.speak.bind(window.speechSynthesis);window.speechSynthesis.speak=utterance=>{utterance.volume=0;return speak(utterance);};}});
   if(privateApp)await page.addInitScript(()=>{window.__SMALL_PHONE_PRIVATE__=true;window.__SMALL_PHONE_DEVICE_SYNC_RETIRED__=true;window.SmallPhoneNative={request:async()=>({ok:false,error:'fixture-native-unavailable'})};});
   page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/*',r=>(process.env.NORTH_MISSING_CONCERT==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-concert.js')||process.env.NORTH_MISSING_FLIGHT==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-flight.js')||process.env.NORTH_MISSING_TRAIN==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-train.js'))?r.abort():new URL(r.request().url()).origin===origin?r.continue():r.abort());
+  await page.route('**/*',r=>(process.env.NORTH_WEB_NETEASE_LIVE_HOST&&new URL(r.request().url()).origin===process.env.NORTH_WEB_NETEASE_LIVE_HOST)?r.continue():(process.env.NORTH_MISSING_CONCERT==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-concert.js')||process.env.NORTH_MISSING_FLIGHT==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-flight.js')||process.env.NORTH_MISSING_TRAIN==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-train.js'))?r.abort():new URL(r.request().url()).origin===origin?r.continue():r.abort());
   await page.goto(origin+(privateApp?'/native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/index.html':'/小手机.html')+'?northPreview='+(process.env.NORTH_PAGE_ART==='1'?'page-art':'black-home'));
   await page.waitForFunction(()=>window.__northBootReady);if(privateApp)assert(await page.evaluate(()=>NorthPrivateDeviceSyncClient.status().retired===true),'private chat release gate must use the retired-sync runtime');
   if(process.env.NORTH_PAGE_ART==='1'){
@@ -54,6 +59,125 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    openChat(role.id);
   });
 
+  if(process.env.NORTH_WEB_NETEASE_LIVE_HOST){
+   if(privateApp){await page.close();continue;}
+   await page.evaluate(()=>{
+    document.getElementById('gate')?.remove();
+    localStorage.setItem('yibei_unlocked',String(SHARE_EPOCH));
+    renderLockScreen();go('mcp');window.uiConfirm=async()=>true;
+   });
+   await page.getByRole('button',{name:'连接与陪听状态',exact:true}).click();
+   await page.getByLabel('陪你听的角色').selectOption(String(await page.evaluate(()=>testId)));
+   await page.getByLabel('陪听服务地址').fill(process.env.NORTH_WEB_NETEASE_LIVE_HOST);
+   await page.getByLabel(/连接凭据/).fill(process.env.NORTH_WEB_NETEASE_LIVE_TOKEN);
+   const response=page.waitForResponse(r=>r.url()===process.env.NORTH_WEB_NETEASE_LIVE_HOST+'/api/capabilities'&&r.request().method()==='POST');
+   await page.getByRole('button',{name:'保存并验证连接',exact:true}).click();
+   const result=await response;
+   assert.equal(result.status(),200);
+   assert.equal((await result.json()).authenticated,true);
+   await page.getByRole('button',{name:'角色登录',exact:true}).waitFor();
+   assert.deepEqual(errors,[]);
+   console.log(JSON.stringify({actualBridgeConnected:true,roleLoginReady:await page.getByRole('button',{name:'准备陪听',exact:true}).isVisible(),pageErrors:0}));
+   await page.close();continue;
+  }
+  if(process.env.NORTH_WEB_NETEASE_LISTEN==='1'){
+   if(privateApp){assert.equal(await page.evaluate(()=>typeof window.WebNeteaseListen),'undefined');await page.close();continue;}
+   const {ListenSession}=await import('../services/phone-netease/core.mjs');
+   const {createHandler}=await import('../services/phone-netease/server.mjs');
+   const {createHash}=require('node:crypto');
+   const token='netease-web-test-token';
+   let now=Date.now(), playback={inRoom:false}, event=null, ready=false;
+   const outbound=[], models=[];
+   const session=new ListenSession({now:()=>now,inviterId:()=> '40',greetOnJoin:true,
+    upstream:{now:async()=>playback,sync:async()=>event?{hasEvent:true,event}:{hasEvent:false},ack:async()=>{},
+     realtimeRoom:async()=>({connected:playback.inRoom,roomId:playback.roomId,chatRoomId:'web-chat'}),
+     reply:async(id,text)=>{outbound.push(text);event=null;return {completed:true};},
+     say:async(text)=>{outbound.push(text);return {completed:true};},
+     leave:async()=>({ok:true,ended:true,roomId:'web-room'})},
+    model:async work=>{models.push(work);return work.trigger.kind==='greeting'?'我来了，陪你听。':'我听着呢。';}});
+   const foregroundToken='shortcut-test-token';
+   const handler=createHandler({session,tokenHash:createHash('sha256').update(token).digest('hex'),
+    foregroundTokenHash:createHash('sha256').update(foregroundToken).digest('hex'),ready:()=>ready,account:{
+    ready:()=>ready,status:()=>({ok:true,ready,accountId:'11',inviterUid:ready?'40':''}),
+    qrStart:()=>({ok:true,id:'qr-test',qrImage:'data:image/png;base64,iVBORw0KGgo='}),
+    qrCheck:()=>({ok:true,state:'connected',ready:false,nickname:'角色测试号'}),
+    setInviter:uid=>{assert.equal(uid,'40');ready=true;return {ok:true,ready:true,nickname:'角色测试号'};}
+   }});
+   await page.route('https://listen.invalid/**',async route=>{
+    const request=route.request();
+    const response=await handler(new Request(request.url(),{method:request.method(),headers:request.headers(),
+     ...(request.method()==='POST'?{body:request.postData()||'{}'}:{})}));
+    await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
+   });
+   await page.evaluate(()=>{
+    document.getElementById('gate')?.remove();localStorage.setItem('yibei_unlocked',String(SHARE_EPOCH));renderLockScreen();
+    go('mcp');
+   });
+   await page.getByRole('button',{name:'连接与陪听状态',exact:true}).click();
+   await page.getByLabel('陪你听的角色').selectOption(String(await page.evaluate(()=>testId)));
+   await page.getByLabel('陪听服务地址').fill('https://listen.invalid');
+   await page.getByLabel(/连接凭据/).fill(token);
+   await page.evaluate(()=>{window.uiConfirm=async()=>true;});
+   await page.getByRole('button',{name:'保存并验证连接',exact:true}).click();
+   await page.getByRole('button',{name:'角色登录',exact:true}).click();
+   await page.getByRole('button',{name:'生成登录二维码',exact:true}).click();
+   await page.getByAltText('网易云账号登录二维码').waitFor();
+   await page.getByRole('button',{name:'我已扫码，核对登录',exact:true}).click();
+   await page.getByText(/角色测试号/).first().waitFor();
+   await page.locator('#netease-inviter').fill('40');
+   await page.getByRole('button',{name:'绑定我的听歌账号',exact:true}).click();
+   await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('smallphone-web-netease-v1'))).some(x=>x.accountReady===true));
+   // The real role planner dispatches one authenticated request through the browser module.
+   const reply=await page.evaluate(async()=>{
+    closeModal();const role=getC(testId);
+    const source={id:'web-netease-intent',role:'user',type:'text',content:'我想听歌',time:Date.now()};msgs(testId).push(source);
+    const context=MCPTools.chatContext(testId,()=>true,source);
+    if(!context)throw Error('missing web listening tools');
+    let count=0;
+    fetchT=async (_, options)=>{
+     const payload=JSON.parse(options.body);
+     const text=count++===0?JSON.stringify({mcp_call:{tool:context.catalog.find(x=>x.t.name==='netease_listen_start').alias,arguments:{}}}):
+      (payload.messages.some(row=>row.content.includes('"phase":"waiting"'))?'我等你发邀约。':'回执遗漏');
+     return Response.json({choices:[{message:{content:text},finish_reason:'stop'}]});
+    };
+    const messages=[{role:'system',content:buildSystem(role)},{role:'user',content:source.content}];
+    return {text:await chatAPI(messages,{mcpContext:context}),count};
+   });
+   assert.equal(reply.count,2);assert.match(reply.text,/邀约/);
+   assert.equal(session.session.snapshot.roleId,String(await page.evaluate(()=>testId)));
+   now+=1000;playback={inRoom:true,roomId:'web-room',song:{id:'10',name:'周末唱片',artist:'测试歌手'},playStatus:'PLAY',progressMs:0};
+   await session.tick();await new Promise(resolve=>setTimeout(resolve,50));
+   now+=12000;await session.tick();await new Promise(resolve=>setTimeout(resolve,50));
+   assert.equal(models.filter(work=>work.trigger.kind==='song').length,0,'网页后台不能冒充网易云前台');
+   if(phone==='ios'){
+    const signal=await handler(new Request('https://listen.invalid/api/foreground',{method:'POST',
+     headers:{Authorization:'Bearer '+foregroundToken,'Content-Type':'application/json'},
+     body:JSON.stringify({visible:true,observedAt:new Date(now).toISOString()})}));
+    assert.equal(signal.status,200);
+    now+=1000;await session.tick();await new Promise(resolve=>setTimeout(resolve,80));
+    assert.equal(models.filter(work=>work.trigger.kind==='song').length,1,'已授权快捷指令明确报告前台后允许点评');
+    await handler(new Request('https://listen.invalid/api/foreground',{method:'POST',
+     headers:{Authorization:'Bearer '+foregroundToken,'Content-Type':'application/json'},
+     body:JSON.stringify({visible:false,observedAt:new Date(now+1).toISOString()})}));
+   }
+   event={id:'web-room-msg',source:'netease.chatroom',senderId:'40',visibleText:'这首我喜欢',replyTarget:{roomId:'web-room',chatRoomId:'web-chat'}};
+   await session.tick();await new Promise(resolve=>setTimeout(resolve,50));
+   await page.evaluate(()=>WebNeteaseListen.manual('sync'));
+   assert(await page.evaluate(()=>msgs(testId).some(row=>String(row.content).includes('我听着呢'))));
+   for(const width of [320,390,430]){
+    await page.setViewportSize({width,height:800});
+    await page.evaluate(()=>WebNeteaseListen.open());
+    assert(await page.getByRole('button',{name:'结束一起听',exact:true}).isVisible());
+    assert(await page.locator('#modalSheet').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   }
+   if(process.env.NORTH_WEB_NETEASE_PREVIEW)await page.locator('#modalSheet').screenshot({path:process.env.NORTH_WEB_NETEASE_PREVIEW,animations:'disabled'});
+   await page.getByRole('button',{name:'结束一起听',exact:true}).click();
+   await page.waitForFunction(()=>getC(testId)._neteaseListening?.phase==='ended');
+   assert.equal(session.session.closed,true);
+   assert.deepEqual(errors,[]);
+   console.log(JSON.stringify({webNetease:true, phone, roleCalls:reply.count, roomModels:models.length, historySynced:true, ended:true, widths:[320,390,430],pageErrors:0}));
+   await page.close();continue;
+  }
   if(process.env.NORTH_CHRISTMAS_TREE==='1'){
    await page.clock.setFixedTime(new Date(2026,11,24,23,59,59));
    await page.evaluate(()=>{
