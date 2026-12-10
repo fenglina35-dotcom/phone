@@ -1,6 +1,7 @@
 /* WEB_NETEASE_LISTEN_V1: one existing role, isolated connection credentials, no model polling. */
 window.WebNeteaseListen = (() => {
     'use strict';
+    if (new URLSearchParams(location.search).get('neteaseTest') !== '1') return null;
     // The base registry remains identical across bundles; this private module registers its own backend requests.
     if (typeof MODEL_FEATURES !== 'undefined' && !MODEL_FEATURES.some(row => row[0] === 'netease_listen')) {
         MODEL_FEATURES.push(['netease_listen', '网易云·陪听回复', '聊天与通话', 0, '后台跟随陪听角色原模型线路；仅文字与换歌触发']);
@@ -334,6 +335,50 @@ window.WebNeteaseListen = (() => {
     function serviceMark() {
         return MCPTools.serviceMark({ id: ID, name: '网易云陪听', webNetease: true, url: MCP_URL });
     }
+    function openSetupKeys() {
+        if (!available()) return;
+        openModal('<div class="mcp-card-head netease-heading">' + serviceMark() + '<h3>手机部署密钥</h3></div>' +
+            '<p class="hint">在这台手机上生成。把部署变量填到你自己的 Cloudflare，保留加密密钥供之后升级使用。</p>' +
+            '<div class="field"><label for="netease-model-origins">角色模型接口地址</label><input id="netease-model-origins" inputmode="url" placeholder="https://你的模型接口域名/v1"></div>' +
+            '<button class="btn imblue" onclick="WebNeteaseListen.generateSetupKeys()">生成部署密钥</button>' +
+            '<p id="netease-setup-note" class="hint" role="status"></p><div id="netease-setup-keys" hidden>' +
+            '<div class="field"><label for="netease-setup-phone">网页连接凭据</label><textarea id="netease-setup-phone" rows="2" readonly></textarea></div>' +
+            '<div class="field"><label for="netease-setup-shortcut">iPhone 快捷指令凭据</label><textarea id="netease-setup-shortcut" rows="2" readonly></textarea></div>' +
+            '<div class="field"><label for="netease-setup-config">Cloudflare 部署变量</label><textarea id="netease-setup-config" rows="8" readonly></textarea></div></div>' +
+            '<button class="btn g" onclick="WebNeteaseListen.open()">返回陪听设置</button>');
+    }
+    async function generateSetupKeys() {
+        const note = document.getElementById('netease-setup-note');
+        const output = document.getElementById('netease-setup-keys');
+        if (!note || !output || !output.hidden) return;
+        try {
+            const origins = document.getElementById('netease-model-origins').value.split(/[,，]/).map(value => {
+                const url = new URL(value.trim());
+                if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw Error();
+                return url.origin;
+            });
+            const random = () => crypto.getRandomValues(new Uint8Array(32));
+            const hex = bytes => Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, '0')).join('');
+            const encode = new TextEncoder();
+            const token = hex(random()), stateToken = hex(random());
+            const [hash, key] = await Promise.all([
+                crypto.subtle.digest('SHA-256', encode.encode(token)),
+                crypto.subtle.importKey('raw', encode.encode(stateToken), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+            ]);
+            const shortcut = await crypto.subtle.sign('HMAC', key, encode.encode('smallphone-netease:foreground:v1'));
+            if (!output.isConnected || !output.hidden) return;
+            document.getElementById('netease-setup-phone').value = token;
+            document.getElementById('netease-setup-shortcut').value = hex(shortcut);
+            document.getElementById('netease-setup-config').value = JSON.stringify({
+                PHONE_TOKEN_SHA256: hex(hash), STATE_TOKEN: stateToken,
+                STATE_KEY: btoa(String.fromCharCode(...random())), MODEL_ALLOWED_ORIGINS: [...new Set(origins)].join(',')
+            }, null, 2);
+            output.hidden = false;
+            note.textContent = '已生成。关闭后不会保留，请先保存到自己的密码管理器。';
+        } catch {
+            note.textContent = '请在 HTTPS 网页打开，并填写完整的 HTTPS 模型接口地址。';
+        }
+    }
     function open() {
         if (!available()) return;
         MCPTools.ensureServiceStyle();
@@ -360,6 +405,7 @@ window.WebNeteaseListen = (() => {
             '<div class="field"><label for="netease-token">连接凭据（留空保留已有值）</label><input id="netease-token" type="password" autocomplete="new-password"></div>' +
             '<p class="hint">请填写你自己部署的后台。陪听时，网页会把角色人设、近期聊天和模型接口凭据交给这个后台。连接凭据仅存本机，不随存档备份。</p>' +
             '<p class="hint">iPhone 可用快捷指令报告网易云前台状态。安卓可正常用房间文字聊天，换歌不自动触发点评。</p>' +
+            '<button class="btn g" onclick="WebNeteaseListen.openSetupKeys()">手机部署密钥</button>' +
             '<button class="btn imblue" onclick="WebNeteaseListen.saveForm()">保存并验证连接</button><p id="netease-status" class="hint" role="status" style="overflow-wrap:anywhere"></p>' +
             (cfg.enabled ? '<div class="netease-actions">' + (binding(cfg.roleId) ? '<button class="btn imblue netease-primary" onclick="WebNeteaseListen.manual(\'start\')">准备陪听</button>' : '') + '<button class="btn g" onclick="WebNeteaseListen.accountOpen()">角色登录</button><button class="btn g" onclick="WebNeteaseListen.manual(\'sync\')">同步对话</button><button class="btn g" onclick="WebNeteaseListen.manual(\'end\')">结束一起听</button><button class="btn g" onclick="WebNeteaseListen.disconnect()">断开连接</button></div>' : ''));
         paint();
@@ -790,5 +836,5 @@ window.WebNeteaseListen = (() => {
         if (cfg.enabled && cfg.sessionId && !cfg.closed) sync(cfg.roleId).catch(() => {});
     }, 10000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && available()) { const cfg = config(); if (needsForegroundSync(cfg)) sync(cfg.roleId).catch(() => {}); } });
-    return { iconSrc, open, openTriggers, saveTriggers, addTrigger, removeTrigger, timerPrimary, timerSecondary, refreshTimer, saveForm, manual, disconnect, accountOpen, accountAction, connection, isConnection, explicitRequest, canHandle, roleReply, rpc, prompt, preserveExternalPlayback, historyContent, beforeChat, settingsEntry };
+    return { iconSrc, open, openSetupKeys, generateSetupKeys, openTriggers, saveTriggers, addTrigger, removeTrigger, timerPrimary, timerSecondary, refreshTimer, saveForm, manual, disconnect, accountOpen, accountAction, connection, isConnection, explicitRequest, canHandle, roleReply, rpc, prompt, preserveExternalPlayback, historyContent, beforeChat, settingsEntry };
 })();

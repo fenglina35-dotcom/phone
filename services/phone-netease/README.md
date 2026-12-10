@@ -2,7 +2,27 @@
 
 每个部署服务一个小手机账号。网页输入自己部署的 HTTPS 地址和连接凭据，任选一位角色，分别绑定角色的网易云账号和自己听歌的网易云账号。网易云登录和模型资料交给自己的后台，连接凭据留在本机。已确认的陪听聊天会同步回所选角色。
 
-## 部署自己的后台
+## 选部署方式
+
+两条路都使用自己的 Cloudflare Workers Paid 账号，部署结果一样。部署后手机即可单独一起听。
+
+- 电脑部署使用 Docker Desktop 和 Wrangler。
+- 手机部署使用手机浏览器的 GitHub 与 Cloudflare Workers Builds，让云端构建 Docker 镜像。
+- 国内网络先用平时的网络试试测试网页、GitHub、Cloudflare 控制台以及部署完成后的后台 HTTPS 地址。能正常访问就可以直接用。若几个入口实际不可达，先别为当前教程开通套餐。腾讯云轻量应用服务器、阿里云 ECS 可跑 Docker，但当前项目还没有单独的 VPS 存储与定时部署包，不能直接用当前命令替代。 [Cloudflare 中国网络说明](https://developers.cloudflare.com/china-network/) · [腾讯云 Docker 说明](https://cloud.tencent.com/document/product/1207/60423)
+
+## 手机浏览器部署
+
+1. 打开小手机测试链接，正常完成网页授权。在「MCP 工具 → 网易云陪听 → 连接与陪听状态」点「手机部署密钥」，填角色模型接口地址并生成。把网页连接凭据、可选的快捷指令凭据和四个部署变量保存到自己的密码管理器。
+2. 在手机浏览器打开 [小手机源码库](https://github.com/fenglina35-dotcom/phone)，点 Fork 复制到自己的 GitHub 账号。如果菜单折叠，可在浏览器里请求桌面网站。
+3. 进自己的 [Cloudflare 控制台](https://dash.cloudflare.com/)，选择「Workers & Pages → 创建应用 → 从 Git 导入」，授权选择刚复制的仓库。分支选 main，Worker 名填写 smallphone-netease-bridge，根目录保持仓库根目录。构建命令可留空，部署命令填写下方一行，让云端编译和上传。 [Workers Builds 部署说明](https://developers.cloudflare.com/containers/guides/deploy/)
+
+~~~sh
+npx --yes wrangler@4.151.0 deploy --config services/phone-netease/wrangler.jsonc --keep-vars
+~~~
+
+4. 打开创建的 Worker，进入「Settings → Variables and Secrets」。把 PHONE_TOKEN_SHA256、STATE_TOKEN、STATE_KEY、MODEL_ALLOWED_ORIGINS 四个名称和对应值逐个添加为 **Secret**，保存并部署。需要接共享歌单或开启每日笔记时，也在这里加下方列出的变量。回 Worker 首页复制 workers.dev 的 HTTPS 地址，用网页连接凭据验证。打开后台地址加 /health，看到 configured 为 true 才代表凭据已配置。第一次构建和启动可能需要几分钟。
+
+## 电脑部署
 
 准备 Docker、Node.js 和可创建容器的 Cloudflare Workers Paid 账号。命令在包含小手机网页和 services 目录的仓库根目录运行。首次部署可参考 [Cloudflare Containers 部署指南](https://developers.cloudflare.com/containers/get-started/)。
 

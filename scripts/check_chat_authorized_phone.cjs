@@ -25,7 +25,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
   if(privateApp)await page.addInitScript(()=>{window.__SMALL_PHONE_PRIVATE__=true;window.__SMALL_PHONE_DEVICE_SYNC_RETIRED__=true;window.SmallPhoneNative={request:async()=>({ok:false,error:'fixture-native-unavailable'})};});
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>(process.env.NORTH_WEB_NETEASE_LIVE_HOST&&new URL(r.request().url()).origin===process.env.NORTH_WEB_NETEASE_LIVE_HOST)?r.continue():(process.env.NORTH_MISSING_CONCERT==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-concert.js')||process.env.NORTH_MISSING_FLIGHT==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-flight.js')||process.env.NORTH_MISSING_TRAIN==='1'&&new URL(r.request().url()).pathname.endsWith('/travel-train.js'))?r.abort():new URL(r.request().url()).origin===origin?r.continue():r.abort());
-  await page.goto(origin+(privateApp?'/native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/index.html':'/小手机.html')+'?northPreview='+(process.env.NORTH_PAGE_ART==='1'?'page-art':'black-home'));
+  await page.goto(origin+(privateApp?'/native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/index.html':'/小手机.html')+'?northPreview='+(process.env.NORTH_PAGE_ART==='1'?'page-art':'black-home')+(!privateApp&&(process.env.NORTH_WEB_NETEASE_LISTEN==='1'||process.env.NORTH_WEB_NETEASE_LIVE_HOST)?'&neteaseTest=1':''));
   await page.waitForFunction(()=>window.__northBootReady);if(privateApp)assert(await page.evaluate(()=>NorthPrivateDeviceSyncClient.status().retired===true),'private chat release gate must use the retired-sync runtime');
   if(process.env.NORTH_PAGE_ART==='1'){
    await page.evaluate(()=>{S.me.locked=false;localStorage.setItem('yibei_unlocked',String(SHARE_EPOCH));document.getElementById('gate')?.remove();renderLockScreen();});
@@ -114,6 +114,15 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     go('mcp');
    });
    await page.getByRole('button',{name:'连接与陪听状态',exact:true}).click();
+   await page.getByRole('button',{name:'手机部署密钥',exact:true}).click();
+   await page.getByLabel('角色模型接口地址').fill('https://model.example/v1');
+   await page.getByRole('button',{name:'生成部署密钥',exact:true}).click();
+   await page.getByText('已生成。关闭后不会保留，请先保存到自己的密码管理器。',{exact:true}).waitFor();
+   const generated=await page.evaluate(()=>({phone:document.getElementById('netease-setup-phone').value,
+    settings:JSON.parse(document.getElementById('netease-setup-config').value)}));
+   assert.equal(generated.settings.PHONE_TOKEN_SHA256,createHash('sha256').update(generated.phone).digest('hex'));
+   assert.equal(generated.settings.MODEL_ALLOWED_ORIGINS,'https://model.example');
+   await page.getByRole('button',{name:'返回陪听设置',exact:true}).click();
    await page.getByLabel('陪你听的角色').selectOption(String(await page.evaluate(()=>testId)));
    await page.getByLabel('陪听服务地址').fill('https://listen.invalid');
    await page.getByLabel(/连接凭据/).fill(token);
