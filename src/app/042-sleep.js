@@ -269,7 +269,7 @@ function audioHardWake(skipMic){const now=Date.now();if(now-_audioWakeAt<450)ret
 // iOS：切回页面只恢复 WebAudio 和本机播放器；只有明确点通话麦克风时才唤醒媒体通道，避免抢占正在播放的后台音乐。
 //@@ web
 function neteasePreserveExternalPlayback(){const bridge=window.WebNeteaseListen;return !!(bridge&&bridge.preserveExternalPlayback()===true);}
-function audioKick(e){const mic=!!(e&&e.target&&e.target.closest&&e.target.closest('[data-call-mic]'));if(!mic&&neteasePreserveExternalPlayback())return;if(_audioWakeRequired&&mic)audioHardWake(true);else audioUnlock();try{if(_ma&&_mWantPlay&&_ma.paused&&(!_ma.duration||_ma.currentTime<_ma.duration-0.3))_ma.play().catch(()=>{});}catch(e){}}
+function audioKick(e){const mic=!!(e&&e.target&&e.target.closest&&e.target.closest('[data-call-mic]'));if(!mic&&typeof window!=='undefined'&&window.WebNeteaseListen&&window.WebNeteaseListen.preserveExternalPlayback())return;if(_audioWakeRequired&&mic)audioHardWake(true);else audioUnlock();try{if(_ma&&_mWantPlay&&_ma.paused&&(!_ma.duration||_ma.currentTime<_ma.duration-0.3))_ma.play().catch(()=>{});}catch(e){}}
 //@@ private
 function audioKick(e){const mic=!!(e&&e.target&&e.target.closest&&e.target.closest('[data-call-mic]'));if(_audioWakeRequired&&mic)audioHardWake(true);else audioUnlock();try{if(_ma&&_mWantPlay&&_ma.paused&&(!_ma.duration||_ma.currentTime<_ma.duration-0.3))_ma.play().catch(()=>{});}catch(e){}}
 //@@ end
