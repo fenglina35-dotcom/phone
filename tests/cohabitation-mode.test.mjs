@@ -205,10 +205,10 @@ test('co-living UI exposes persistent status, return notice and test controls',(
 
 test('co-living calls require a current explicit user request and remain the real model choice',()=>{
   const explicit=vm.runInNewContext(`(${functionSource('explicitIncomingCallRequest')})`);
-  for(const text of ['你现在给我打个电话','给我打过来','打视频电话给我'])assert.equal(explicit(text),true,text);
-  for(const text of ['我给你打电话','他刚才给我打电话了','你为什么没给我打电话','今天工作忙吗'])assert.equal(explicit(text),false,text);
-  assert.match(source,/_explicitCallTurn=!note&&explicitIncomingCallRequest\(_userText\)/,'only the current ordinary user turn can authorize a call');
-  assert.match(source,/_queueReplyIncoming=kind=>\{if\(_replyDeferredIncoming\.length\)return _replyDeferredIncoming\[0\];const pending=new Promise\(resolve=>setTimeout\(\(\)=>\{[\s\S]*?incomingCall\(c\.id,kind,\{requestedByUser:_explicitCallTurn,source:'current-model-turn'\}\)[\s\S]*?resolve\(ok\);\},600\)\);_replyDeferredIncoming\.push\(pending\);return pending;\}/,'the queued model call must carry current-turn authorization and preserve its real result');
+  for(const text of ['你现在给我打个电话','给我打过来','打视频电话给我','打电话','我们打个电话吧','现在打视频','电话聊','那我们用电话聊吧','视频聊一下','打个电话过来。','给我打一个电话过来','打个视频过来'])assert.equal(explicit(text),true,text);
+  for(const text of ['我给你打电话','他刚才给我打电话了','你为什么没给我打电话','今天工作忙吗','不要打电话','他要打电话','我说的是打电话吗','不要电话聊','他在跟别人电话聊','上次我们电话聊','不要打个电话过来','他刚打了个电话过来'])assert.equal(explicit(text),false,text);
+  assert.match(source,/_pendingCallUserTurn=!note&&replyIntent==='user'[\s\S]*?replyPendingUserText\(id,replyAccount\)[\s\S]*?_explicitCallTurn=explicitIncomingCallRequest\(_callRequestText\)/,'only a pending request in the current ordinary user turn can authorize a call');
+  assert.match(source,/_queueReplyIncoming=kind=>\{\s*if\(_replyDeferredIncoming\.length\)return _replyDeferredIncoming\[0\];[\s\S]*?incomingCall\(c\.id,kind,\{requestedByUser:_explicitCallTurn,source:'current-model-turn',onFailure:[\s\S]*?resolve\(ok\);[\s\S]*?\},600\)\);/,'the queued model call must carry current-turn authorization and preserve its real result');
   assert.match(source,/content=content\.replace\([\s\S]*?_queueReplyIncoming\(k==='\u89c6\u9891'\?'video':'voice'\);return '';\}\);/,'an inline call tag must use the same queued execution path');
   assert.match(source,/mm=line\.match\(\/\^\\\[\u6765\u7535[\s\S]*?if\(mm\)\{_queueReplyIncoming\(mm\[1\]==='\u89c6\u9891'\?'video':'voice'\);continue;\}/,'a standalone call tag must use the same queued execution path');
   assert.match(source,/if\(_replyDeferredIncoming\.length\)\{const callResults=await Promise\.all\(_replyDeferredIncoming\);if\(callResults\.some\(Boolean\)\)_replyAuditHandled=true;if\(callResults\.some\(ok=>!ok\)\)_replyAuditPartial=true;\}/,'the reply must await real call outcomes before completing diagnostics');

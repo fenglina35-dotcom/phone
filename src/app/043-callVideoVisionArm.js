@@ -77,8 +77,30 @@ function ringPreviewStop(){ringStop();toast('已停止试听');}
 function blip(freq,dur){playMediaTone([[freq,dur]],{key:'blip-'+freq+'-'+dur,level:.35});}
 // CALL_REAL_FACTS_V1: model dialogue is not proof that a phone action happened.
 function wechatCallTruthPrompt(id,aid){const rows=msgsForAccount(id,aid||actId()),events=rows.filter(m=>m&&m.type==='sys'&&/^(?:未接来电 · |你拒绝了(?:语音|视频)通话|通话结束 · )/.test(String(m.content||''))).slice(-3),ringing=_call&&_call.id===id&&_call.accountId===(aid||actId())&&_call.state==='incoming'&&_call.presented;return '\n\n# 来电的真实执行状态\n'+(ringing?'当前确有正在显示的来电邀请，尚未接听不等于已经未接。':'当前没有正在响铃的来电。')+(events.length?'最近系统电话记录（历史，不代表本轮又发生）：'+events.map(m=>String(m.time||'')+' '+m.content).join('；')+'。':'当前聊天没有系统确认的未接或拒接记录。')+'只有本轮明确提供的新电话事件才是刚发生的事实；你过去说过“打了电话、你没接”不是实际拨打记录，不能当成每轮新事件。你仍可按本人判断和原有最多三次连续来电规则发起 [来电|语音] 或 [来电|视频]，标签表示请求执行，未执行成功不能声称对方没接。';}
-function incomingCall(id,kind,opt){opt=opt&&typeof opt==='object'?opt:{};const cohabRestricted=cohabCallRestricted(id);if(roleOnlineProactiveBlocked(id)&&!(cohabRestricted&&opt.requestedByUser))return false;if(cinemaRoleOccupied(id))return false;const c=getC(id);if(!c||c.blocked||_call)return false;const tries=c._cbTriesAccount&&c._cbTriesAccount!==actId()?0:(+c._cbTries||0);if(tries>=3)return false;
-  _call={id,accountId:actId(),kind,state:'incoming',dir:'incoming',opened:false,replyVoice:S.settings.voiceAuto!==false,session:uid(),sub:null,_suspicionEvent:opt.suspicionEvent||''};if(!showCallBanner(c)){_call=null;return false;}_call.presented=true;c._cbTries=tries+1;c._cbTriesAccount=actId();save();roleServerPushCallStarted(id);initAudio();ringStart();
+// CALL_DIAL_CLAIM_RECEIPT_V1: recognize only a direct, first-person claim in visible dialogue.
+function wechatDialClaimParts(content){
+  const protectedText=/(\[[^\]]*\]|【[^】]*】|“[^”]*”|「[^」]*」|『[^』]*』)/g;
+  const dialing=/^我(?:现在就?|这就|马上|立刻|就|已经|刚刚?|正在|正|在)?(?:给你)?(?:拨(?:通|号|打)?(?:过去|给你|(?:语音|视频)?电话)?|打(?:给你|过来|过去|(?:(?:个|一通)?(?:视频|语音)?电话|视频|语音)(?:给你|过去)?))(?:了|呢|啦)?$/;
+  return String(content||'').split(protectedText).flatMap((chunk,index)=>{
+    if(index%2)return [{text:chunk,dialing:false}];
+    const parts=chunk.match(/[^，。！？!?；;\n]+[，。！？!?；;]*|[，。！？!?；;\n]+/g)||[];
+    return parts.map(text=>({text,dialing:dialing.test(text.trim().replace(/[，。！？!?；;]+$/,''))}));
+  });
+}
+function incomingCall(id,kind,opt){
+  opt=opt&&typeof opt==='object'?opt:{};
+  const fail=reason=>{if(typeof opt.onFailure==='function')opt.onFailure(reason);return false;};
+  const c=getC(id);
+  if(!c||c.blocked)return fail('当前联系人无法来电');
+  if(_call)return fail('已有来电或通话');
+  if(cinemaRoleOccupied(id))return fail('角色正在放映室');
+  const cohabRestricted=cohabCallRestricted(id);
+  if(roleOnlineProactiveBlocked(id)&&!(cohabRestricted&&opt.requestedByUser))return fail('当前场景限制来电');
+  const tries=c._cbTriesAccount&&c._cbTriesAccount!==actId()?0:(+c._cbTries||0);
+  if(tries>=3)return fail('已达到连续来电次数上限');
+  _call={id,accountId:actId(),kind,state:'incoming',dir:'incoming',opened:false,replyVoice:S.settings.voiceAuto!==false,session:uid(),sub:null,_suspicionEvent:opt.suspicionEvent||''};
+  if(!showCallBanner(c)){_call=null;return fail('来电界面未能显示');}
+  _call.presented=true;c._cbTries=tries+1;c._cbTriesAccount=actId();save();roleServerPushCallStarted(id);initAudio();ringStart();
   appNotify(c.remark||c.name,(kind==='video'?'视频':'语音')+'通话邀请',{tag:'call-'+id,renotify:true,requireInteraction:true,vibrate:[400,200,400,200,400],data:{type:'open',target:'call',id:id}});
   const session=_call.session;clearTimeout(_callMissT);_callMissT=setTimeout(()=>callMissed(id,session),15000);return true;}// 来电只先弹横幅；15秒没接=未接
 function showCallBanner(c){const b=$('#callBanner');if(!b||!_call)return false;const label=_call.kind==='video'?'视频':'语音';

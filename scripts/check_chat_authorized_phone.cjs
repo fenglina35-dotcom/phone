@@ -399,7 +399,73 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    assert.deepEqual(missed,{pending:0,state:null,missed:1});
    const ordinary=await page.evaluate(async()=>{fixtureRaw='我在。';pushMsg(testId,{role:'user',type:'text',content:'现在正常聊天',time:Date.now(),id:uid()});const before=testCalls.length;await aiReply(testId,undefined,replyEpoch(testId),'main','user');return{calls:testCalls.length-before,pending:featureEventQueueEntries(testId,'main').length,note:testCalls.at(-1).messages.some(m=>String(m.content).includes('当前唯一新事件'))};});
    assert.deepEqual(ordinary,{calls:1,pending:0,note:false});assert.deepEqual(errors,[]);
-   console.log(JSON.stringify({privateApp,callEventReplay:true,quiet,callOnly,missed,ordinary,pageErrors:0}));await page.close();continue;
+   const requested=await page.evaluate(async()=>{
+    fixtureRaw='我正在拨通。';
+    pushMsg(testId,{role:'user',type:'text',content:'打电话',time:Date.now(),id:uid()});
+    const before=testCalls.length,result=await aiReply(testId,undefined,replyEpoch(testId),'main','user');
+    return{result,calls:testCalls.length-before,state:_call&&_call.state,kind:_call&&_call.kind};
+   });
+   assert.deepEqual(requested,{result:true,calls:1,state:'incoming',kind:'voice'},'the role accepting a short direct call request must really ring even when it omitted the call tag');
+   assert(await page.locator('#callBanner').isVisible());
+   const unavailable=await page.evaluate(async()=>{
+    fixtureRaw='我正在拨通。等你好一点再聊。';
+    pushMsg(testId,{role:'user',type:'text',content:'现在打视频',time:Date.now(),id:uid()});
+    const session=_call.session;await aiReply(testId,undefined,replyEpoch(testId),'main','user');
+    return {sameSession:session===_call.session,reply:msgs(testId).at(-1).content};
+   });
+   assert.deepEqual(unavailable,{sameSession:true,reply:'等你好一点再聊。'},'a different call cannot be claimed while the existing call holds the line');
+   const voiceRequest=await page.evaluate(async()=>{
+    clearTimeout(_callMissT);ringStop();hideCallBanner();_call=null;
+    fixtureRaw='我正在拨通。';
+    pushMsg(testId,{role:'user',type:'voice',content:'现在打视频',time:Date.now(),id:uid()});
+    await aiReply(testId,undefined,replyEpoch(testId),'main','user');
+    return _call&&_call.kind;
+   });
+   assert.equal(voiceRequest,'video','the actual voice transcript can request a video call');
+   const reportOnly=await page.evaluate(async()=>{
+    clearTimeout(_callMissT);ringStop();hideCallBanner();_call=null;
+    fixtureRaw='我正在拨通。\n等一下。';
+    pushMsg(testId,{role:'user',type:'text',content:'你刚才没打电话',time:Date.now(),id:uid()});
+    await aiReply(testId,undefined,replyEpoch(testId),'main','user');
+    return {state:_call,reply:msgs(testId).at(-1).content};
+   });
+   assert.deepEqual(reportOnly,{state:null,reply:'等一下。'},'reporting a past failure does not authorize a tagless call');
+   const cohabRequest=await page.evaluate(async()=>{
+    const home=cohabRoot();
+    home.cid=testId;home.enabled=true;home.paused=false;
+    const life=cohabData(testId);life.phase='home';life.place='客厅';life.nextAt=0;life.nextPhase='';
+    const guard={restricted:cohabCallRestricted(testId),quiet:cohabOnlineQuiet(testId)};
+    fixtureRaw='[内心|她终于肯说了，打电话过去。]\n\n[来电|语音]';
+    const before=testCalls.length;
+    manualReplyScenes().wechat=true;
+    document.getElementById('cinput').value='打个电话过来。';
+    sendText(testId);
+    const token=replyEpoch(testId),result=await aiReply(testId,undefined,token,'main','user');
+    return {guard,result,calls:testCalls.length-before,state:_call&&_call.state,kind:_call&&_call.kind,reason:replyNoVisibleReasonGet(testId,'main',token)};
+   });
+   assert.deepEqual(cohabRequest,{guard:{restricted:true,quiet:true},result:true,calls:1,state:'incoming',kind:'voice',reason:''},'a role accepting “打个电话过来” must ring with its valid voice tag while cohabitation is quiet');
+   assert(await page.locator('#callBanner .cbtn.green').isVisible());
+   const occupied=await page.evaluate(async()=>{
+    const session=_call.session;
+    fixtureRaw='[内心|想直接打给她。]\n\n[来电|视频]';
+    pushMsg(testId,{role:'user',type:'text',content:'视频聊一下',time:Date.now(),id:uid()});
+    const token=replyEpoch(testId);
+    await aiReply(testId,undefined,token,'main','user');
+    return {sameSession:session===_call.session,reason:replyNoVisibleReasonGet(testId,'main',token),notice:document.getElementById('toast').textContent};
+   });
+   assert.deepEqual(occupied,{sameSession:true,reason:'来电未能发起：已有来电或通话',notice:'来电未能发起：已有来电或通话'});
+   const cohabVoiceRequest=await page.evaluate(async()=>{
+    clearTimeout(_callMissT);ringStop();hideCallBanner();_call=null;
+    fixtureRaw='[内心|直接打过去。]\n\n[来电|语音]';
+    const msg={role:'user',type:'voice',content:'那我们电话里聊吧',time:Date.now(),id:uid()};
+    const before=testCalls.length;pushMsg(testId,msg);sendText(testId,{existingMessage:msg});
+    const result=await aiReply(testId,undefined,replyEpoch(testId),'main','user');
+    return {result,calls:testCalls.length-before,state:_call&&_call.state};
+   });
+   assert.deepEqual(cohabVoiceRequest,{result:true,calls:1,state:'incoming'});
+   assert(await page.locator('#callBanner .cbtn.green').isVisible());
+   assert.deepEqual(errors,[]);
+   console.log(JSON.stringify({privateApp,callEventReplay:true,quiet,callOnly,missed,ordinary,cohabRequest,occupied,cohabVoiceRequest,pageErrors:0}));await page.close();continue;
   }
 
   if(process.env.NORTH_MCP_TOOLS==='1'||process.env.NORTH_MCP_LAYOUT_ONLY==='1'){

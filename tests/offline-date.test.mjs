@@ -326,7 +326,7 @@ assert.match(source, /function offlineReplyBlocked\(intent,id\)\{if\(intent===\x
 assert.match(source, /async function aiReply\(id,note,replyToken,replyAccount,replyIntent,replyOptions\)\{replyAccount=replyAccount\|\|actId\(\);replyIntent=offlineReplyIntent\(id,note,replyIntent\);if\(offlineReplyBlocked\(replyIntent,id\)\)return/);
 assert.match(source, /function scheduleReply\(id,note,onDone,replyAid\)\{[\s\S]*?const replyIntent=offlineReplyIntent\(id,note\);if\(offlineReplyBlocked\(replyIntent,id\)\)/);
 /* 共同生活期间角色不在身边时可以来电；面对面仍然安静，由 roleOnlineProactiveBlocked 里的 cohabOnlineQuiet 保证。 */
-assert.match(source, /function incomingCall\(id,kind,opt\)\{opt=opt&&typeof opt==='object'\?opt:\{\};const cohabRestricted=cohabCallRestricted\(id\);if\(roleOnlineProactiveBlocked\(id\)&&!\(cohabRestricted&&opt\.requestedByUser\)\)return false/);
+assert.match(fnSource(source,'incomingCall'), /const cohabRestricted=cohabCallRestricted\(id\);\s*if\(roleOnlineProactiveBlocked\(id\)&&!\(cohabRestricted&&opt\.requestedByUser\)\)return fail\(/);
 assert.doesNotMatch(source, /const cohabRestricted=cohabCallRestricted\(id\);if\(cohabRestricted&&!opt\.requestedByUser\)return false/);
 assert.doesNotMatch(source, /async function aiGroupReply\(id,fromText\)\{if\(offlineFocusActive\(\)\)return/);
 assert.doesNotMatch(source, /function manualReply\(id\)\{\s*if\(offlineFocusActive\(\)\)/);

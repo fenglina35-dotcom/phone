@@ -82,7 +82,8 @@ assert.ok(onlineFinallyLine,'online reply finally must attach real action outcom
 assert.doesNotMatch(onlineFinallyLine,/roleInterceptDiagnosticOnlyHandled/,'finally must not infer success from a tag name alone');
 assert.match(onlineFinallyLine,/roleInterceptDiagnosticTurnOutcome\(_replyAudit,\{handled:_replyAuditHandled\?1:0,failed:_replyAuditPartial\?1:0\}\);roleInterceptDiagnosticTurnFinish/);
 assert.match(source,/forceRequestedVoiceReply[\s\S]{0,160}if\(_replyActionOutcome\.handled\)_replyAuditHandled=true;if\(_replyActionOutcome\.failed\)_replyAuditPartial=true;/);
-assert.match(source,/_queueReplyIncoming=kind=>\{if\(_replyDeferredIncoming\.length\)return _replyDeferredIncoming\[0\];const pending=new Promise[\s\S]{0,700}roleInterceptDiagnosticTurnRememberFailure/);
+assert.match(source,/_queueReplyIncoming=kind=>\{\s*if\(_replyDeferredIncoming\.length\)return _replyDeferredIncoming\[0\];[\s\S]{0,500}onFailure:reason=>\{_callFailure=reason;\}/);
+assert.match(source,/if\(_callFailure\)roleInterceptDiagnosticTurnRememberFailure\(_replyAudit,'模型来电动作没有实际执行',_callFailure\);/);
 assert.match(source,/content=content\.replace\([^\n]+来电[^\n]+_queueReplyIncoming\(k==='视频'\?'video':'voice'\);return '';/);
 assert.match(source,/hiddenThoughtTags=\[\.\.\.String\(line\|\|''\)\.matchAll[\s\S]{0,420}hiddenThoughtFailed=hiddenThoughtTags\.some[\s\S]{0,260}if\(hiddenThoughtFailed\)_replyAuditPartial=true;else _replyAuditHandled=true;/);
 assert.match(source,/\[心情值\\\|[\s\S]{0,180}if\(adjMood\(id,parseInt\(mm\[1\],10\)\|\|0\)\)_replyAuditHandled=true;else _replyAuditPartial=true;/);
@@ -187,21 +188,21 @@ assert.ok(preLoopHandledClause,'pre-loop action outcome must promote a real acti
   assert.equal(ctx.run(0),false,'an absent pre-loop action must not be counted as handled');
 }
 
-const replySetupLine=source.split(/\r?\n/).find(line=>line.includes('_queueReplyIncoming=kind=>'))||'';
-const queueStart=replySetupLine.indexOf('_queueReplyIncoming='),queueEnd=replySetupLine.indexOf(';let _initiativeNoImage',queueStart);
-const queueAssignment=queueStart>=0&&queueEnd>queueStart?replySetupLine.slice(queueStart,queueEnd):'';
+const queueStart=source.indexOf('const _queueReplyIncoming='),queueEnd=source.indexOf('const _userText=',queueStart);
+const queueAssignment=queueStart>=0&&queueEnd>queueStart?source.slice(queueStart,queueEnd):'';
 const inlineIncomingCallLine=source.split(/\r?\n/).find(line=>line.includes('content=content.replace')&&line.includes("_queueReplyIncoming(k==='视频'?'video':'voice')"))||'';
 const settleIncomingLine=source.split(/\r?\n/).find(line=>line.includes('const callResults=await Promise.all(_replyDeferredIncoming)'))||'';
-assert.ok(queueAssignment&&inlineIncomingCallLine&&settleIncomingLine,'deferred incoming-call producer, consumer and result settlement must all exist');
+const failureIncomingLine=source.split(/\r?\n/).find(line=>line.includes('if(_callFailure)roleInterceptDiagnosticTurnRememberFailure'))||'';
+assert.ok(queueAssignment&&inlineIncomingCallLine&&settleIncomingLine&&failureIncomingLine,'deferred incoming-call producer, consumer and result settlement must all exist');
 async function runInlineIncoming(callResult){
   let calls=0,rememberedFailures=0;const ctx={
-    Promise,replyStale:()=>false,actId:()=> 'main',
+    Promise,_call:null,replyStale:()=>false,actId:()=> 'main',
     setTimeout:fn=>{fn();return 1;},
-    incomingCall:()=>{calls++;return callResult;},
+    incomingCall:(_id,_kind,opt)=>{calls++;if(!callResult)opt.onFailure('已有来电或通话');return callResult;},
     roleInterceptDiagnosticTurnRememberFailure:()=>{rememberedFailures++;return true;}
   };
   vm.createContext(ctx);
-  vm.runInContext(`this.run=async function(raw){const c={id:'a'},id='a',replyToken=0,replyAccount='main',_explicitCallTurn=false,_replyAudit={},_replyDeferredIncoming=[];let content=raw,_replyAuditHandled=false,_replyAuditPartial=false;let ${queueAssignment};${inlineIncomingCallLine.trim()}${settleIncomingLine.trim()}return{content,handled:_replyAuditHandled,partial:_replyAuditPartial};};`,ctx);
+  vm.runInContext(`this.run=async function(raw){const c={id:'a'},id='a',replyToken=0,replyAccount='main',_explicitCallTurn=false,_replyAudit={},_replyDeferredIncoming=[];let content=raw,_replyAuditHandled=false,_replyAuditPartial=false,_callFailure='';${queueAssignment}${inlineIncomingCallLine.trim()}${settleIncomingLine.trim()}${failureIncomingLine.trim()}return{content,handled:_replyAuditHandled,partial:_replyAuditPartial};};`,ctx);
   return{result:await ctx.run('先等等[来电|视频]'),calls,rememberedFailures};
 }
 {
@@ -374,7 +375,7 @@ async function runOnlineConsumer(raw,opt={}){
     this.exercise=async function(content){
       const id='a',c=role,replyAccount=${JSON.stringify(opt.account||'main')},replyToken=1,replyIntent=null,note='',_userText='',_deliveryActionMeta={},_explicitCallTurn=false;
       const _lifeNoteDraft=null,lifeNoteCommitReply=()=>{},_rawOutput=false,_initiativeNoImage=false,_initiativeNoLocation=false,_naturalOn=${opt.naturalOn===true},cap=20;
-      let _replyAuditFinal='',_replyAuditPartial=false,_replyAuditHandled=false,_replyDeferredIncoming=[];
+      let _replyAuditFinal='',_replyAuditPartial=false,_replyAuditHandled=false,_replyDeferredIncoming=[],_callFailure='';
       const _handoffTurn=null;
       const _queueReplyIncoming=kind=>{runtime.incomingCalls=(runtime.incomingCalls||0)+1;const pending=Promise.resolve(runtime.opt.incomingResult!==false);_replyDeferredIncoming.push(pending);return pending;};
       ${onlineLoop}

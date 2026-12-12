@@ -14008,7 +14008,7 @@ function cohabOnlineQuiet(id){const r=cohabRoot();if(!r.enabled||r.paused||r.cid
 function roleOnlineProactiveBlocked(id,opt){const c=id&&typeof getC==='function'?getC(id):null,offline=!!(c&&typeof offlineWechatLiveState==='function'&&offlineWechatLiveState(c)),together=!!(typeof cohabOnlineQuiet==='function'&&cohabOnlineQuiet(id)),busy=!(opt&&opt.ignoreBusy)&&!!(c&&typeof roleBusyActive==='function'&&roleBusyActive(c));return !!(offline||together||busy||(typeof offlineFocusActive==='function'&&offlineFocusActive())||(typeof _call!=='undefined'&&_call));}
 function roleServerPushDeliveryBlocked(id){const c=id&&typeof getC==='function'?getC(id):null,offline=!!(c&&typeof offlineWechatLiveState==='function'&&offlineWechatLiveState(c)),busy=!!(c&&typeof roleBusyActive==='function'&&roleBusyActive(c)),focus=!!(typeof offlineFocusActive==='function'&&offlineFocusActive()),cohabFocus=!!(typeof cohabSceneActive==='function'&&cohabSceneActive());return !!(offline||busy||(focus&&!cohabFocus)||(typeof _call!=='undefined'&&_call));}
 function cohabCallRestricted(id){const r=S&&S.cohabitation;return !!(id&&r&&r.enabled&&!r.paused&&r.cid===id);}
-function explicitIncomingCallRequest(text){let t=String(text||'').replace(/[\s，。！？!?、；;：“”"']/g,'');if(!t)return false;t=t.replace(/^(?:好吧|那|行|可以|嗯|好)+/,'');return /^(?:(?:我(?:想|要|现在想)?(?:让|叫)你|请你|你))?(?:现在|马上|一会儿|等下|待会儿)?(?:可以|能不能|可不可以)?(?:给我(?:打|拨|发起|开)(?:个|一个|一通)?(?:语音|视频)?(?:电话|通话)|给我(?:打|拨)(?:电话)?过来|(?:打|拨)(?:个|一个|一通)?(?:语音|视频)?(?:电话|通话)?给我|(?:打|拨)(?:电话)?过来|给我来(?:个|一个|一通)?(?:语音|视频)?电话)(?:吧|吗|好不好)?$/.test(t);}
+function explicitIncomingCallRequest(text){let t=String(text||'').replace(/[\s，。！？!?、；;：“”"']/g,'');if(!t)return false;t=t.replace(/^(?:好吧|那|行|可以|嗯|好)+/,'');if(/^(?:(?:我(?:想|想要|要)|你|我们|咱们)(?:现在|马上)?|(?:现在|马上))?(?:一起)?(?:(?:用)?(?:打电话|电话|语音(?:电话)?|视频(?:电话)?)(?:里)?聊(?:一会儿?|一下)?|打(?:个|一个|一通)?(?:语音|视频)(?:电话|通话)?|打(?:个|一个|一通)?电话|开(?:个|一个)?(?:语音|视频)(?:通话)?)(?:吧|吗|呗|好不好|行不行)?$/.test(t))return true;return /^(?:(?:我(?:想|要|现在想)?(?:让|叫)你|请你|你))?(?:现在|马上|一会儿|等下|待会儿)?(?:可以|能不能|可不可以)?(?:给我(?:打|拨|发起|开)(?:个|一个|一通)?(?:语音|视频)?(?:电话|通话)|给我(?:打|拨)(?:个|一个|一通)?(?:(?:语音|视频)?电话|语音|视频)?过来|(?:打|拨)(?:个|一个|一通)?(?:语音|视频)?(?:电话|通话)?给我|(?:打|拨)(?:个|一个|一通)?(?:(?:语音|视频)?电话|语音|视频)?过来|给我来(?:个|一个|一通)?(?:语音|视频)?电话)(?:吧|吗|好不好)?$/.test(t);}
 function roleOnlineLiveStateText(c){if(!c)return'';const name=c.remark||c.name||'角色',user=S.me&&S.me.name||'用户',o=offlineWechatLiveState(c),d=cohabWechatState(c);if(o)return '【实时状态】'+user+'和'+name+'正在同一场线下约会现场，普通微信主动消息必须静默；若'+user+'主动从微信发来消息，只能理解为约会间隙拿起手机，不代表分开或许久未联系。地点'+(S.settings.timeAware?'/时间：'+[o.loc,o.when,o.daypart].filter(Boolean).join(' · '):'：'+String(o.loc||'当前约会地点'));if(d){const together=cohabTogetherScene(d),fact=cohabPhaseFact(d);return '【实时状态】共同生活已开启且未暂停，'+user+'和'+name+'当前为持续同居/共同生活；当前状态【'+cohabStatusLabel(d)+'】。'+(typeof companionRealAwayFact==='function'?companionRealAwayFact(c):'')+fact+(together?' 现在两人面对面在一起；伴生后台生成的普通文字消息仍可照常送到线上微信，但必须理解这是共同生活中的线上消息，绝不能催回复、假装异地、分居、等待落地或很久没见。':' 这是同居中的短暂分开，可以自然发消息；不能说恢复异地或分居。')+' 共同生活开启期间不得在没有当前命令时自行来电；只有'+user+'在当前消息里明确要求你给ta打语音或视频电话时，你才可以按本人性格、情绪和电话频率决定是否输出来电动作，不打也可以。';}return'';}
 const _roleServerTouchTimers={};
 function roleServerPushTouchSoon(id,activityAt,delay){id=String(id||'');if(!id)return;const at=+activityAt||Date.now(),old=_roleServerTouchTimers[id];if(old)clearTimeout(old.timer);_roleServerTouchTimers[id]={at:Math.max(at,old&&old.at||0),timer:setTimeout(()=>{const row=_roleServerTouchTimers[id];delete _roleServerTouchTimers[id];if(row&&typeof roleServerPushTouchActivity==='function')roleServerPushTouchActivity(id,row.at,true);},delay>0?delay:260)};}
@@ -21667,7 +21667,31 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     if(!note&&typeof NorthSkyRoleSync!=='undefined'){await skyPrepareBeforeReply(c);if(replyStale(id,replyToken,replyAccount)||actId()!==replyAccount)return false;}
     let _lu=null;{const _ms=msgs(id);for(let i=_ms.length-1;i>=0;i--){if(_ms[i].role==='user'&&_ms[i].type!=='sys'&&_ms[i]._skySource!=='sky'){_lu=_ms[i];break;}}}
     const _transferPendingAtStart=transferPendingUserItems(id);
-    const _userText=(_lu&&msgToText(_lu))||'',_explicitCallTurn=!note&&explicitIncomingCallRequest(_userText),_naturalOn=wechatNaturalOn(),_autonomyNote=wechatNaturalAutonomyNoteActive(note),_manualUnlockNote=manualUnlockReplyActive(note),_altFirstContact=altFriendFirstContact(c,replyAccount),_altReportInfo=replyAccount==='main'?altAccountReportInfo(c,note):null,_foodReceiptInfo=replyAccount==='main'?foodReceiptEventInfo(note):null,_offEndInfo=replyAccount==='main'?offEndReplyEventInfo(note):null,_hlPlan=null,_queueReplyIncoming=kind=>{if(_replyDeferredIncoming.length)return _replyDeferredIncoming[0];const pending=new Promise(resolve=>setTimeout(()=>{if(replyStale(id,replyToken,replyAccount)||actId()!==replyAccount){resolve(false);return;}let ok=false;try{ok=!!incomingCall(c.id,kind,{requestedByUser:_explicitCallTurn,source:'current-model-turn'});}catch(_){}resolve(ok);},600));_replyDeferredIncoming.push(pending);return pending;};let _initiativeNoImage=initiativeBlocksImage(note),_initiativeNoLocation=initiativeBlocksLocation(note);
+    const _pendingCallUserTurn=!note&&replyIntent==='user'&&_lu&&['text','voice'].includes(_lu.type)?replyPendingUserText(id,replyAccount):'';
+    const _callRequestText=_pendingCallUserTurn?String(_lu.content||''):'';
+    const _explicitCallTurn=explicitIncomingCallRequest(_callRequestText);
+    const _requestedCallKind=/视频/.test(_callRequestText)?'video':'voice';
+    let _callFailure='';
+    // CALL_REQUEST_RESULT_V1: a model action is handled only once the incoming call is presented.
+    const _queueReplyIncoming=kind=>{
+      if(_replyDeferredIncoming.length)return _replyDeferredIncoming[0];
+      const pending=new Promise(resolve=>setTimeout(()=>{
+        if(replyStale(id,replyToken,replyAccount)||actId()!==replyAccount){resolve(false);return;}
+        const previous=_call&&_call.session;
+        let ok=false;
+        try{
+          ok=incomingCall(c.id,kind,{requestedByUser:_explicitCallTurn,source:'current-model-turn',onFailure:reason=>{_callFailure=reason;}});
+        }catch(_){
+          ok=!!(_call&&_call.id===id&&_call.accountId===replyAccount&&_call.session!==previous&&_call.presented);
+          if(!ok)_callFailure='来电界面未能打开';
+        }
+        resolve(ok);
+      },600));
+      _replyDeferredIncoming.push(pending);
+      return pending;
+    };
+    const _userText=(_lu&&msgToText(_lu))||'',_naturalOn=wechatNaturalOn(),_autonomyNote=wechatNaturalAutonomyNoteActive(note),_manualUnlockNote=manualUnlockReplyActive(note),_altFirstContact=altFriendFirstContact(c,replyAccount),_altReportInfo=replyAccount==='main'?altAccountReportInfo(c,note):null,_foodReceiptInfo=replyAccount==='main'?foodReceiptEventInfo(note):null,_offEndInfo=replyAccount==='main'?offEndReplyEventInfo(note):null,_hlPlan=null;
+    let _initiativeNoImage=initiativeBlocksImage(note),_initiativeNoLocation=initiativeBlocksLocation(note);
     const _nativeUserInspectionQueued=!note&&(nativeInspectionPending(_lu,id)||companionChargingConfirmationSchedule(c,_lu)||maybeSpyIntent('',c,id,_lu,{nativeOnly:true,immediate:true,suppressInitial:true}));if(_nativeUserInspectionQueued){if(typingEl&&typingEl.isConnected)typingEl.remove();return true;}
     const _roleSongPlan=!note?roleSongRequestPlan(c,_userText):null;
     const _memQuery=[note||_userText,...msgs(id).slice(-4).map(msgToText).filter(Boolean)].join('\n'),_memLimits=onlineMemoryRecallLimits(),_memCtx=selectRelevantMemory(c,_memQuery,_memLimits.total,_memLimits);
@@ -21680,7 +21704,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     const _recentVision=[...lastRounds(msgs(id),Math.max(3,+S.settings.hist||12))].reverse().find(m=>m&&m.role==='user'&&m.type==='image'&&m.desc),_visionGuard=!note&&_recentVision&&(_lu&&_lu.type==='image'||/(?:这张|那张|上一张|上面|前面|之前发的|刚才发的).{0,8}(?:图|照片|截图)|(?:图|照片|截图).{0,8}(?:里|中|上|写了什么|说了什么)/.test(_userText))?'\n\n# 本轮图片事实（必须遵守）\n'+(_recentVision.textCard?'对方发来一张图文照片卡，这在聊天里是一张图片。对方亲自填写的照片描述是：'+_recentVision.desc+'\n只能把这段描述当作画面事实来理解并自然回应，不能添加描述里不存在的视觉细节。':'对方发来的图片已经成功显示，你确实看到了。识图得到的真实画面是：'+_recentVision.desc+'\n直接针对画面自然回应；禁止说图片没收到、没显示、看不到或识图失败，禁止让对方重发。'):'';
     if(typeof NorthMarketBusiness!=='undefined')await NorthMarketBusiness.refresh();
     const _jointDeleteScope=!note&&jointMemoryNamedDelete(c,_userText),_jointTopicScope=!note&&jointMemoryNamedTopic(c,_userText);
-    const _giftIntent='',_giftTurnPrompt='',_thoughtIntent=!note&&thoughtEggRequestIntent(_userText),_thoughtTurnPrompt=_thoughtIntent?thoughtEggRequestPrompt(_userText):'',_relIntent=null,_baseOpt=_memCtx?{selectiveMemory:true,memoryItems:_memCtx.items,commercePayment:true}:{commercePayment:true},_usageTruth=replyAccount==='main'?rolePhoneAuthoritativeUsageContext(c):'',_tail=wechatCallTruthPrompt(id,replyAccount)+codeTaskPrompt(c)+roleDrawingPrompt(c)+lifeNoteModelPrompt(c)+jointMemoryChatPrompt(c,!note?_userText:'',_jointDeleteScope,_jointTopicScope)+(_appFoodRequest&&_appFoodRequest.followup?'\n\n# 本轮App点餐上下文\n'+JSON.stringify(_appFoodRequest)+'\n本轮店名补充和催促接住这笔请求，不能另开无关订单；已完成时不要再下单。是否查询、是否立即点仍由你决定，查App目录用[查店铺|具体词]，不要查现实网页来否认App店。':'')+(_memCtx?memoryRetrievalPrompt(c,_memCtx):'')+_webPrompt+_visionGuard+_voiceTurnPrompt+_thoughtTurnPrompt+_usageTruth+wxGroupMutePrompt(c)+roleSongPrompt(c,note?'':_userText,'wechat',_roleSongPlan),_sys=buildSystem(c,Object.assign({},_baseOpt,{natural:_naturalOn,query:_memQuery}))+_tail,_stableSys=_naturalOn?buildSystem(c,Object.assign({},_baseOpt,{natural:true,allModules:true,query:_memQuery}))+_tail:_sys;
+    const _giftIntent='',_giftTurnPrompt='',_thoughtIntent=!note&&thoughtEggRequestIntent(_userText),_thoughtTurnPrompt=_thoughtIntent?thoughtEggRequestPrompt(_userText):'',_relIntent=null,_baseOpt=_memCtx?{selectiveMemory:true,memoryItems:_memCtx.items,commercePayment:true}:{commercePayment:true},_usageTruth=replyAccount==='main'?rolePhoneAuthoritativeUsageContext(c):'',_tail=wechatCallTruthPrompt(id,replyAccount)+(_explicitCallTurn?'\n本轮对方明确提出打'+(_requestedCallKind==='video'?'视频':'语音')+'电话。如果你现在要打，用 '+(_requestedCallKind==='video'?'[来电|视频]':'[来电|语音]')+' 发起；暂时不方便就正常回复。不要用“正在拨通”代替发起来电，也不要提前说已接通。':'')+codeTaskPrompt(c)+roleDrawingPrompt(c)+lifeNoteModelPrompt(c)+jointMemoryChatPrompt(c,!note?_userText:'',_jointDeleteScope,_jointTopicScope)+(_appFoodRequest&&_appFoodRequest.followup?'\n\n# 本轮App点餐上下文\n'+JSON.stringify(_appFoodRequest)+'\n本轮店名补充和催促接住这笔请求，不能另开无关订单；已完成时不要再下单。是否查询、是否立即点仍由你决定，查App目录用[查店铺|具体词]，不要查现实网页来否认App店。':'')+(_memCtx?memoryRetrievalPrompt(c,_memCtx):'')+_webPrompt+_visionGuard+_voiceTurnPrompt+_thoughtTurnPrompt+_usageTruth+wxGroupMutePrompt(c)+roleSongPrompt(c,note?'':_userText,'wechat',_roleSongPlan),_sys=buildSystem(c,Object.assign({},_baseOpt,{natural:_naturalOn,query:_memQuery}))+_tail,_stableSys=_naturalOn?buildSystem(c,Object.assign({},_baseOpt,{natural:true,allModules:true,query:_memQuery}))+_tail:_sys;
     const _historySource=roleReplyOnlineHistorySource(c,lastRounds(msgs(id).filter(message=>!message._jointMemoryPlanNotice),S.settings.hist||12),Date.now()),hist=chatHistoryWithDateBoundaries(_historySource,m=>{
       if(m._call){const cn=callToCN(m.content!=null?m.content:msgToText(m));return cn?{role:_naturalOn&&m.type==='sys'?'system':m.role,content:cn}:null;}
       return {role:(_naturalOn&&m.type==='sys')||m._transferReceipt?'system':m.role,content:typeof NorthSkyRoleSync!=='undefined'?NorthSkyRoleSync.historyContent(m,msgToText(m)):msgToText(m)};}).filter(x=>x&&x.content!=null);
@@ -21880,6 +21904,20 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     const _codePlan=codeTaskExtract(content);content=_codePlan.text;
     _jointMemoryChoice=jointMemoryRoleTake(c,content,!note?_userText:'');content=_jointMemoryChoice.text;
     if(_jointMemoryReceiptUsed){_jointMemoryChoice.recover=false;_jointMemoryChoice.items=[];}
+    const _dialParts=wechatDialClaimParts(content);
+    let _unverifiedDialClaim=false;
+    if(_dialParts.some(part=>part.dialing)){
+      if(!_replyDeferredIncoming.length&&_explicitCallTurn&&!/(?:一会儿?|等下|待会儿?)(?:再|给我|打|拨|来)/.test(_callRequestText)&&replyPendingUserText(id,replyAccount)===_pendingCallUserTurn){
+        _queueReplyIncoming(_requestedCallKind);
+      }
+      const started=_replyDeferredIncoming.length&&await _replyDeferredIncoming[0];
+      if(replyAccountChanged(id,note,replyToken,replyAccount,typingEl))return;
+      const ringing=_call&&_call.id===id&&_call.accountId===replyAccount&&_call.state==='incoming'&&_call.presented;
+      if(!started&&(!ringing||_explicitCallTurn&&_call.kind!==_requestedCallKind)){
+        content=_dialParts.filter(part=>!part.dialing).map(part=>part.text).join('').trim();
+        _unverifiedDialClaim=true;
+      }
+    }
     const _replyCandidate=String(content||'').trim(),_realDeliveryCommandTurn=typeof deliveryRealEnabled==='function'&&deliveryRealEnabled()&&/[\[【]\s*(?:真实外卖|点外卖)\s*[|｜:：]/.test(_replyCandidate),_roleFiles=roleFileExtract(content),lines=(content=normalizeStickerTags(_roleFiles.text).replace(/(\[表情\|[^\]]*\])/g,'\n$1\n'),(typeof mergePhotoIntroLines==='function'?mergePhotoIntroLines:(x=>x))(_rawOutput?modelUnfilteredLines(content):splitChatBubbles(content,30)));let got=false;let txtN=0;let diceUsed=false;let pendQuote=null;let photoTail=0;let _realDeliveryCommandSeen=false;let _realDeliveryPreludeShown=false;
     let _roleSongSent=false;
     for(let i=0;i<lines.length;i++){
@@ -21991,7 +22029,9 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     // CALL_EVENT_CONSUME_ONCE_V1: visible delivery consumes the precise event before a later save/sync interruption can replay it.
     if(delivered)featureEventQueueAck(id,replyAccount,note,true);
     if(delivered){/* 先把回复真正落盘，再取消服务器接力；角色回复本身也是一次真实互动，久未回复计时必须从这里重新开始。 */roleThinkingCommit(c,_reasoningCapture,_replyCandidate,replyAccount,replyToken);replyHandoffMarkLocal(_handoffTurn);wechatTailJournalWrite(id,replyAccount);let _handoffSaved=false;try{_handoffSaved=!!(await persistWechatMessagesNow());}catch(_){saveNow();}if(_handoffSaved){roleServerPushTouchActivity(id,Date.now(),true);if(_handoffSaved&&!(replyStale(id,replyToken,replyAccount)||(typeof rolePreciseTimeNoteValid==='function'&&!rolePreciseTimeNoteValid(note,id)))&&actId()===replyAccount&&!c.deleted&&!c.blocked){const _postedDecision=msgs(id).filter(m=>!_appControlMessageIds.has(m.id)&&m.role==='assistant'&&(m.type==='text'||m.type==='voice')).map(m=>String(m.content||'')).join('\n');if(typeof roleGrudgeJailForgotTag==='function')roleGrudgeJailForgotTag(c,_appControlTags,_postedDecision);if(_appControlTags.length){applyControlTags(_appControlTags.join('\n'),c,id,_statedPwd,_userText,_postedDecision,true);save();}else{if(S.couple&&S.couple.cid===id&&!_ctFired&&!_appControlTags.length&&/锁|封(了|你|起|住)|禁言|没收|解锁|解开|解除|解禁|解封|放开|放你用|这个你先用|你先用|给你(解|开)|都给你解|不许.{0,4}(玩|刷|聊)|不准.{0,4}(玩|刷|聊)|每天.{0,6}(小时|分钟|个钟)|只能玩|限制.{0,4}时间|玩.{0,4}(一会儿|一会|多久|多长)|再(玩|给你).{0,6}(分钟|小时|会儿)|加.{0,3}(时间|分钟)|扣.{0,4}(零花|钱|块|元)|没收.{0,4}(零花|钱|卡)|罚款|罚.{0,3}(钱|块|元)|零花钱|冻结|解冻|亲属卡|原谅|消气/.test(content)){await controlClaimConfirm(_postedDecision,c,id,{statedPwd:_statedPwd,userText:_userText,announcementSaved:true,isCurrent:()=>!(replyStale(id,replyToken,replyAccount)||(typeof rolePreciseTimeNoteValid==='function'&&!rolePreciseTimeNoteValid(note,id)))&&actId()===replyAccount,ask:p=>chatAPI([{role:'system',content:_stableSys},...hist,{role:'assistant',content},{role:'user',content:p}],Object.assign({},_repairMd,{roleInterceptAudit:null,roleInterceptStage:'程序内部确认'}))});/* CONTROL_CONFIRM_NO_AUDIT_V1：程序私下问「是不是真要锁/解锁」的回答（如 [不执行]）不是回复，不进「上一轮拦截内容」 */}}}if(_robotFaceTurn&&typeof robotFacePublish==='function')void robotFacePublish(_robotFaceTurn,_robotFaceResult.emotion,replyAccount);if(_handoffTurn)replyHandoffCancelRemote(_handoffTurn);else roleBackgroundCancel(id,['reply_handoff']);}}
-    replyNoVisibleReasonSet(id,replyAccount,replyToken,got?'':replyNoVisibleReasonFromContent(_replyCandidate));
+    const _callFailureText=_callFailure?'来电未能发起：'+_callFailure:'';
+    if(_callFailureText&&_pendingCallUserTurn&&!replyStale(id,replyToken,replyAccount)&&actId()===replyAccount&&cur().p==='chat'&&cur().id===id)toast(_callFailureText,7000);
+    replyNoVisibleReasonSet(id,replyAccount,replyToken,_callFailureText||(got?'':_unverifiedDialClaim?'来电未实际发起':replyNoVisibleReasonFromContent(_replyCandidate)));
   }catch(e){if(typingEl)typingEl.remove();if((replyStale(id,replyToken,replyAccount)||(typeof rolePreciseTimeNoteValid==='function'&&!rolePreciseTimeNoteValid(note,id)))||actId()!==replyAccount)return;
     if(e&&e.mcpStatus){replyNoVisibleReasonSet(id,replyAccount,replyToken,'工具操作未完成，详情见 MCP 回执');if(cur().p==='chat'&&cur().id===id)toast('工具操作未完成，请在 MCP 回执查看详情');return false;}
     const em=String(e&&e.message||'请求失败').slice(0,90);replyNoVisibleReasonSet(id,replyAccount,replyToken,em);chatRequestDiagnostic('turnError',id,replyAccount,em);if(cur().p==='chat'&&cur().id===id&&!friendAcceptedAutoNote(note))toast((e&&(e.code==='robot-chinese-conversion'||e.code==='reasoning-only')?'':'模型未回复：')+em,10000);}finally{clearTimeout(_modelWaitTimer);if(replyHandoffMarkLocal(_handoffTurn))save();replyHandoffRelease(_handoffTurn);jointMemoryRoleQueue(_jointMemoryChoice,true);}
@@ -22554,8 +22594,30 @@ function ringPreviewStop(){ringStop();toast('已停止试听');}
 function blip(freq,dur){playMediaTone([[freq,dur]],{key:'blip-'+freq+'-'+dur,level:.35});}
 // CALL_REAL_FACTS_V1: model dialogue is not proof that a phone action happened.
 function wechatCallTruthPrompt(id,aid){const rows=msgsForAccount(id,aid||actId()),events=rows.filter(m=>m&&m.type==='sys'&&/^(?:未接来电 · |你拒绝了(?:语音|视频)通话|通话结束 · )/.test(String(m.content||''))).slice(-3),ringing=_call&&_call.id===id&&_call.accountId===(aid||actId())&&_call.state==='incoming'&&_call.presented;return '\n\n# 来电的真实执行状态\n'+(ringing?'当前确有正在显示的来电邀请，尚未接听不等于已经未接。':'当前没有正在响铃的来电。')+(events.length?'最近系统电话记录（历史，不代表本轮又发生）：'+events.map(m=>String(m.time||'')+' '+m.content).join('；')+'。':'当前聊天没有系统确认的未接或拒接记录。')+'只有本轮明确提供的新电话事件才是刚发生的事实；你过去说过“打了电话、你没接”不是实际拨打记录，不能当成每轮新事件。你仍可按本人判断和原有最多三次连续来电规则发起 [来电|语音] 或 [来电|视频]，标签表示请求执行，未执行成功不能声称对方没接。';}
-function incomingCall(id,kind,opt){opt=opt&&typeof opt==='object'?opt:{};const cohabRestricted=cohabCallRestricted(id);if(roleOnlineProactiveBlocked(id)&&!(cohabRestricted&&opt.requestedByUser))return false;if(cinemaRoleOccupied(id))return false;const c=getC(id);if(!c||c.blocked||_call)return false;const tries=c._cbTriesAccount&&c._cbTriesAccount!==actId()?0:(+c._cbTries||0);if(tries>=3)return false;
-  _call={id,accountId:actId(),kind,state:'incoming',dir:'incoming',opened:false,replyVoice:S.settings.voiceAuto!==false,session:uid(),sub:null,_suspicionEvent:opt.suspicionEvent||''};if(!showCallBanner(c)){_call=null;return false;}_call.presented=true;c._cbTries=tries+1;c._cbTriesAccount=actId();save();roleServerPushCallStarted(id);initAudio();ringStart();
+// CALL_DIAL_CLAIM_RECEIPT_V1: recognize only a direct, first-person claim in visible dialogue.
+function wechatDialClaimParts(content){
+  const protectedText=/(\[[^\]]*\]|【[^】]*】|“[^”]*”|「[^」]*」|『[^』]*』)/g;
+  const dialing=/^我(?:现在就?|这就|马上|立刻|就|已经|刚刚?|正在|正|在)?(?:给你)?(?:拨(?:通|号|打)?(?:过去|给你|(?:语音|视频)?电话)?|打(?:给你|过来|过去|(?:(?:个|一通)?(?:视频|语音)?电话|视频|语音)(?:给你|过去)?))(?:了|呢|啦)?$/;
+  return String(content||'').split(protectedText).flatMap((chunk,index)=>{
+    if(index%2)return [{text:chunk,dialing:false}];
+    const parts=chunk.match(/[^，。！？!?；;\n]+[，。！？!?；;]*|[，。！？!?；;\n]+/g)||[];
+    return parts.map(text=>({text,dialing:dialing.test(text.trim().replace(/[，。！？!?；;]+$/,''))}));
+  });
+}
+function incomingCall(id,kind,opt){
+  opt=opt&&typeof opt==='object'?opt:{};
+  const fail=reason=>{if(typeof opt.onFailure==='function')opt.onFailure(reason);return false;};
+  const c=getC(id);
+  if(!c||c.blocked)return fail('当前联系人无法来电');
+  if(_call)return fail('已有来电或通话');
+  if(cinemaRoleOccupied(id))return fail('角色正在放映室');
+  const cohabRestricted=cohabCallRestricted(id);
+  if(roleOnlineProactiveBlocked(id)&&!(cohabRestricted&&opt.requestedByUser))return fail('当前场景限制来电');
+  const tries=c._cbTriesAccount&&c._cbTriesAccount!==actId()?0:(+c._cbTries||0);
+  if(tries>=3)return fail('已达到连续来电次数上限');
+  _call={id,accountId:actId(),kind,state:'incoming',dir:'incoming',opened:false,replyVoice:S.settings.voiceAuto!==false,session:uid(),sub:null,_suspicionEvent:opt.suspicionEvent||''};
+  if(!showCallBanner(c)){_call=null;return fail('来电界面未能显示');}
+  _call.presented=true;c._cbTries=tries+1;c._cbTriesAccount=actId();save();roleServerPushCallStarted(id);initAudio();ringStart();
   appNotify(c.remark||c.name,(kind==='video'?'视频':'语音')+'通话邀请',{tag:'call-'+id,renotify:true,requireInteraction:true,vibrate:[400,200,400,200,400],data:{type:'open',target:'call',id:id}});
   const session=_call.session;clearTimeout(_callMissT);_callMissT=setTimeout(()=>callMissed(id,session),15000);return true;}// 来电只先弹横幅；15秒没接=未接
 function showCallBanner(c){const b=$('#callBanner');if(!b||!_call)return false;const label=_call.kind==='video'?'视频':'语音';

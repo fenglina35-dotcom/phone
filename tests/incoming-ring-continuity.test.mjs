@@ -110,3 +110,15 @@ for(const [name,file] of BUNDLES)test(`${name}: call facts distinguish real syst
  c._call={id:'r',accountId:'other',state:'incoming',presented:true};assert.match(c.wechatCallTruthPrompt('r','main'),/没有正在响铃/);
  c._call.accountId='main';assert.match(c.wechatCallTruthPrompt('r','main'),/正在显示的来电邀请/);
 });
+
+for(const [name,file] of BUNDLES)test(name+': only direct dialing claims are actionable',()=>{
+ const runtime=vm.createContext({});
+ vm.runInContext(fnSource(currentRead(file),'wechatDialClaimParts'),runtime);
+ const raw='我正在拨通。\n等我一下。';
+ const parts=runtime.wechatDialClaimParts(raw);
+ assert.equal(parts.map(part=>part.text).join(''),raw);
+ assert.equal(parts.filter(part=>part.dialing).length,1);
+ for(const text of ['他说：“好，我正在拨通。”','[内心|要不要拨号，\n我正在拨通。]','我还没给你打电话。','我晚点给你打电话。','我正要给你打电话。']){
+  assert.equal(runtime.wechatDialClaimParts(text).some(part=>part.dialing),false,text);
+ }
+});
