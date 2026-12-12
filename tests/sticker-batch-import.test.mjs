@@ -28,7 +28,7 @@ assert.match(source, /function stickerBatchSetMeaning\(i,value\)/);
 assert.match(source, /function commitStickerBatchImport\(\)/);
 assert.match(source, /slice\(0,100\)/);
 assert.match(source, /const seen=new Set\(S\.me\.stickers\.map\(s=>s\.img\)\)/);
-assert.match(source, /function pfPanelHTML\(id\)[\s\S]*?openStickerBatchImport\(\)[\s\S]*?批量添加/);
+assert.match(source, /function pfPanelHTML\(id,local\)[\s\S]*?openStickerBatchImport\(\)[\s\S]*?批量添加/);
 assert.match(source, /function pfGroupPanelHTML\(gid\)[\s\S]*?openStickerBatchImport\(\)[\s\S]*?批量添加/);
 
 const functionLine = (name) => {

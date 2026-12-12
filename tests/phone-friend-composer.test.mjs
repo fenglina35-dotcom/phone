@@ -38,7 +38,7 @@ for (const [label, src] of [['网页版', app], ['私人版', priv]]) {
 
   test(`${label}：功能面板是从下面弹出来的整块，不是压在框上的一条`, () => {
     const panel = block(src, 'pfPanelHTML');
-    assert.match(panel, /class="panel chat-tools-panel group-chat-tools" id="pfpanel" data-page="fn"/);
+    assert.match(panel, /class="panel chat-tools-panel group-chat-tools" id="\$\{panelId\}" data-page="fn"/);
     assert.match(panel, /chat-function-pane/, '要有功能页');
     assert.match(panel, /chat-emoji-pane/, '要有表情页');
     assert.equal(/class="pgrid"/.test(panel), false, '老那套矮条布局撤掉了');

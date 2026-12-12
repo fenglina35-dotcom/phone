@@ -1240,9 +1240,9 @@ input:is([type=date],[type=time],[type=datetime-local],[type=month],[type=week])
 
 /* WECHAT_HOLD_VOICE_V1：沿用输入栏的深色磨砂与细描边，录音状态单独显示。 */
 .chat-inputbar .chat-voice-hold{display:none;flex:1;min-width:0;height:44px;padding:0 12px;border:1px solid rgba(255,255,255,.22);border-radius:24px;background:rgba(40,40,43,.88);color:inherit;font:inherit;font-size:16px;font-weight:600;line-height:1.2;letter-spacing:.05em;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:background .18s,transform .18s;}
-.chat-inputbar.voice-on textarea,.chat-inputbar.voice-on .chat-send{display:none!important;}
+.chat-inputbar.voice-on:not(.group-chat-inputbar) textarea,.chat-inputbar.voice-on:not(.group-chat-inputbar) .chat-send{display:none!important;}
 .chat-inputbar.voice-on .chat-voice-hold{display:block;}
-.chat-inputbar.voice-on .chat-function-toggle{display:grid!important;}
+.chat-inputbar.voice-on:not(.group-chat-inputbar) .chat-function-toggle{display:grid!important;}
 .chat-inputbar .chat-voice-hold.recording{background:rgba(71,73,77,.96);transform:scale(.985);}
 .chat-inputbar .chat-voice-hold:disabled{opacity:.45;}
 .wxlight .chat-voice-hold{background:#ededed;border-color:rgba(0,0,0,.12);color:#171717;}

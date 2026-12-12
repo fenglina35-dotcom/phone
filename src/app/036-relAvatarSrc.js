@@ -105,7 +105,15 @@ function renderContactInfo(id){const c=getC(id);if(!c)return '';const thumbs=con
     </div>
   </div>`;}
 function contactInfoValue(c,key){if(key==='remark')return c.remark||'';if(key==='phone')return c.phone||'';if(key==='tags')return Array.isArray(c.tags)?c.tags.join('、'):(c.tags||'');if(key==='note')return c.note||'';if(key==='signature')return c.signature||'';return'';}
-function contactFieldEdit(id,key,label){const c=getC(id),allowed=['remark','phone','tags','note','signature'];if(!c||!allowed.includes(key))return;const value=contactInfoValue(c,key),multi=key==='note';openModal(`<h3>${esc(label)}</h3><div class="field">${multi?`<textarea id="contact_field_value" rows="5">${esc(value)}</textarea>`:`<input id="contact_field_value" value="${esc(value)}" placeholder="填写${esc(label)}">`}</div><div class="btns"><button class="btn g" onclick="closeModal()">取消</button><button class="btn p" onclick="contactFieldSave('${id}','${key}')">保存</button></div>`);}
+function contactFieldEditorHTML({label,value,multi=false,maxLength=0,saveAction,clearAction='',saveLabel='保存'}){
+  const field=multi?`<textarea id="contact_field_value" aria-label="${esc(label)}" rows="5">${esc(value)}</textarea>`:`<input id="contact_field_value" aria-label="${esc(label)}" value="${esc(value)}" placeholder="填写${esc(label)}"${maxLength?' maxlength="'+maxLength+'"':''}>`;
+  return `<h3>${esc(label)}</h3><div class="field">${field}</div><div class="btns"><button type="button" class="btn g" onclick="closeModal()">取消</button>${clearAction?`<button type="button" class="btn g" onclick="${clearAction}">清除备注</button>`:''}<button type="button" class="btn p" onclick="${saveAction}">${esc(saveLabel)}</button></div>`;
+}
+function contactFieldEdit(id,key,label){
+  const c=getC(id),allowed=['remark','phone','tags','note','signature'];
+  if(!c||!allowed.includes(key))return;
+  openModal(contactFieldEditorHTML({label,value:contactInfoValue(c,key),multi:key==='note',saveAction:`contactFieldSave('${id}','${key}')`}));
+}
 function contactFieldSave(id,key){const c=getC(id),el=$('#contact_field_value');if(!c||!el)return;const v=el.value.trim();if(key==='tags')c.tags=v.split(/[、,，]/).map(x=>x.trim()).filter(Boolean).slice(0,12);else c[key]=v;save();closeModal();render();toast('已保存');}
 function contactPhotosOpen(id){const c=getC(id);if(!c)return;c.profilePhotos=Array.isArray(c.profilePhotos)?c.profilePhotos:[];openModal(`<h3>朋友照片</h3><div class="wx-contact-photo-grid">${c.profilePhotos.length?c.profilePhotos.map((im,i)=>`<button style="position:relative" onclick="viewImg('${im}')"><img src="${im}" alt="照片 ${i+1}"><span role="button" aria-label="删除照片 ${i+1}" onclick="event.stopPropagation();contactPhotoDel('${id}',${i})" style="position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.62);color:#fff;font-size:13px;line-height:24px;text-align:center">✕</span></button>`).join(''):'<div class="empty">还没有添加照片</div>'}</div><button class="btn p" style="margin-top:12px" onclick="contactPhotoAdd('${id}')">添加照片</button><button class="btn g" style="margin-top:8px" onclick="closeModal()">完成</button>`);}
 /* CONTACT_PHOTO_DEL_V1（2026-10-18 她发现朋友资料里的照片删不掉）：每张右上角一个 ✕，确认后删掉这一张 */

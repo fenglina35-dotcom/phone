@@ -59,7 +59,7 @@ async function refreshMoments(){const pool=S.contacts.filter(c=>!c.deleted&&!c.b
 function openModal(html){
   if(typeof chatDrawingRelease==='function')chatDrawingRelease();
   const m=$('#modal'),p=cur().p,host=document.fullscreenElement;
-  const wxPages=['wechat','chat','chatDetails','contactInfo','friendInfo','contactSettings','roleMoments','roleMomentDetail','roleFeatures','newfriends','wxonlychat','wxgroups','wxlabels','wxgroupcreate','contactEdit','wxprofile','wxqr','wxscan','wxsearch','wxservices','wxsmarthome','wxwallet','wxchange','wxbank','wxfamily','wxbills','wxsupport','wxfavorites','wxalbum','wxemoji','wxsettings','wxaccounts','wxsteps'];
+  const wxPages=['accountchat','accountfriendinfo','wechat','chat','chatDetails','contactInfo','friendInfo','contactSettings','roleMoments','roleMomentDetail','roleFeatures','newfriends','wxonlychat','wxgroups','wxlabels','wxgroupcreate','contactEdit','wxprofile','wxqr','wxscan','wxsearch','wxservices','wxsmarthome','wxwallet','wxchange','wxbank','wxfamily','wxbills','wxsupport','wxfavorites','wxalbum','wxemoji','wxsettings','wxaccounts','wxsteps'];
   if(!m._home)m._home=m.parentNode;
   if(document.body.classList.contains('cin-theater-open')&&host&&!host.contains(m))host.appendChild(m);
   m.classList.toggle('wxmodal-light',S.me.wxTheme==='white'&&wxPages.includes(p));

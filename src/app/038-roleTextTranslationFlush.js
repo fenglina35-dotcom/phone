@@ -180,14 +180,19 @@ function payCard(kind,m,me,cid){const done=m.received;
   const refunded=!!(m.refunded||m.declined),opened=done||refunded,status=refunded?(me?'已被退还':'已退还'):done?(me?'已被领取':'已领取'):'';
   return rpCardHTML({me,opened,note:m.note,status,click:`redpOpen('role','${cid||''}','${m.id}')`});}
 function transferMessageFind(cid,mid){
+  if(String(cid||'').startsWith('account:')){
+    const peer=cid.slice('account:'.length),message=accountFriendResolvePayment(peer,mid,'transfer');
+    return message?{cid,m:{...message,role:message.from===actId()?'user':'assistant'}}:null;
+  }
   if(String(cid||'').indexOf(PF_CID_PREFIX)===0){const hit=pfTransferFind(String(cid).slice(PF_CID_PREFIX.length),mid);
     const view=hit&&pfTransferView(hit.m);return view?{cid:PF_CID_PREFIX+hit.fid,m:view}:null;}
   const list=cid?msgs(cid):[];let m=list.find(x=>x&&x.id===mid&&x.type==='transfer');if(m)return{cid,m};for(const id in S.messages){const rows=Array.isArray(S.messages[id])?S.messages[id]:[],hit=rows.find(x=>x&&x.id===mid&&x.type==='transfer');if(hit)return{cid:id.split('#')[0],m:hit};}return null;}
 function transferDateTime(ts){const p=roleTimeParts(+ts||Date.now());return p.year+'年'+String(p.month).padStart(2,'0')+'月'+String(p.day).padStart(2,'0')+'日 '+String(p.hour).padStart(2,'0')+':'+String(p.minute).padStart(2,'0')+':'+String(p.second).padStart(2,'0');}
-function openTransferDetail(cid,mid){const hit=transferMessageFind(cid,mid);if(!hit)return toast('这笔转账记录不存在');const box=$('#chatbg')||$('#pfchatbg');go('transferDetail',{id:hit.cid,mid,chatTop:box?box.scrollTop:null});}
-function transferDetailBack(){const page=cur(),top=page&&page.chatTop;back();if(top!=null)requestAnimationFrame(()=>{const box=$('#chatbg')||$('#pfchatbg');if(box)box.scrollTop=top;});}
+function openTransferDetail(cid,mid){const hit=transferMessageFind(cid,mid);if(!hit)return toast('这笔转账记录不存在');const box=$('#chatbg')||$('#pfchatbg')||$('#accountFriendLog');go('transferDetail',{id:hit.cid,mid,chatTop:box?box.scrollTop:null});}
+function transferDetailBack(){const page=cur(),top=page&&page.chatTop;back();if(top!=null)requestAnimationFrame(()=>{const box=$('#chatbg')||$('#pfchatbg')||$('#accountFriendLog');if(box)box.scrollTop=top;});}
 function transferCounterpartyReaction(cid,m,action){const c=getC(cid);if(!c||c.blocked||c.deleted||!m)return false;const amount=(+m.amount||0).toFixed(2),memo=String(m.note||'').trim(),received=action==='receive',kind=received?'你发出的转账被收款':'你发出的转账被退还',detail=received?S.me.name+'刚在你之前转给ta的 ¥'+amount+' 转账详情页亲手点击了【收款】，这笔钱已经由ta收下。':S.me.name+'刚在你之前转给ta的 ¥'+amount+' 转账详情页亲手点击了【退还】，这笔钱已经原路退回给你；是ta退还你的转账，不是你退还ta的钱。';return scheduleFeatureReply(cid,featureEventNote(kind,detail+(memo?'这笔转账原本的备注是「'+memo.slice(0,80)+'」。':'')+'你现在明确知道这个结果。请结合你发起这笔转账的真实原因、最近聊天、你本人性格和你们当前关系，自然发消息反应；可以在意、追问、解释、开心、失落、调侃或接受，但不要像支付通知，不要复述金额流水，也不要声称不知道。这个动作已经完成，不能再输出 [收款] 或 [拒收] 标签。'),120);}
 function transferDetailAction(cid,mid,action){
+  if(String(cid||'').startsWith('account:'))return accountFriendSettlePayment(cid.slice('account:'.length),mid,'transfer',action);
   if(String(cid||'').indexOf(PF_CID_PREFIX)===0)return pfTransferDetailAction(String(cid).slice(PF_CID_PREFIX.length),mid,action);
   const hit=transferMessageFind(cid,mid),m=hit&&hit.m;if(!m||m.role==='user'||m._transferReceipt||transferState(m)!=='pending'||(m._hisPaymentId&&!hisPaymentCanReceive(m)))return;const now=Date.now();m.transferAt=+m.transferAt||+m.time||now;if(action==='receive'){m.received=true;m.payState='received';m.receivedAt=now;if(m._hisPaymentId)hisPaymentSettle(hisPaymentFind(m),'received');if(!m._walletSettled){m._walletSettled=true;const c=getC(hit.cid),name=c&&(c.remark||c.name)||'对方';addBill('in',+m.amount||0,'收到 '+name+' 的转账');}transferReceiptEnsure(hit.cid,m,'user','receive',now);msgs(hit.cid).push({role:'user',type:'sys',content:'你收下了这笔转账 ¥'+(+m.amount||0).toFixed(2),_silent:true,time:now,id:uid()});save();render();transferCounterpartyReaction(hit.cid,m,'receive');return;}if(action==='refund'){m.declined=true;m.refunded=true;m.payState='refunded';m.refundedAt=now;if(m._hisPaymentId)hisPaymentSettle(hisPaymentFind(m),'refunded');transferReceiptEnsure(hit.cid,m,'user','refund',now);msgs(hit.cid).push({role:'user',type:'sys',content:'你退还了这笔转账 ¥'+(+m.amount||0).toFixed(2),_silent:true,time:now,id:uid()});save();render();transferCounterpartyReaction(hit.cid,m,'refund');}}
 /* TRANSFER_NOTE_DETAIL_V1（2026-10-30 她要求）：角色转账附带的话在气泡里显示不全，详情页也没有；在收款时间下面加一行「附言」，完整显示。 */
@@ -209,7 +214,15 @@ function rpSysHTML(text){const t=String(text||''),i=t.lastIndexOf('红包'),head
 // 群里的转账也用角色那张真卡片的样子（群转账没有退还，所以点了直接收）
 function groupTransferCardHTML(o){o=o||{};const st=o.received?'received':'pending',amount=(+o.amount||0).toFixed(2),memo=String(o.note||'').trim(),to=o.toName?'转账给'+o.toName:'',done=o.received?(o.me||to?(to?to+' · 已收款':'已被接收'):'已收款'):'',copy=done?(memo&&!to?done+' · '+memo:done):(to?(memo?to+' · '+memo:to):(memo||(o.me?'你发起了一笔转账':'请收款')));
   return `<div class="wx-transfer-card ${o.me?'outgoing':'incoming'} state-${st}" role="button" tabindex="0" aria-label="转账 ¥${amount}，${esc(copy)}"${o.click?` onclick="event.stopPropagation();${o.click}"`:''}><div class="wx-transfer-main"><span class="wx-transfer-glyph">${transferGlyph(st)}</span><span class="wx-transfer-copy"><b>¥${amount}</b><em>${esc(copy)}</em></span></div><div class="wx-transfer-foot">转账</div></div>`;}
-function rpResolve(scope,key,mid){if(scope==='his'){const [cid,fid]=hisPayParts(key);if(!hisChatAllowed(cid,fid))return null;const m=hisPayMessage(cid,fid,mid),c=getC(cid);if(!m)return null;return {scope,key,mid,m,me:true,amount:+m.amount||0,note:m.note||RP_DEFAULT_NOTE,received:!!m.received,refunded:!!m.refunded,senderName:c.name,avatarHTML:av(c.avatar,'wx-rp-av'),receiverName:fid==='__me'?(S.me.name||'你'):hisWxData(cid).friends.find(f=>f.id===fid).name,group:false};}
+function rpResolve(scope,key,mid){
+  if(scope==='account'){
+    const m=accountFriendResolvePayment(key,mid,'redpacket'),profile=accountFriendProfile(key);
+    if(!m||!profile)return null;
+    const me=m.from===actId(),name=accountFriendName(key,accountFriendChat(key));
+    return {scope,key,mid,m,me,amount:m.amount,note:m.note||RP_DEFAULT_NOTE,received:!!m.received,refunded:!!m.refunded,
+      senderName:me?S.me.name:name,receiverName:me?name:'你',avatarHTML:av(me?S.me.avatar:profile.avatar,'wx-rp-av'),group:false,at:m.receivedAt||0};
+  }
+  if(scope==='his'){const [cid,fid]=hisPayParts(key);if(!hisChatAllowed(cid,fid))return null;const m=hisPayMessage(cid,fid,mid),c=getC(cid);if(!m)return null;return {scope,key,mid,m,me:true,amount:+m.amount||0,note:m.note||RP_DEFAULT_NOTE,received:!!m.received,refunded:!!m.refunded,senderName:c.name,avatarHTML:av(c.avatar,'wx-rp-av'),receiverName:fid==='__me'?(S.me.name||'你'):hisWxData(cid).friends.find(f=>f.id===fid).name,group:false};}
   if(scope==='role'){let cid=key,m=cid?(msgs(cid)||[]).find(x=>x&&x.id===mid):null;
     if(!m)for(const id in S.messages){const rows=Array.isArray(S.messages[id])?S.messages[id]:[],hit=rows.find(x=>x&&x.id===mid);if(hit){m=hit;cid=id.split('#')[0];break;}}
     if(!m||m.type!=='redpacket')return null;const c=getC(cid),me=m.role==='user',roleName=c?(c.remark||c.name):'对方';
@@ -245,6 +258,7 @@ function redpOpen(scope,key,mid){const r=rpResolve(scope,key,mid);if(!r){toast('
   el.addEventListener('click',e=>{if(e.target===el)rpOverlayClose();});rpOverlayHost().appendChild(el);}
 function rpReceive(scope,key,mid){const r=rpResolve(scope,key,mid);if(!r||(r.me&&scope!=='group'&&!r.lucky)||r.received||r.refunded)return false;
   if(r.lucky)return pfRpGrab(mid);
+  if(scope==='account')return accountFriendSettlePayment(key,mid,'redpacket','receive');
   if(scope==='role'){receivePay(mid,true);return true;}
   if(scope==='pf'){pfReceivePay(mid,true);return true;}
   if(scope==='group'){gGrab(key,mid,true);return true;}
@@ -268,7 +282,13 @@ function paySendOpen(kind,scope,id){const p=$('#panel');if(p)p.classList.remove(
 function paySendState(c,kind){if(!_paySend||_paySend.kind!==kind||_paySend.scope!==c.scope||_paySend.id!==String(c.id))_paySend={kind,scope:c.scope,id:String(c.id),amount:'',note:''};return _paySend;}
 function payAmountClean(v){v=String(v||'').replace(/[^\d.]/g,'');const i=v.indexOf('.');if(i>=0)v=v.slice(0,i+1)+v.slice(i+1).replace(/\./g,'');const parts=v.split('.');let a=(parts[0]||'').replace(/^0+(?=\d)/,'').slice(0,6);if(parts.length>1)return (a||'0')+'.'+parts[1].slice(0,2);return a;}
 function payNameMask(name){const ch=[...String(name||'').trim()];if(!ch.length)return '';return '*'.repeat(Math.max(1,Math.min(2,ch.length-1)))+ch[ch.length-1];}
-function payTarget(scope,id){if(scope==='his'){const [cid,fid]=hisPayParts(id);if(!hisChatAllowed(cid,fid))return null;const f=fid==='__me'?{name:S.me.name,avatar:S.me.avatar}:hisWxData(cid).friends.find(f=>f.id===fid);return {name:f.name||'我',mask:payNameMask(f.name),sub:'',avatarHTML:fid==='__me'?av(f.avatar,'wx-tfs-av'):hisWxFriendAvatar(f,44)};}
+function payTarget(scope,id){
+  if(scope==='account'){
+    const chat=accountFriendChat(id),profile=accountFriendProfile(id);
+    if(!chat||!profile)return null;
+    return {name:accountFriendName(id,chat),mask:payNameMask(profile.name),sub:'微信号：'+profile.wxid,avatarHTML:av(profile.avatar,'wx-tfs-av')};
+  }
+  if(scope==='his'){const [cid,fid]=hisPayParts(id);if(!hisChatAllowed(cid,fid))return null;const f=fid==='__me'?{name:S.me.name,avatar:S.me.avatar}:hisWxData(cid).friends.find(f=>f.id===fid);return {name:f.name||'我',mask:payNameMask(f.name),sub:'',avatarHTML:fid==='__me'?av(f.avatar,'wx-tfs-av'):hisWxFriendAvatar(f,44)};}
   if(scope==='role'){const c=getC(id);if(!c)return null;const nm=c.remark||c.name||'';return {name:nm,mask:payNameMask(c.name||nm),sub:c.wxid?'微信号：'+c.wxid:'',avatarHTML:av(c.avatar,'wx-tfs-av')};}
   if(scope==='pf'){const f=phoneFriendById(id)||{phone_id:id,display_name:id},nm=pfFriendDisplayName(f)||String(id);return {name:nm,mask:payNameMask(phoneFriendName(f)||nm),sub:'微信号：'+String(id).toUpperCase(),avatarHTML:pfAvatarHTML(f,'wx-tfs-av')};}
   if(scope==='pfg'){const g=pfGroupById(id)||{name:'小手机群聊'};return {name:pfGroupDisplayName(g),mask:'',sub:'群聊',avatarHTML:av(g.avatar||'👥','wx-tfs-av')};}
@@ -306,6 +326,7 @@ function tfNoteSave(){const s=_paySend,i=$('#tfsNoteIn');if(s&&i)s.note=String(i
 function paySendSubmit(){const s=_paySend;if(!s)return;const amt=Math.round((+s.amount||0)*100)/100;if(!(amt>0)){toast('填金额呀');return;}if(s.scope==='his'){hisPaySendSubmit(s,amt);return;}if(amt>S.me.balance){toast('余额不够啦（去钱包看看）');return;}
   const red=s.kind==='red',note=String(s.note||'').trim(),type=red?'redpacket':'transfer';
   if(s.scope==='role'){const c=getC(s.id);if(!c)return;_paySend=null;addBill('out',amt,(red?'发红包给':'转账给')+(c.remark||c.name));if(!red)adjMood(s.id,6);pushMsg(s.id,{role:'user',type,amount:amt,note,received:false,id:uid()});back();scheduleReply(s.id);return;}
+  if(s.scope==='account'){accountFriendSendPayment(s,amt,note);return;}
   if(s.scope==='pf'){const f=phoneFriendById(s.id)||{display_name:s.id},nm=pfFriendDisplayName(f);_paySend=null;back();sendPhoneFriendBody(s.id,pfCardBody(type,amt,note),{bill:{amount:amt,note:(red?'发红包给':'转账给')+nm,refundName:nm}});return;}
   if(s.scope==='pfg'){_paySend=null;back();sendPhoneFriendGroupBody(s.id,pfCardBody(type,amt,note),{bill:{amount:amt,note:'小手机群里'+(red?'发红包':'转账'),refundName:'小手机群转账'}});return;}
   if(s.scope==='gm'){const [gid,cid]=groupPayParts(s.id),g=S.groups.find(x=>x.id===gid);if(!g||!g.members.includes(cid)){toast('ta已经不在群里了');return;}const nm=gnm(g,cid);_paySend=null;addBill('out',amt,'群里转账给'+nm);

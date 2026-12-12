@@ -40,6 +40,7 @@ function accountFriendUnread(chat){
 function accountFriendOpen(peer){
   const chat=accountFriendChat(peer);
   if(!chat)return;
+  accountFriendExpirePayments();
   chat.read[actId()]=chat.messages.length;
   wxChatRestore('account:'+peer);
   save();
@@ -65,51 +66,216 @@ function renderAccountFriendInfo(page){
 function accountFriendEditRemark(){
   const page=cur(),chat=page.p==='accountfriendinfo'&&page.owner===actId()&&accountFriendChat(page.id);
   if(!chat)return;
-  const profile=accountFriendProfile(page.id),remark=chat.remarks[actId()]||'';
-  openModal('<h3>设置备注</h3><div class="field"><label for="accountFriendRemark">备注</label><input id="accountFriendRemark" maxlength="40" placeholder="'+esc(profile.name)+'" value="'+esc(remark)+'"></div><div class="btns">'+
-    (remark?'<button class="btn g" type="button" onclick="accountFriendSaveRemark(true)">清除备注</button>':'<button class="btn g" type="button" onclick="closeModal()">取消</button>')+
-    '<button class="btn p" type="button" onclick="accountFriendSaveRemark(false)">保存备注</button></div>');
+  const remark=chat.remarks[actId()]||'';
+  openModal(contactFieldEditorHTML({
+    label:'备注',value:remark,maxLength:40,saveLabel:'保存备注',
+    saveAction:'accountFriendSaveRemark(false,this)',
+    clearAction:remark?'accountFriendSaveRemark(true,this)':''
+  }));
 }
-function accountFriendSaveRemark(clear){
-  const page=cur(),field=$('#accountFriendRemark');
-  if(page.p!=='accountfriendinfo'||page.owner!==actId()||!field)return;
+async function accountFriendSaveRemark(clear,button){
+  const page=cur(),field=$('#contact_field_value');
+  if(page.p!=='accountfriendinfo'||page.owner!==actId()||!field||field.readOnly)return;
   const chat=accountFriendChat(page.id);
   if(!chat)return;
-  const value=clear?'':field.value.trim().slice(0,40);
-  if(value)chat.remarks[actId()]=value;
-  else delete chat.remarks[actId()];
-  save();
-  closeModal();
-  render();
+  const owner=page.owner,previous=chat.remarks[owner],value=clear?'':field.value.trim().slice(0,40);
+  field.readOnly=true;
+  const buttons=Array.from(button.closest('.btns').querySelectorAll('button'));
+  buttons.forEach(b=>b.disabled=true);
+  if(value)chat.remarks[owner]=value;
+  else delete chat.remarks[owner];
+  let saved=false;
+  try{saved=await saveNowAsync();}catch(e){console.error('Could not save account friend remark',e);}
+  if(!saved){
+    if(previous)chat.remarks[owner]=previous;
+    else delete chat.remarks[owner];
+    if(field.isConnected){field.readOnly=false;buttons.forEach(b=>b.disabled=false);}
+    toast('备注未保存，请重试');
+    return;
+  }
+  if(cur()===page&&field.isConnected){
+    closeModal();
+    render();
+  }
 }
-function accountFriendSend(event){
-  event.preventDefault();
-  const page=cur(),field=$('#accountFriendInput');
-  if(page.p!=='accountchat'||page.owner!==actId()||!field)return;
-  const chat=accountFriendChat(page.id),text=field.value.trim().slice(0,4000);
-  if(!chat||!text)return;
-  chat.messages.push({id:uid(),from:actId(),time:Date.now(),text});
-  chat.read[actId()]=chat.messages.length;
+function accountFriendRoute(){
+  const page=cur();
+  return page.p==='accountchat'&&page.owner===actId()&&accountFriendChat(page.id)?page:null;
+}
+function accountFriendSend(){
+  const page=accountFriendRoute(),field=$('#accountFriendInput');
+  const text=field&&field.value.trim().slice(0,4000);
+  if(!page||!text)return;
+  const type=groupComposerVoiceOn('accountfriend',renderPageKey(page))?'voice':'text';
   field.value='';
-  _scrollBottomOnce[renderPageKey(page)]=Date.now();
+  chatComposerReflow(field);
+  chatComposerStateSync(field);
+  accountFriendAppend(page.id,{type,text});
+}
+function accountFriendAppend(peer,content){
+  const chat=accountFriendChat(peer);
+  if(!chat)return null;
+  const previous=chat.messages[chat.messages.length-1],message={id:uid(),from:actId(),time:Date.now(),...content};
+  chat.messages.push(message);
+  chat.read[actId()]=chat.messages.length;
+  const page=accountFriendRoute(),log=page&&page.id===peer&&$('#accountFriendLog');
+  if(log){
+    const empty=log.querySelector('.empty');
+    if(empty)empty.remove();
+    log.insertAdjacentHTML('beforeend',accountFriendMessageRow(accountFriendProfile(peer),message,previous));
+    hydrateStoredImageNodes();
+    chatPinBottom(log);
+  }
+  save();
+  return message;
+}
+function accountFriendPreviewText(message){
+  if(message.type==='image')return '[图片]';
+  if(message.type==='sticker')return '[表情]';
+  if(message.type==='voice')return '[语音]';
+  if(message.type==='transfer')return '[转账]';
+  if(message.type==='redpacket')return '[红包]';
+  return message.text||'';
+}
+function accountFriendBubble(profile,message,me,look){
+  const peer=profile.id;
+  if(message.type==='transfer')return payCard('t',message,me,'account:'+peer);
+  if(message.type==='redpacket'){
+    const status=message.refunded?'已退还':message.received?(me?'已被领取':'已领取'):'';
+    return rpCardHTML({me,opened:!!status,note:message.note,status,click:"redpOpen('account','"+peer+"','"+message.id+"')"});
+  }
+  if(message.type==='image')return '<div class="imagemsg" onclick="event.stopPropagation();viewImg(this.dataset.image)" data-image="'+stickerAttr(message.img)+'">'+stickerImageHTML(message.img)+'</div>';
+  if(message.type==='sticker')return '<div class="stickermsg">'+stickerImageHTML(message.img)+(message.meaning?'<div class="stkm">'+esc(message.meaning)+'</div>':'')+(!me?'<button class="minibtn pfcollect" type="button" onclick="event.stopPropagation();accountFriendCollectSticker(\''+message.id+'\')">收藏</button>':'')+'</div>';
+  const voice=message.type==='voice',text=(voice?'◖ )))  ':'')+(message.text||(voice?'语音消息':''));
+  return '<div class="bubble'+(voice?' group-voice-bubble':'')+look.cls+'"'+(look.css?' style="'+look.css+'"':'')+'>'+bubbleIconFor(profile,me)+esc(text).replace(/\n/g,'<br>')+'</div>';
+}
+function accountFriendMessageRow(profile,message,previous){
+  const me=message.from===actId(),style=bubbleCfg(profile);
+  const {meBg,meText}=BUBBLE_PRESETS.gray;
+  const look=me&&style?bubbleLook({bubbleStyle:{...style,meBg,meText}},true):bubbleLook(profile,me);
+  if(me&&!style)look.css='background:'+meBg+';color:'+meText;
+  return chatBoundaryHTML(previous,message)+'<div class="msg '+(me?'me':'them')+'" data-message-id="'+esc(message.id)+'"><span>'+av(me?S.me.avatar:profile.avatar,bubbleAvatarClass(profile,me))+'</span><div class="col">'+accountFriendBubble(profile,message,me,look)+'</div></div>';
+}
+function accountFriendClosePanel(){
+  const panel=$('#accountFriendPanel');
+  if(panel)panel.classList.remove('show');
+}
+function accountFriendDismissKeyboard(){
+  const input=$('#accountFriendInput');
+  if(input&&document.activeElement===input)input.blur();
+}
+function accountFriendSendImage(){
+  const page=accountFriendRoute();
+  if(!page)return;
+  accountFriendClosePanel();
+  pickFile('image/*',async file=>{
+    try{
+      const img=await compress(file,620,.68);
+      if(cur()!==page||page.owner!==actId())return;
+      if(!img)return toast('图片读取失败');
+      accountFriendAppend(page.id,{type:'image',img});
+    }catch(_){toast('图片读取失败');}
+  });
+}
+async function accountFriendSendSticker(index){
+  const page=accountFriendRoute(),sticker=(S.me.stickers||[])[index];
+  if(!page||!sticker)return;
+  const img=await pfStickerImage(sticker);
+  if(cur()!==page||page.owner!==actId())return;
+  if(!img)return toast('这个表情图读不出来');
+  accountFriendClosePanel();
+  accountFriendAppend(page.id,{type:'sticker',img:sticker.img,meaning:sticker.meaning||''});
+}
+function accountFriendCollectSticker(mid){
+  const page=accountFriendRoute(),message=page&&accountFriendChat(page.id).messages.find(m=>m.id===mid);
+  if(!message||message.type!=='sticker')return;
+  const stickers=S.me.stickers||(S.me.stickers=[]);
+  if(stickers.some(s=>s.img===message.img))return toast('这个表情已经收藏了');
+  stickers.push({img:message.img,meaning:message.meaning||''});
+  save();
+  toast('已收藏表情');
+}
+function accountFriendPayOpen(kind){
+  const page=accountFriendRoute();
+  if(!page)return;
+  accountFriendClosePanel();
+  paySendOpen(kind,'account',page.id);
+  _paySend.owner=page.owner;
+}
+function accountFriendSendPayment(state,amount,note){
+  const page=cur(),chat=state.owner===actId()&&page.scope==='account'&&page.id===state.id&&accountFriendChat(state.id);
+  if(!chat||!Number.isFinite(amount)||amount<=0||amount>S.me.balance)return false;
+  const type=state.kind==='red'?'redpacket':'transfer',name=accountFriendName(state.id,chat);
+  accountFriendAppend(state.id,{type,amount,note});
+  addBill('out',amount,(type==='redpacket'?'发红包给':'转账给')+name);
+  syncActiveAccount();
+  _paySend=null;
+  back();
+  return true;
+}
+function accountFriendPaymentFind(peer,mid,type){
+  const chat=accountFriendChat(peer);
+  return chat&&chat.messages.find(m=>m.id===mid&&m.type===type)||null;
+}
+function accountFriendRefundPayment(message,description){
+  message.refunded=true;
+  message.refundedAt=Date.now();
+  if(message.from===actId()){
+    addBill('in',message.amount,description);
+    syncActiveAccount();
+    return;
+  }
+  const sender=accountFriendProfile(message.from);
+  if(!sender)return;
+  (sender.bills||(sender.bills=[])).push({id:uid(),type:'in',amount:message.amount,note:description,ts:message.refundedAt,time:northLocaleDate(message.refundedAt,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})});
+  sender.balance=+(Number(sender.balance||0)+message.amount).toFixed(2);
+  save();
+}
+function accountFriendPaymentPending(m){
+  return Number.isFinite(m.amount)&&m.amount>0&&(m.type==='transfer'||m.type==='redpacket')&&!m.received&&!m.refunded;
+}
+function accountFriendExpirePayments(){
+  const store=accountFriendStore(false);
+  if(!store)return;
+  const now=Date.now(),mine=actId();
+  for(const [key,chat] of Object.entries(store)){
+    if(!key.split(':').includes(mine))continue;
+    for(const m of chat.messages){
+      if(accountFriendPaymentPending(m)&&now-m.time>=86400000)
+        accountFriendRefundPayment(m,m.type==='transfer'?'转账超时退还':'红包未领取退还');
+    }
+  }
+}
+function accountFriendResolvePayment(peer,mid,type){
+  accountFriendExpirePayments();
+  return accountFriendPaymentFind(peer,mid,type);
+}
+function accountFriendSettlePayment(peer,mid,type,action){
+  const m=accountFriendResolvePayment(peer,mid,type);
+  if(!m||m.from!==peer||!accountFriendPaymentPending(m))return false;
+  if(action==='refund')accountFriendRefundPayment(m,'对方退还转账');
+  else if(action==='receive'){
+    m.received=true;
+    m.receivedAt=Date.now();
+    addBill('in',m.amount,(type==='redpacket'?'领取':'收到')+accountFriendName(peer,accountFriendChat(peer))+(type==='redpacket'?'的红包':'的转账'));
+    syncActiveAccount();
+  }else return false;
+  if(type==='transfer'){
+    const receipt={id:uid(),from:actId(),time:Date.now(),type,amount:m.amount,note:m.note,transferAt:m.time,_transferReceipt:true,received:!!m.received,receivedAt:m.receivedAt,refunded:!!m.refunded,refundedAt:m.refundedAt};
+    accountFriendChat(peer).messages.push(receipt);
+  }
   save();
   render();
-  const input=$('#accountFriendInput');
-  if(input)input.focus();
+  return true;
 }
 function renderAccountFriendChat(page){
   const chat=page.owner===actId()&&accountFriendChat(page.id),profile=accountFriendProfile(page.id);
   if(!chat||!profile)return wxDirectoryNav('聊天')+'<div class="empty">这个联系人已不可用</div>';
-  const mine=actId(),messages=chat.messages;
-  let body='';
-  messages.forEach((m,i)=>{
-    const me=m.from===mine;
-    const look=bubbleLook(profile,me);
-    body+=chatBoundaryHTML(i?messages[i-1]:null,m)+'<div class="msg '+(me?'me':'them')+'" data-message-id="'+esc(m.id)+'"><span>'+av(me?S.me.avatar:profile.avatar,bubbleAvatarClass(profile,me))+'</span><div class="col"><div class="bubble'+look.cls+'"'+(look.css?' style="'+look.css+'"':'')+'>'+esc(m.text).replace(/\n/g,'<br>')+'</div></div></div>';
-  });
+  const body=chat.messages.map((message,i)=>accountFriendMessageRow(profile,message,chat.messages[i-1])).join('');
   return '<div class="nav chat-glass-nav"><button type="button" class="l" style="border:0;background:none;padding:0" aria-label="返回" onclick="back()">‹</button><span class="t"><b>'+esc(accountFriendName(page.id,chat))+'</b></span><button type="button" class="r" style="border:0;background:none;padding:0" aria-label="聊天详情" onclick="accountFriendOpenProfile(\''+page.id+'\')">⋯</button></div>'+
-    '<div class="chatbg" id="accountFriendLog">'+(body||'<div class="empty">你们已经是好友了</div>')+'</div>'+
-    '<form class="inputbar chat-inputbar" onsubmit="accountFriendSend(event)"><textarea id="accountFriendInput" aria-label="消息" rows="1" maxlength="4000" placeholder="发消息…" oninput="chatComposerReflow(this)" onkeydown="if(event.key===\'Enter\'&&!event.isComposing&&event.keyCode!==229&&!event.shiftKey)accountFriendSend(event)"></textarea><button class="send" type="submit">发送</button></form>';
+    '<div class="chatbg" id="accountFriendLog" onclick="accountFriendDismissKeyboard()">'+(body||'<div class="empty">你们已经是好友了</div>')+'</div>'+
+    groupComposerHTML('accountfriend',renderPageKey(page),'accountFriendInput','发消息…','accountFriendSend()','accountFriendPanel')+
+    pfPanelHTML(page.id,{panelId:'accountFriendPanel',image:'accountFriendSendImage()',transfer:"accountFriendPayOpen('transfer')",redpacket:"accountFriendPayOpen('red')",sticker:i=>'accountFriendSendSticker('+i+')'});
 }
 function accountFriendSearchCards(query){
   const needle=String(query||'').trim().toLowerCase();
@@ -228,7 +394,7 @@ function accountRoleWechatOpen(){if(!isMain()){toast('请先切回主号');retur
 function switchAccount(aid){initAccounts();if(aid===actId()){closeModal();return;}const previousAid=actId();syncActiveAccount();const t=(S.me.accounts||[]).find(a=>a.id===aid);if(!t){toast('这个小号数据坏了，已自动整理一次');initAccounts();accountMgr();return;}
   S.me.active=aid;S.me.name=t.name;S.me.wxid=t.wxid;S.me.avatar=t.avatar;S.me.persona=t.persona||'';S.me.signature=t.signature||'';S.me.city=t.city||'';
   S.me.age=t.age||18;S.me.adultConsent=t.adultConsent!==false;
-  if(t.balance==null)t.balance=(aid==='main'?0:188);if(!t.bills)t.bills=[];S.me.balance=t.balance;S.me.bills=t.bills;
+  if(t.balance==null)t.balance=(aid==='main'?0:188);if(!t.bills)t.bills=[];S.me.balance=t.balance;S.me.bills=t.bills;accountFriendExpirePayments();
   syncBlocks();if(aid==='main')captureAltReportEvents(previousAid);save();closeModal();wxTab='chats';render();toast('已切换到「'+t.name+'」');
   if(aid==='main'){if(!triggerAltReports())resumeAccountReplies(aid);}else resumeAccountReplies(aid);}
 function altReportSnapshot(cid,onlyAid){let latest=null;Object.keys(S.messages).forEach(k=>{if(k.indexOf(cid+'#')!==0)return;const aid=k.slice((cid+'#').length);if(aid==='main'||onlyAid&&aid!==onlyAid)return;const acc=(S.me.accounts||[]).find(a=>a.id===aid);if(!acc)return;const arr=(S.messages[k]||[]).filter(m=>m&&m.type!=='sys'&&(m.role==='user'||m.role==='assistant')&&m.time);if(!arr.length)return;const lm=arr[arr.length-1];if(latest&&latest.time>=lm.time)return;const incoming=[...arr].reverse().find(m=>m.role==='user'),reply=[...arr].reverse().find(m=>m.role==='assistant');latest={aid,time:+lm.time,who:acc.name,incoming:incoming?altReportCleanText(incoming.content||msgToText(incoming),72):'',reply:reply?altReportCleanText(reply.content||msgToText(reply),72):'',recent:arr.slice(-5).map(m=>(m.role==='user'?acc.name:'我')+'：'+altReportCleanText(m.content||msgToText(m),42)).join('；')};});return latest;}
@@ -267,7 +433,13 @@ async function delAccount(id){if(id==='main')return;if(!await uiConfirm('删除�
   if(actId()===id)switchAccount('main');
   S.me.accounts=(S.me.accounts||[]).filter(a=>a.id!==id);
   const accountChats=accountFriendStore(false);
-  if(accountChats)Object.keys(accountChats).filter(key=>key.split(':').includes(id)).forEach(key=>{delete accountChats[key];});
+  if(accountChats)for(const [key,chat] of Object.entries(accountChats)){
+    if(!key.split(':').includes(id))continue;
+    for(const m of chat.messages){
+      if(m.from!==id&&accountFriendPaymentPending(m))accountFriendRefundPayment(m,'好友账号删除，未领取款项已退还');
+    }
+    delete accountChats[key];
+  }
   Object.keys(S.messages).forEach(k=>{if(k.endsWith('#'+id))delete S.messages[k];});
   S.contacts.forEach(c=>{if(c._dailyEventLedgers)delete c._dailyEventLedgers[id];if(c._blk)delete c._blk[id];if(c._added)delete c._added[id];if(c._friendMeta)delete c._friendMeta[id];if(c._accountMemory)delete c._accountMemory[id];if(c._accountSummaries)delete c._accountSummaries[id];if(c._accountSummaryState)delete c._accountSummaryState[id];if(c._memoryMeta)delete c._memoryMeta[id];if(c._memoryConflicts)delete c._memoryConflicts[id];if(c._memoryLastPick)delete c._memoryLastPick[id];});
   save();accountMgr();}
@@ -327,7 +499,7 @@ function myActivity(exceptId,since){let s='';since=since||0;
   if(_dates.length)s+='·她的线下约会记录：'+_dates.slice(0,3).join('；')+'\n';
   return s||'（手机上没什么新动静）';}
 let _walSel=null;
-function openWallet(){S.me.bills.forEach(b=>{if(!b.id)b.id=uid();});const sel=_walSel;
+function openWallet(){accountFriendExpirePayments();S.me.bills.forEach(b=>{if(!b.id)b.id=uid();});const sel=_walSel;
   openModal(`<h3>钱包</h3>
   <div class="wallet" style="margin:0 0 14px"><div class="lb">零钱余额</div><div class="ba">¥ ${(+S.me.balance).toFixed(2)}</div></div>
   ${(S.couple&&S.couple.walletAuth)?`<div class="hint" style="margin-bottom:10px;color:#feca57">💰 钱包已交给 ${esc((getC(S.couple.cid)||{}).remark||(getC(S.couple.cid)||{}).name||'ta')} 管，你不能自己改余额了（防作弊）。没钱就去求ta给你打钱。${S.couple.cardFrozen?'<br>💳 你的亲属卡正被冻结，求ta解冻才能买东西。':''}</div>`:`<div class="field"><label>修改余额</label><div class="avline"><input id="bal" type="number" value="${(+S.me.balance).toFixed(2)}"><button class="minibtn" onclick="S.me.balance=+$('#bal').value||0;save();openWallet()">改</button></div></div>`}

@@ -399,14 +399,38 @@ let _chatRenderExtra={};
 function showOlderChat(id){_chatRenderExtra[id]=(_chatRenderExtra[id]||0)+CHAT_RENDER_LIMIT;render();}
 function cohabWechatNavBadge(c){const d=cohabWechatState(c);return d?`<button type="button" class="cohab-wx-state phase-${d.phase}" data-cohab-action="enter" data-cohab-cid="${esc(c.id)}" onclick="return cohabActionTap(this)" aria-label="共同生活当前状态：${esc(cohabStatusLabel(d))}"><i></i>${esc(cohabStatusLabel(d))}</button>`:'';}
 function chatVoiceButtonIcon(){return `<svg class="chat-voice-svg" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.9"></circle><path class="chat-voice-seed" d="M7.5 14l3.4-3v6z"></path><path d="M11.8 11.1c2 1.5 2 4.3 0 5.8M14.7 9.2c3.5 2.6 3.5 7 0 9.6M17.4 7.3c5 3.8 5 9.6 0 13.4"></path></svg>`;}
+function chatTextFieldHTML(id,placeholder,disabled,attributes=''){
+  return '<textarea id="'+id+'" rows="1" placeholder="'+esc(placeholder)+'"'+(disabled?' disabled':'')+attributes+'></textarea>';
+}
 function chatEmojiButtonIcon(){return `<svg class="chat-emoji-svg" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.9"></circle><circle class="chat-emoji-eye" cx="10.2" cy="11.5" r="1.25"></circle><circle class="chat-emoji-eye" cx="17.8" cy="11.5" r="1.25"></circle><path class="chat-emoji-mouth" d="M9.2 16.5h9.6c0 3.8-1.9 5.8-4.8 5.8s-4.8-2-4.8-5.8z"></path></svg>`;}
 const _groupComposerVoice=Object.create(null);
 function groupComposerKey(scope,id){return scope+':'+id;}
 function groupComposerVoiceOn(scope,id){return !!_groupComposerVoice[groupComposerKey(scope,id)];}
-function groupComposerHTML(scope,id,inputId,placeholder,sendAction,panelId){const voice=groupComposerVoiceOn(scope,id);return `<div class="inputbar chat-inputbar group-chat-inputbar${voice?' voice-on':''}"><button type="button" class="chat-composer-icon chat-voice-toggle" aria-label="切换语音输入" onclick="groupComposerVoiceToggle('${scope}','${id}','${inputId}')">${chatVoiceButtonIcon()}</button><textarea id="${inputId}" rows="1" placeholder="${voice?'输入文字，发送为语音条…':placeholder}"></textarea><button type="button" class="chat-composer-icon chat-emoji-toggle" aria-label="打开表情" onclick="groupComposerPanelToggle('${panelId}','emoji')">${chatEmojiButtonIcon()}</button><button type="button" class="chat-composer-icon chat-function-toggle" aria-label="打开更多功能" onclick="groupComposerPanelToggle('${panelId}','fn')"><span aria-hidden="true"></span></button><button type="button" class="send chat-send" onclick="${sendAction}">${voice?'发语音':'发送'}</button></div>`;}
-function groupComposerVoiceToggle(scope,id,inputId){const key=groupComposerKey(scope,id),on=!_groupComposerVoice[key];_groupComposerVoice[key]=on;const ta=$('#'+inputId),bar=ta&&ta.closest('.chat-inputbar'),send=bar&&bar.querySelector('.chat-send');if(bar)bar.classList.toggle('voice-on',on);if(ta)ta.placeholder=on?'输入文字，发送为语音条…':(scope==='pffriend'?'发消息…':scope==='pfgroup'?'发群消息…':'群里说点啥…');if(send)send.textContent=on?'发语音':'发送';if(ta){chatComposerStateSync(ta);ta.focus();}}
+function groupComposerHTML(scope,id,inputId,placeholder,sendAction,panelId){const local=scope==='accountfriend';const voice=groupComposerVoiceOn(scope,id);return `<div class="inputbar chat-inputbar group-chat-inputbar${voice?' voice-on':''}"><button type="button" class="chat-composer-icon chat-voice-toggle" aria-label="切换语音输入" onclick="groupComposerVoiceToggle('${scope}','${id}','${inputId}')">${chatVoiceButtonIcon()}</button>${chatTextFieldHTML(inputId,voice?'输入文字，发送为语音条…':placeholder,false,local?' aria-label="消息" maxlength="4000"':'')}<button type="button" class="chat-composer-icon chat-emoji-toggle" aria-label="打开表情" onclick="groupComposerPanelToggle('${panelId}','emoji')">${chatEmojiButtonIcon()}</button><button type="button" class="chat-composer-icon chat-function-toggle" aria-label="打开更多功能" onclick="groupComposerPanelToggle('${panelId}','fn')"><span aria-hidden="true"></span></button><button type="button" class="send chat-send"${local?' onpointerdown="event.preventDefault()"':''} onclick="${sendAction}">${voice?'发语音':'发送'}</button></div>`;}
+function groupComposerVoiceToggle(scope,id,inputId){const key=groupComposerKey(scope,id),on=!_groupComposerVoice[key];_groupComposerVoice[key]=on;const ta=$('#'+inputId),bar=ta&&ta.closest('.chat-inputbar'),send=bar&&bar.querySelector('.chat-send');if(bar)bar.classList.toggle('voice-on',on);if(ta)ta.placeholder=on?'输入文字，发送为语音条…':(scope==='pffriend'?'发消息…':scope==='accountfriend'?'发消息…':scope==='pfgroup'?'发群消息…':'群里说点啥…');if(send)send.textContent=on?'发语音':'发送';if(ta){chatComposerStateSync(ta);ta.focus();}}
 function groupComposerPanelToggle(panelId,page){const p=$('#'+panelId);if(!p)return;const next=page==='emoji'?'emoji':'fn',same=p.classList.contains('show')&&p.dataset.page===next;p.dataset.page=next;p.querySelectorAll('.chat-panel-pane').forEach(x=>x.classList.remove('on'));const pane=p.querySelector(next==='emoji'?'.chat-emoji-pane':'.chat-function-pane');if(pane)pane.classList.add('on');p.classList.toggle('show',!same);if(next==='emoji'&&!same)warmStickerImages(S.me.stickers||[]).catch(()=>{});const ta=p.parentNode&&p.parentNode.querySelector('.group-chat-inputbar textarea');if(ta&&document.activeElement===ta)ta.blur();}
-function afterGroupComposer(c){const id=c.p==='pfgroup'?'pfg_input':c.p==='pfchat'?'pf_input':'ginput',ta=$('#'+id);if(!ta||ta._groupComposerBound)return;ta._groupComposerBound=1;ta.addEventListener('compositionend',function(){chatComposerReflow(this);chatComposerStateSync(this);});ta.addEventListener('input',function(){chatComposerReflow(this);chatComposerStateSync(this);});ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(c.p==='pfgroup')sendPhoneFriendGroup(c.gid);else if(c.p==='pfchat')sendPhoneFriend(c.id);else sendGroup(c.id);}});chatComposerStateSync(ta);}
+function afterGroupComposer(c){
+  const id=c.p==='pfgroup'?'pfg_input':c.p==='pfchat'?'pf_input':'ginput';
+  const local=c.p==='accountchat',ta=$('#'+(local?'accountFriendInput':id));
+  if(!ta||ta._groupComposerBound)return;
+  ta._groupComposerBound=1;
+  const update=()=>{chatComposerReflow(ta);chatComposerStateSync(ta);};
+  ta.addEventListener('compositionstart',()=>{ta._groupComposing=true;});
+  ta.addEventListener('compositionend',()=>{ta._groupComposing=false;update();});
+  ta.addEventListener('input',update);
+  ta.addEventListener('keydown',e=>{
+    if(e.isComposing||ta._groupComposing||e.keyCode===229)return;
+    if(local&&e.key==='Escape'){ta.blur();return;}
+    if(e.key!=='Enter'||e.shiftKey)return;
+    e.preventDefault();
+    if(local)accountFriendSend();
+    else if(c.p==='pfgroup')sendPhoneFriendGroup(c.gid);
+    else if(c.p==='pfchat')sendPhoneFriend(c.id);
+    else sendGroup(c.id);
+  });
+  if(local)ta.addEventListener('focus',accountFriendClosePanel);
+  chatComposerStateSync(ta);
+}
 function chatFunctionItem(label,icon,action){return `<button type="button" class="it" onclick="${action}"><span class="b">${svgIc(icon,25,'currentColor')}</span><span>${label}</span></button>`;}
 function chatFunctionPanel(id){const first=[
   chatFunctionItem('相册','image',`cPhoto('${id}')`),chatFunctionItem('图文描述','camera',`cPhotoText('${id}')`),chatFunctionItem('语音通话','phone',`placeCall('${id}','voice')`),chatFunctionItem('视频通话','video',`placeCall('${id}','video')`),
@@ -433,7 +457,7 @@ function renderChat(id){const c=getC(id);if(!c)return '';
     </div>
     ${(_sel&&_sel.id===id)?`<div class="inputbar"><button class="btn g" style="flex:1" onclick="exitSelect()">取消</button>${_sel.mode==='delete'?`<button class="btn d" style="flex:1" onclick="delSelected('${id}')">删除(<span id="fwdcnt">${_sel.ids.length}</span>)</button>`:`<button class="btn" style="flex:1;background:#07c160;color:#fff" onclick="forwardSelected()">转发(<span id="fwdcnt">${_sel.ids.length}</span>)</button>`}</div>`:(S.couple&&S.couple.gags&&S.couple.gags[id])?`<div class="inputbar" style="justify-content:center;color:#fa5151;font-size:13px;padding:16px;text-align:center">ta把你们的聊天锁了，<span onclick="gagAskUnlock()" style="color:inherit;text-decoration:underline;cursor:pointer">去求他解锁</span></div>`:(manualReplySceneOn('wechat')&&!c.blocked?`<div class="manual-reply-row"><button class="manual-reply-chip" ${(replyGenState||visionBusy)?'disabled':''} onclick="manualReply('${id}')">${visionBusy?'正在识图…':replyGenState==='active'?'回复中…':replyGenState==='queued'?'排队中…':'▶ 让ta回'}</button></div>`:'')+qbar+`<div class="inputbar chat-inputbar${_voiceMode?' voice-on':''}">`+`
       <button type="button" class="chat-composer-icon chat-voice-toggle" aria-label="${_voiceMode?'切换键盘输入':'切换语音输入'}" onclick="chatVoiceToggle()">${_voiceMode?chatVoiceKeyboardIcon():chatVoiceButtonIcon()}</button>
-      <textarea id="cinput" rows="1" placeholder="${c.blocked?'已拉黑，发不出去':'发消息…'}" ${c.blocked?'disabled':''}></textarea>${chatVoiceHoldHTML(id,c.blocked)}
+      ${chatTextFieldHTML('cinput',c.blocked?'已拉黑，发不出去':'发消息…',c.blocked)}${chatVoiceHoldHTML(id,c.blocked)}
       <button type="button" class="chat-composer-icon chat-emoji-toggle" aria-label="打开表情" onclick="chatPanelToggle('emoji')">${chatEmojiButtonIcon()}</button>
       <button type="button" class="chat-composer-icon chat-function-toggle" aria-label="打开更多功能" onclick="chatPanelToggle('fn')"><span aria-hidden="true"></span></button>
       <button type="button" class="send chat-send" onclick="sendText('${id}')">${_voiceMode?'发语音':'发送'}</button>

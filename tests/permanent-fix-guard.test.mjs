@@ -2046,13 +2046,19 @@ test('hidden chat preserves contacts/history and separates accounts; new message
 test('local identity friends stay outside model and remote friend delivery',()=>{
  for(const file of [WEB,PRIVATE]){
   const source=read(file);
-  const send=source.slice(source.indexOf('function accountFriendSend('),source.indexOf('function renderAccountFriendChat('));
+  const send=source.slice(source.indexOf('function accountFriendSend('),source.indexOf('function accountFriendPreviewText('));
   assert(source.includes('LOCAL_ACCOUNT_FRIENDS_V1'));
   assert(source.includes("else if(c.p==='accountfriendinfo')html=renderAccountFriendInfo(c)"));
   const remark=source.slice(source.indexOf('function accountFriendEditRemark('),source.indexOf('function accountFriendSend('));
-  assert.match(remark,/accountFriendSaveRemark\(true\).*清除备注/);
-  assert.match(remark,/else delete chat\.remarks\[actId\(\)\]/);
-  assert.match(send,/chat\.messages\.push\(\{id:uid\(\),from:actId\(\)/);
+  assert.match(remark,/openModal\(contactFieldEditorHTML\(/);
+  assert.match(remark,/clearAction:remark\?'accountFriendSaveRemark\(true,this\)'/);
+  assert.match(remark,/else delete chat\.remarks\[owner\]/);
+  assert.match(remark,/await saveNowAsync\(\)/);
+  const composer=source.slice(source.indexOf('function renderAccountFriendChat('),source.indexOf('function accountFriendSearchCards('));
+  assert.match(composer,/groupComposerHTML\('accountfriend'/);
+  assert.match(composer,/pfPanelHTML\(page\.id,/);
+  assert.match(send,/message=\{id:uid\(\),from:actId\(\)/);
+  assert.match(send,/chat\.messages\.push\(message\)/);
   assert.doesNotMatch(send,/chatAPI|scheduleReply|pfRpc|sendPhoneFriend/);
  }
 });

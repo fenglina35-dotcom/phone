@@ -552,7 +552,13 @@ function phoneFriendGroupPat(gid,targetId){targetId=(''+(targetId||'')).toUpperC
 /* 她说真人好友这边「聊天框和角色的那种会看着舒服一点，功能不会在聊天框的上面，
    而是在聊天框的下面弹出来，跟那个微信角色的一样就行」——所以这里和微信角色、
    好友群聊共用同一套 chat-tools-panel（表情和功能各一页），功能项还是好友自己的。 */
-function pfPanelHTML(id){const stk=S.me.stickers||[];return `<div class="panel chat-tools-panel group-chat-tools" id="pfpanel" data-page="fn"><div class="chat-panel-pane chat-function-pane on"><div class="chat-function-viewport"><section class="chat-function-page"><button type="button" class="it" onclick="phoneFriendSendImage('${id}')"><span class="b">${svgIc('image',26,'currentColor')}</span><span>相册</span></button><button type="button" class="it" onclick="document.getElementById('pfpanel').classList.remove('show');phoneFriendTransferModal('${id}','transfer')"><span class="b">${svgIc('money',26,'currentColor')}</span><span>转账</span></button><button type="button" class="it" onclick="document.getElementById('pfpanel').classList.remove('show');phoneFriendTransferModal('${id}','redpacket')"><span class="b">${svgIc('redpacket',26,'currentColor')}</span><span>红包</span></button><button type="button" class="it" onclick="addSticker()"><span class="b">${svgIc('smile',26,'currentColor')}</span><span>添加表情</span></button><button type="button" class="it" onclick="openStickerBatchImport()"><span class="b">${svgIc('image',26,'currentColor')}</span><span>批量添加</span></button></section></div></div><div class="chat-panel-pane chat-emoji-pane"><div class="ppage"><div class="estk">${stk.map((s,i)=>`<div class="s" onclick="phoneFriendSendSticker('${id}',${i})"><span class="x" onclick="event.stopPropagation();pfDeleteSticker(${i},'pfpanel')">×</span>${stickerImageHTML(s.img)}<small>${esc(s.meaning||'')}</small></div>`).join('')||'<div style="color:#777;font-size:12px;padding:8px">还没有自定义表情，点加号里的「添加表情」上传</div>'}</div></div></div></div>`;}
+function pfPanelHTML(id,local){
+  const panelId=local?local.panelId:'pfpanel',stk=S.me.stickers||[];
+  const image=local?local.image:`phoneFriendSendImage('${id}')`;
+  const transfer=local?local.transfer:`document.getElementById('pfpanel').classList.remove('show');phoneFriendTransferModal('${id}','transfer')`;
+  const redpacket=local?local.redpacket:`document.getElementById('pfpanel').classList.remove('show');phoneFriendTransferModal('${id}','redpacket')`;
+  const sendSticker=local?local.sticker:i=>`phoneFriendSendSticker('${id}',${i})`;
+  return `<div class="panel chat-tools-panel group-chat-tools" id="${panelId}" data-page="fn"><div class="chat-panel-pane chat-function-pane on"><div class="chat-function-viewport"><section class="chat-function-page"><button type="button" class="it" onclick="${image}"><span class="b">${svgIc('image',26,'currentColor')}</span><span>相册</span></button><button type="button" class="it" onclick="${transfer}"><span class="b">${svgIc('money',26,'currentColor')}</span><span>转账</span></button><button type="button" class="it" onclick="${redpacket}"><span class="b">${svgIc('redpacket',26,'currentColor')}</span><span>红包</span></button><button type="button" class="it" onclick="addSticker()"><span class="b">${svgIc('smile',26,'currentColor')}</span><span>添加表情</span></button><button type="button" class="it" onclick="openStickerBatchImport()"><span class="b">${svgIc('image',26,'currentColor')}</span><span>批量添加</span></button></section></div></div><div class="chat-panel-pane chat-emoji-pane"><div class="ppage"><div class="estk">${stk.map((s,i)=>`<div class="s" onclick="${sendSticker(i)}"><span class="x" onclick="event.stopPropagation();pfDeleteSticker(${i},'${panelId}')">×</span>${stickerImageHTML(s.img)}<small>${esc(s.meaning||'')}</small></div>`).join('')||'<div style="color:#777;font-size:12px;padding:8px">还没有自定义表情，点加号里的「添加表情」上传</div>'}</div></div></div></div>`;}
 function pfGroupPanelHTML(gid){const stk=S.me.stickers||[];return `<div class="panel chat-tools-panel group-chat-tools" id="pfgpanel" data-page="fn"><div class="chat-panel-pane chat-function-pane on"><div class="chat-function-viewport"><section class="chat-function-page"><button type="button" class="it" onclick="phoneFriendGroupSendImage('${gid}')"><span class="b">${svgIc('image',26,'currentColor')}</span><span>相册</span></button><button type="button" class="it" onclick="document.getElementById('pfgpanel').classList.remove('show');phoneFriendGroupTransferModal('${gid}','transfer')"><span class="b">${svgIc('money',26,'currentColor')}</span><span>转账</span></button><button type="button" class="it" onclick="document.getElementById('pfgpanel').classList.remove('show');phoneFriendGroupTransferModal('${gid}','redpacket')"><span class="b">${svgIc('redpacket',26,'currentColor')}</span><span>红包</span></button><button type="button" class="it" onclick="phoneFriendGroupPatModal('${gid}')"><span class="b" style="font-size:24px">↟</span><span>拍一拍</span></button><button type="button" class="it" onclick="addSticker()"><span class="b">${svgIc('smile',26,'currentColor')}</span><span>添加表情</span></button><button type="button" class="it" onclick="openStickerBatchImport()"><span class="b">${svgIc('image',26,'currentColor')}</span><span>批量添加</span></button></section></div></div><div class="chat-panel-pane chat-emoji-pane"><div class="ppage"><div class="estk">${stk.map((s,i)=>`<div class="s" onclick="phoneFriendGroupSendSticker('${gid}',${i})"><span class="x" onclick="event.stopPropagation();pfDeleteSticker(${i},'pfgpanel')">×</span>${stickerImageHTML(s.img)}<small>${esc(s.meaning||'')}</small></div>`).join('')||'<div style="color:#777;font-size:12px;padding:8px">还没有自定义表情，点加号里的「添加表情」上传</div>'}</div></div></div></div>`;}
 // 真人群转账可以指定收款人（payTo）：只有那个人能点收款，别人看到「转账给X」
 function pfGroupTransferOpts(m,p,me,done){const to=String(p.payTo||'').toUpperCase(),forMe=!me&&(!to||to===String(phoneFriendState().id||'').toUpperCase()),toName=to&&!forMe?(p.payToName||pfNameById(to)||'群成员'):'';return {me,received:done,amount:p.amount,note:p.note,toName,click:forMe&&!done?`pfReceivePay('${m.id}')`:''};}
@@ -4561,6 +4567,7 @@ function render(){
   if(c.p==='drawguess'){const usage=$('#useBadge');if(usage)usage.style.display='none';}
   renderLockScreen();renderLockPull();
   if(c.p==='chat'){afterChat(c.id);}
+  if(c.p==='accountchat'){afterGroupComposer(c);}
   if(c.p==='group'||c.p==='pfgroup'||c.p==='pfchat')afterGroupComposer(c);
   if(!_composerKept)restoreChatComposer(c,_composerState);
   if(c.p==='cinemawatch')cinemaAfterVideoRender();
@@ -12231,7 +12238,7 @@ function wxChats(){
   list.forEach(c=>{const lm=lastMsg(c.id);add(lm&&lm.time,c.pinned,roleRow(c),'role:'+c.id);});
   accountFriendContacts().forEach(({id,profile,name,chat})=>{
     const last=chat.messages[chat.messages.length-1];
-    add(last?last.time:chat.addedAt,false,'<div class="row wx-chat-row" onclick="accountFriendOpen(\''+id+'\')">'+wxUnreadAvatar(av(profile.avatar),accountFriendUnread(chat))+'<div class="meta"><div class="n">'+esc(name)+'</div><div class="s">'+esc(last?last.text:'你们已经是好友了')+'</div></div><div class="meta time">'+(last?hm(last.time):'')+'</div></div>','account:'+id);
+    add(last?last.time:chat.addedAt,false,'<div class="row wx-chat-row" onclick="accountFriendOpen(\''+id+'\')">'+wxUnreadAvatar(av(profile.avatar),accountFriendUnread(chat))+'<div class="meta"><div class="n">'+esc(name)+'</div><div class="s">'+esc(last?accountFriendPreviewText(last):'你们已经是好友了')+'</div></div><div class="meta time">'+(last?hm(last.time):'')+'</div></div>','account:'+id);
   });
   groups.forEach(g=>{const lm=g.msgs[g.msgs.length-1];add(lm&&lm.time,g.pinned,`<div class="row wx-chat-row ${g.pinned?'pin':''}" onclick="go('group',{id:'${g.id}'})">${wxUnreadAvatar(g.avatar?av(g.avatar):'<div class="avatar" style="background:#7c6cc0">👥</div>',wxGroupUnread(g))}<div class="meta"><div class="n">${esc(groupDisplayName(g))}(${g.members.length+1})${g.muted?' 🔕':''}</div><div class="s">${lm?esc(gpreview(lm,g)):'群聊已创建'}</div></div><div style="text-align:right"><div class="meta time">${lm?hm(lm.time):''}</div>${g.pinned?'<div style="font-size:10px;color:#ccc">置顶</div>':''}</div></div>`,'group:'+g.id);});
   if(isMain()){const p=phoneFriendState();(p.groups||[]).forEach(g=>{const gid=g.group_id||g.id,arr=pfMsgList(p.groupMessages,gid),lm=arr[arr.length-1],unread=wxPfUnread(arr,p.id,p.groupRead[gid],true),pref=(p.groupPrefs&&p.groupPrefs[gid])||{},pinned=!!(g.pinned||pref.pinned);add(lm&&lm.time,pinned,`<div class="row ${pinned?'pin':''}" onclick="openPhoneFriendGroup('${gid}')">${wxUnreadAvatar(wxClassicGroupAvatarHTML(),unread)}<div class="meta"><div class="n">${esc(pfGroupDisplayName(g))}${pref.muted?' 🔕':''}</div><div class="s">${lm?esc(lm.recalled?'[已撤回一条消息]':((pfNameById(lm.from)||'成员')+'：'+pfMsgPreview(lm))):'群聊已创建'}</div></div><div style="text-align:right"><div class="meta time">${lm?hm(lm.time):''}</div>${g.pinned?'<div style="font-size:10px;color:#ccc">置顶</div>':''}</div></div>`,'friend-group:'+gid);});(p.friends||[]).forEach(f=>{const id=(''+(f.phone_id||f.id)).toUpperCase(),arr=pfVisibleMsgList(p.messages,id),lm=arr[arr.length-1],unread=wxPfUnread(arr,id,p.friendRead[id],false);add(lm&&lm.time,f.pinned,`<div class="row ${f.pinned?'pin':''}" onclick="openPhoneFriendChat('${id}')">${wxUnreadAvatar(pfAvatarOnlineHTML(f),unread)}<div class="meta"><div class="n">${esc(pfFriendDisplayName(f))}</div><div class="s">${lm?esc(lm.recalled?'[已撤回一条消息]':((lm.from===p.id?'我：':'')+pfMsgPreview(lm))):'已经是好友，打个招呼吧'}</div></div><div style="text-align:right"><div class="meta time">${lm?hm(lm.time):''}</div>${f.pinned?'<div style="font-size:10px;color:#ccc">置顶</div>':''}</div></div>`,'friend:'+id);});}
@@ -17234,6 +17241,7 @@ function accountFriendUnread(chat){
 function accountFriendOpen(peer){
   const chat=accountFriendChat(peer);
   if(!chat)return;
+  accountFriendExpirePayments();
   chat.read[actId()]=chat.messages.length;
   wxChatRestore('account:'+peer);
   save();
@@ -17259,51 +17267,216 @@ function renderAccountFriendInfo(page){
 function accountFriendEditRemark(){
   const page=cur(),chat=page.p==='accountfriendinfo'&&page.owner===actId()&&accountFriendChat(page.id);
   if(!chat)return;
-  const profile=accountFriendProfile(page.id),remark=chat.remarks[actId()]||'';
-  openModal('<h3>设置备注</h3><div class="field"><label for="accountFriendRemark">备注</label><input id="accountFriendRemark" maxlength="40" placeholder="'+esc(profile.name)+'" value="'+esc(remark)+'"></div><div class="btns">'+
-    (remark?'<button class="btn g" type="button" onclick="accountFriendSaveRemark(true)">清除备注</button>':'<button class="btn g" type="button" onclick="closeModal()">取消</button>')+
-    '<button class="btn p" type="button" onclick="accountFriendSaveRemark(false)">保存备注</button></div>');
+  const remark=chat.remarks[actId()]||'';
+  openModal(contactFieldEditorHTML({
+    label:'备注',value:remark,maxLength:40,saveLabel:'保存备注',
+    saveAction:'accountFriendSaveRemark(false,this)',
+    clearAction:remark?'accountFriendSaveRemark(true,this)':''
+  }));
 }
-function accountFriendSaveRemark(clear){
-  const page=cur(),field=$('#accountFriendRemark');
-  if(page.p!=='accountfriendinfo'||page.owner!==actId()||!field)return;
+async function accountFriendSaveRemark(clear,button){
+  const page=cur(),field=$('#contact_field_value');
+  if(page.p!=='accountfriendinfo'||page.owner!==actId()||!field||field.readOnly)return;
   const chat=accountFriendChat(page.id);
   if(!chat)return;
-  const value=clear?'':field.value.trim().slice(0,40);
-  if(value)chat.remarks[actId()]=value;
-  else delete chat.remarks[actId()];
-  save();
-  closeModal();
-  render();
+  const owner=page.owner,previous=chat.remarks[owner],value=clear?'':field.value.trim().slice(0,40);
+  field.readOnly=true;
+  const buttons=Array.from(button.closest('.btns').querySelectorAll('button'));
+  buttons.forEach(b=>b.disabled=true);
+  if(value)chat.remarks[owner]=value;
+  else delete chat.remarks[owner];
+  let saved=false;
+  try{saved=await saveNowAsync();}catch(e){console.error('Could not save account friend remark',e);}
+  if(!saved){
+    if(previous)chat.remarks[owner]=previous;
+    else delete chat.remarks[owner];
+    if(field.isConnected){field.readOnly=false;buttons.forEach(b=>b.disabled=false);}
+    toast('备注未保存，请重试');
+    return;
+  }
+  if(cur()===page&&field.isConnected){
+    closeModal();
+    render();
+  }
 }
-function accountFriendSend(event){
-  event.preventDefault();
-  const page=cur(),field=$('#accountFriendInput');
-  if(page.p!=='accountchat'||page.owner!==actId()||!field)return;
-  const chat=accountFriendChat(page.id),text=field.value.trim().slice(0,4000);
-  if(!chat||!text)return;
-  chat.messages.push({id:uid(),from:actId(),time:Date.now(),text});
-  chat.read[actId()]=chat.messages.length;
+function accountFriendRoute(){
+  const page=cur();
+  return page.p==='accountchat'&&page.owner===actId()&&accountFriendChat(page.id)?page:null;
+}
+function accountFriendSend(){
+  const page=accountFriendRoute(),field=$('#accountFriendInput');
+  const text=field&&field.value.trim().slice(0,4000);
+  if(!page||!text)return;
+  const type=groupComposerVoiceOn('accountfriend',renderPageKey(page))?'voice':'text';
   field.value='';
-  _scrollBottomOnce[renderPageKey(page)]=Date.now();
+  chatComposerReflow(field);
+  chatComposerStateSync(field);
+  accountFriendAppend(page.id,{type,text});
+}
+function accountFriendAppend(peer,content){
+  const chat=accountFriendChat(peer);
+  if(!chat)return null;
+  const previous=chat.messages[chat.messages.length-1],message={id:uid(),from:actId(),time:Date.now(),...content};
+  chat.messages.push(message);
+  chat.read[actId()]=chat.messages.length;
+  const page=accountFriendRoute(),log=page&&page.id===peer&&$('#accountFriendLog');
+  if(log){
+    const empty=log.querySelector('.empty');
+    if(empty)empty.remove();
+    log.insertAdjacentHTML('beforeend',accountFriendMessageRow(accountFriendProfile(peer),message,previous));
+    hydrateStoredImageNodes();
+    chatPinBottom(log);
+  }
+  save();
+  return message;
+}
+function accountFriendPreviewText(message){
+  if(message.type==='image')return '[图片]';
+  if(message.type==='sticker')return '[表情]';
+  if(message.type==='voice')return '[语音]';
+  if(message.type==='transfer')return '[转账]';
+  if(message.type==='redpacket')return '[红包]';
+  return message.text||'';
+}
+function accountFriendBubble(profile,message,me,look){
+  const peer=profile.id;
+  if(message.type==='transfer')return payCard('t',message,me,'account:'+peer);
+  if(message.type==='redpacket'){
+    const status=message.refunded?'已退还':message.received?(me?'已被领取':'已领取'):'';
+    return rpCardHTML({me,opened:!!status,note:message.note,status,click:"redpOpen('account','"+peer+"','"+message.id+"')"});
+  }
+  if(message.type==='image')return '<div class="imagemsg" onclick="event.stopPropagation();viewImg(this.dataset.image)" data-image="'+stickerAttr(message.img)+'">'+stickerImageHTML(message.img)+'</div>';
+  if(message.type==='sticker')return '<div class="stickermsg">'+stickerImageHTML(message.img)+(message.meaning?'<div class="stkm">'+esc(message.meaning)+'</div>':'')+(!me?'<button class="minibtn pfcollect" type="button" onclick="event.stopPropagation();accountFriendCollectSticker(\''+message.id+'\')">收藏</button>':'')+'</div>';
+  const voice=message.type==='voice',text=(voice?'◖ )))  ':'')+(message.text||(voice?'语音消息':''));
+  return '<div class="bubble'+(voice?' group-voice-bubble':'')+look.cls+'"'+(look.css?' style="'+look.css+'"':'')+'>'+bubbleIconFor(profile,me)+esc(text).replace(/\n/g,'<br>')+'</div>';
+}
+function accountFriendMessageRow(profile,message,previous){
+  const me=message.from===actId(),style=bubbleCfg(profile);
+  const {meBg,meText}=BUBBLE_PRESETS.gray;
+  const look=me&&style?bubbleLook({bubbleStyle:{...style,meBg,meText}},true):bubbleLook(profile,me);
+  if(me&&!style)look.css='background:'+meBg+';color:'+meText;
+  return chatBoundaryHTML(previous,message)+'<div class="msg '+(me?'me':'them')+'" data-message-id="'+esc(message.id)+'"><span>'+av(me?S.me.avatar:profile.avatar,bubbleAvatarClass(profile,me))+'</span><div class="col">'+accountFriendBubble(profile,message,me,look)+'</div></div>';
+}
+function accountFriendClosePanel(){
+  const panel=$('#accountFriendPanel');
+  if(panel)panel.classList.remove('show');
+}
+function accountFriendDismissKeyboard(){
+  const input=$('#accountFriendInput');
+  if(input&&document.activeElement===input)input.blur();
+}
+function accountFriendSendImage(){
+  const page=accountFriendRoute();
+  if(!page)return;
+  accountFriendClosePanel();
+  pickFile('image/*',async file=>{
+    try{
+      const img=await compress(file,620,.68);
+      if(cur()!==page||page.owner!==actId())return;
+      if(!img)return toast('图片读取失败');
+      accountFriendAppend(page.id,{type:'image',img});
+    }catch(_){toast('图片读取失败');}
+  });
+}
+async function accountFriendSendSticker(index){
+  const page=accountFriendRoute(),sticker=(S.me.stickers||[])[index];
+  if(!page||!sticker)return;
+  const img=await pfStickerImage(sticker);
+  if(cur()!==page||page.owner!==actId())return;
+  if(!img)return toast('这个表情图读不出来');
+  accountFriendClosePanel();
+  accountFriendAppend(page.id,{type:'sticker',img:sticker.img,meaning:sticker.meaning||''});
+}
+function accountFriendCollectSticker(mid){
+  const page=accountFriendRoute(),message=page&&accountFriendChat(page.id).messages.find(m=>m.id===mid);
+  if(!message||message.type!=='sticker')return;
+  const stickers=S.me.stickers||(S.me.stickers=[]);
+  if(stickers.some(s=>s.img===message.img))return toast('这个表情已经收藏了');
+  stickers.push({img:message.img,meaning:message.meaning||''});
+  save();
+  toast('已收藏表情');
+}
+function accountFriendPayOpen(kind){
+  const page=accountFriendRoute();
+  if(!page)return;
+  accountFriendClosePanel();
+  paySendOpen(kind,'account',page.id);
+  _paySend.owner=page.owner;
+}
+function accountFriendSendPayment(state,amount,note){
+  const page=cur(),chat=state.owner===actId()&&page.scope==='account'&&page.id===state.id&&accountFriendChat(state.id);
+  if(!chat||!Number.isFinite(amount)||amount<=0||amount>S.me.balance)return false;
+  const type=state.kind==='red'?'redpacket':'transfer',name=accountFriendName(state.id,chat);
+  accountFriendAppend(state.id,{type,amount,note});
+  addBill('out',amount,(type==='redpacket'?'发红包给':'转账给')+name);
+  syncActiveAccount();
+  _paySend=null;
+  back();
+  return true;
+}
+function accountFriendPaymentFind(peer,mid,type){
+  const chat=accountFriendChat(peer);
+  return chat&&chat.messages.find(m=>m.id===mid&&m.type===type)||null;
+}
+function accountFriendRefundPayment(message,description){
+  message.refunded=true;
+  message.refundedAt=Date.now();
+  if(message.from===actId()){
+    addBill('in',message.amount,description);
+    syncActiveAccount();
+    return;
+  }
+  const sender=accountFriendProfile(message.from);
+  if(!sender)return;
+  (sender.bills||(sender.bills=[])).push({id:uid(),type:'in',amount:message.amount,note:description,ts:message.refundedAt,time:northLocaleDate(message.refundedAt,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})});
+  sender.balance=+(Number(sender.balance||0)+message.amount).toFixed(2);
+  save();
+}
+function accountFriendPaymentPending(m){
+  return Number.isFinite(m.amount)&&m.amount>0&&(m.type==='transfer'||m.type==='redpacket')&&!m.received&&!m.refunded;
+}
+function accountFriendExpirePayments(){
+  const store=accountFriendStore(false);
+  if(!store)return;
+  const now=Date.now(),mine=actId();
+  for(const [key,chat] of Object.entries(store)){
+    if(!key.split(':').includes(mine))continue;
+    for(const m of chat.messages){
+      if(accountFriendPaymentPending(m)&&now-m.time>=86400000)
+        accountFriendRefundPayment(m,m.type==='transfer'?'转账超时退还':'红包未领取退还');
+    }
+  }
+}
+function accountFriendResolvePayment(peer,mid,type){
+  accountFriendExpirePayments();
+  return accountFriendPaymentFind(peer,mid,type);
+}
+function accountFriendSettlePayment(peer,mid,type,action){
+  const m=accountFriendResolvePayment(peer,mid,type);
+  if(!m||m.from!==peer||!accountFriendPaymentPending(m))return false;
+  if(action==='refund')accountFriendRefundPayment(m,'对方退还转账');
+  else if(action==='receive'){
+    m.received=true;
+    m.receivedAt=Date.now();
+    addBill('in',m.amount,(type==='redpacket'?'领取':'收到')+accountFriendName(peer,accountFriendChat(peer))+(type==='redpacket'?'的红包':'的转账'));
+    syncActiveAccount();
+  }else return false;
+  if(type==='transfer'){
+    const receipt={id:uid(),from:actId(),time:Date.now(),type,amount:m.amount,note:m.note,transferAt:m.time,_transferReceipt:true,received:!!m.received,receivedAt:m.receivedAt,refunded:!!m.refunded,refundedAt:m.refundedAt};
+    accountFriendChat(peer).messages.push(receipt);
+  }
   save();
   render();
-  const input=$('#accountFriendInput');
-  if(input)input.focus();
+  return true;
 }
 function renderAccountFriendChat(page){
   const chat=page.owner===actId()&&accountFriendChat(page.id),profile=accountFriendProfile(page.id);
   if(!chat||!profile)return wxDirectoryNav('聊天')+'<div class="empty">这个联系人已不可用</div>';
-  const mine=actId(),messages=chat.messages;
-  let body='';
-  messages.forEach((m,i)=>{
-    const me=m.from===mine;
-    const look=bubbleLook(profile,me);
-    body+=chatBoundaryHTML(i?messages[i-1]:null,m)+'<div class="msg '+(me?'me':'them')+'" data-message-id="'+esc(m.id)+'"><span>'+av(me?S.me.avatar:profile.avatar,bubbleAvatarClass(profile,me))+'</span><div class="col"><div class="bubble'+look.cls+'"'+(look.css?' style="'+look.css+'"':'')+'>'+esc(m.text).replace(/\n/g,'<br>')+'</div></div></div>';
-  });
+  const body=chat.messages.map((message,i)=>accountFriendMessageRow(profile,message,chat.messages[i-1])).join('');
   return '<div class="nav chat-glass-nav"><button type="button" class="l" style="border:0;background:none;padding:0" aria-label="返回" onclick="back()">‹</button><span class="t"><b>'+esc(accountFriendName(page.id,chat))+'</b></span><button type="button" class="r" style="border:0;background:none;padding:0" aria-label="聊天详情" onclick="accountFriendOpenProfile(\''+page.id+'\')">⋯</button></div>'+
-    '<div class="chatbg" id="accountFriendLog">'+(body||'<div class="empty">你们已经是好友了</div>')+'</div>'+
-    '<form class="inputbar chat-inputbar" onsubmit="accountFriendSend(event)"><textarea id="accountFriendInput" aria-label="消息" rows="1" maxlength="4000" placeholder="发消息…" oninput="chatComposerReflow(this)" onkeydown="if(event.key===\'Enter\'&&!event.isComposing&&event.keyCode!==229&&!event.shiftKey)accountFriendSend(event)"></textarea><button class="send" type="submit">发送</button></form>';
+    '<div class="chatbg" id="accountFriendLog" onclick="accountFriendDismissKeyboard()">'+(body||'<div class="empty">你们已经是好友了</div>')+'</div>'+
+    groupComposerHTML('accountfriend',renderPageKey(page),'accountFriendInput','发消息…','accountFriendSend()','accountFriendPanel')+
+    pfPanelHTML(page.id,{panelId:'accountFriendPanel',image:'accountFriendSendImage()',transfer:"accountFriendPayOpen('transfer')",redpacket:"accountFriendPayOpen('red')",sticker:i=>'accountFriendSendSticker('+i+')'});
 }
 function accountFriendSearchCards(query){
   const needle=String(query||'').trim().toLowerCase();
@@ -17422,7 +17595,7 @@ function accountRoleWechatOpen(){if(!isMain()){toast('请先切回主号');retur
 function switchAccount(aid){initAccounts();if(aid===actId()){closeModal();return;}const previousAid=actId();syncActiveAccount();const t=(S.me.accounts||[]).find(a=>a.id===aid);if(!t){toast('这个小号数据坏了，已自动整理一次');initAccounts();accountMgr();return;}
   S.me.active=aid;S.me.name=t.name;S.me.wxid=t.wxid;S.me.avatar=t.avatar;S.me.persona=t.persona||'';S.me.signature=t.signature||'';S.me.city=t.city||'';
   S.me.age=t.age||18;S.me.adultConsent=t.adultConsent!==false;
-  if(t.balance==null)t.balance=(aid==='main'?0:188);if(!t.bills)t.bills=[];S.me.balance=t.balance;S.me.bills=t.bills;
+  if(t.balance==null)t.balance=(aid==='main'?0:188);if(!t.bills)t.bills=[];S.me.balance=t.balance;S.me.bills=t.bills;accountFriendExpirePayments();
   syncBlocks();if(aid==='main')captureAltReportEvents(previousAid);save();closeModal();wxTab='chats';render();toast('已切换到「'+t.name+'」');
   if(aid==='main'){if(!triggerAltReports())resumeAccountReplies(aid);}else resumeAccountReplies(aid);}
 function altReportSnapshot(cid,onlyAid){let latest=null;Object.keys(S.messages).forEach(k=>{if(k.indexOf(cid+'#')!==0)return;const aid=k.slice((cid+'#').length);if(aid==='main'||onlyAid&&aid!==onlyAid)return;const acc=(S.me.accounts||[]).find(a=>a.id===aid);if(!acc)return;const arr=(S.messages[k]||[]).filter(m=>m&&m.type!=='sys'&&(m.role==='user'||m.role==='assistant')&&m.time);if(!arr.length)return;const lm=arr[arr.length-1];if(latest&&latest.time>=lm.time)return;const incoming=[...arr].reverse().find(m=>m.role==='user'),reply=[...arr].reverse().find(m=>m.role==='assistant');latest={aid,time:+lm.time,who:acc.name,incoming:incoming?altReportCleanText(incoming.content||msgToText(incoming),72):'',reply:reply?altReportCleanText(reply.content||msgToText(reply),72):'',recent:arr.slice(-5).map(m=>(m.role==='user'?acc.name:'我')+'：'+altReportCleanText(m.content||msgToText(m),42)).join('；')};});return latest;}
@@ -17461,7 +17634,13 @@ async function delAccount(id){if(id==='main')return;if(!await uiConfirm('删除�
   if(actId()===id)switchAccount('main');
   S.me.accounts=(S.me.accounts||[]).filter(a=>a.id!==id);
   const accountChats=accountFriendStore(false);
-  if(accountChats)Object.keys(accountChats).filter(key=>key.split(':').includes(id)).forEach(key=>{delete accountChats[key];});
+  if(accountChats)for(const [key,chat] of Object.entries(accountChats)){
+    if(!key.split(':').includes(id))continue;
+    for(const m of chat.messages){
+      if(m.from!==id&&accountFriendPaymentPending(m))accountFriendRefundPayment(m,'好友账号删除，未领取款项已退还');
+    }
+    delete accountChats[key];
+  }
   Object.keys(S.messages).forEach(k=>{if(k.endsWith('#'+id))delete S.messages[k];});
   S.contacts.forEach(c=>{if(c._dailyEventLedgers)delete c._dailyEventLedgers[id];if(c._blk)delete c._blk[id];if(c._added)delete c._added[id];if(c._friendMeta)delete c._friendMeta[id];if(c._accountMemory)delete c._accountMemory[id];if(c._accountSummaries)delete c._accountSummaries[id];if(c._accountSummaryState)delete c._accountSummaryState[id];if(c._memoryMeta)delete c._memoryMeta[id];if(c._memoryConflicts)delete c._memoryConflicts[id];if(c._memoryLastPick)delete c._memoryLastPick[id];});
   save();accountMgr();}
@@ -17517,7 +17696,7 @@ function myActivity(exceptId,since){let s='';since=since||0;
   if(_dates.length)s+='·她的线下约会记录：'+_dates.slice(0,3).join('；')+'\n';
   return s||'（手机上没什么新动静）';}
 let _walSel=null;
-function openWallet(){S.me.bills.forEach(b=>{if(!b.id)b.id=uid();});const sel=_walSel;
+function openWallet(){accountFriendExpirePayments();S.me.bills.forEach(b=>{if(!b.id)b.id=uid();});const sel=_walSel;
   openModal(`<h3>钱包</h3>
   <div class="wallet" style="margin:0 0 14px"><div class="lb">零钱余额</div><div class="ba">¥ ${(+S.me.balance).toFixed(2)}</div></div>
   ${(S.couple&&S.couple.walletAuth)?`<div class="hint" style="margin-bottom:10px;color:#feca57">💰 钱包已交给 ${esc((getC(S.couple.cid)||{}).remark||(getC(S.couple.cid)||{}).name||'ta')} 管，你不能自己改余额了（防作弊）。没钱就去求ta给你打钱。${S.couple.cardFrozen?'<br>💳 你的亲属卡正被冻结，求ta解冻才能买东西。':''}</div>`:`<div class="field"><label>修改余额</label><div class="avline"><input id="bal" type="number" value="${(+S.me.balance).toFixed(2)}"><button class="minibtn" onclick="S.me.balance=+$('#bal').value||0;save();openWallet()">改</button></div></div>`}
@@ -18415,7 +18594,15 @@ function renderContactInfo(id){const c=getC(id);if(!c)return '';const thumbs=con
     </div>
   </div>`;}
 function contactInfoValue(c,key){if(key==='remark')return c.remark||'';if(key==='phone')return c.phone||'';if(key==='tags')return Array.isArray(c.tags)?c.tags.join('、'):(c.tags||'');if(key==='note')return c.note||'';if(key==='signature')return c.signature||'';return'';}
-function contactFieldEdit(id,key,label){const c=getC(id),allowed=['remark','phone','tags','note','signature'];if(!c||!allowed.includes(key))return;const value=contactInfoValue(c,key),multi=key==='note';openModal(`<h3>${esc(label)}</h3><div class="field">${multi?`<textarea id="contact_field_value" rows="5">${esc(value)}</textarea>`:`<input id="contact_field_value" value="${esc(value)}" placeholder="填写${esc(label)}">`}</div><div class="btns"><button class="btn g" onclick="closeModal()">取消</button><button class="btn p" onclick="contactFieldSave('${id}','${key}')">保存</button></div>`);}
+function contactFieldEditorHTML({label,value,multi=false,maxLength=0,saveAction,clearAction='',saveLabel='保存'}){
+  const field=multi?`<textarea id="contact_field_value" aria-label="${esc(label)}" rows="5">${esc(value)}</textarea>`:`<input id="contact_field_value" aria-label="${esc(label)}" value="${esc(value)}" placeholder="填写${esc(label)}"${maxLength?' maxlength="'+maxLength+'"':''}>`;
+  return `<h3>${esc(label)}</h3><div class="field">${field}</div><div class="btns"><button type="button" class="btn g" onclick="closeModal()">取消</button>${clearAction?`<button type="button" class="btn g" onclick="${clearAction}">清除备注</button>`:''}<button type="button" class="btn p" onclick="${saveAction}">${esc(saveLabel)}</button></div>`;
+}
+function contactFieldEdit(id,key,label){
+  const c=getC(id),allowed=['remark','phone','tags','note','signature'];
+  if(!c||!allowed.includes(key))return;
+  openModal(contactFieldEditorHTML({label,value:contactInfoValue(c,key),multi:key==='note',saveAction:`contactFieldSave('${id}','${key}')`}));
+}
 function contactFieldSave(id,key){const c=getC(id),el=$('#contact_field_value');if(!c||!el)return;const v=el.value.trim();if(key==='tags')c.tags=v.split(/[、,，]/).map(x=>x.trim()).filter(Boolean).slice(0,12);else c[key]=v;save();closeModal();render();toast('已保存');}
 function contactPhotosOpen(id){const c=getC(id);if(!c)return;c.profilePhotos=Array.isArray(c.profilePhotos)?c.profilePhotos:[];openModal(`<h3>朋友照片</h3><div class="wx-contact-photo-grid">${c.profilePhotos.length?c.profilePhotos.map((im,i)=>`<button style="position:relative" onclick="viewImg('${im}')"><img src="${im}" alt="照片 ${i+1}"><span role="button" aria-label="删除照片 ${i+1}" onclick="event.stopPropagation();contactPhotoDel('${id}',${i})" style="position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.62);color:#fff;font-size:13px;line-height:24px;text-align:center">✕</span></button>`).join(''):'<div class="empty">还没有添加照片</div>'}</div><button class="btn p" style="margin-top:12px" onclick="contactPhotoAdd('${id}')">添加照片</button><button class="btn g" style="margin-top:8px" onclick="closeModal()">完成</button>`);}
 /* CONTACT_PHOTO_DEL_V1（2026-10-18 她发现朋友资料里的照片删不掉）：每张右上角一个 ✕，确认后删掉这一张 */
@@ -19139,14 +19326,38 @@ let _chatRenderExtra={};
 function showOlderChat(id){_chatRenderExtra[id]=(_chatRenderExtra[id]||0)+CHAT_RENDER_LIMIT;render();}
 function cohabWechatNavBadge(c){const d=cohabWechatState(c);return d?`<button type="button" class="cohab-wx-state phase-${d.phase}" data-cohab-action="enter" data-cohab-cid="${esc(c.id)}" onclick="return cohabActionTap(this)" aria-label="共同生活当前状态：${esc(cohabStatusLabel(d))}"><i></i>${esc(cohabStatusLabel(d))}</button>`:'';}
 function chatVoiceButtonIcon(){return `<svg class="chat-voice-svg" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.9"></circle><path class="chat-voice-seed" d="M7.5 14l3.4-3v6z"></path><path d="M11.8 11.1c2 1.5 2 4.3 0 5.8M14.7 9.2c3.5 2.6 3.5 7 0 9.6M17.4 7.3c5 3.8 5 9.6 0 13.4"></path></svg>`;}
+function chatTextFieldHTML(id,placeholder,disabled,attributes=''){
+  return '<textarea id="'+id+'" rows="1" placeholder="'+esc(placeholder)+'"'+(disabled?' disabled':'')+attributes+'></textarea>';
+}
 function chatEmojiButtonIcon(){return `<svg class="chat-emoji-svg" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.9"></circle><circle class="chat-emoji-eye" cx="10.2" cy="11.5" r="1.25"></circle><circle class="chat-emoji-eye" cx="17.8" cy="11.5" r="1.25"></circle><path class="chat-emoji-mouth" d="M9.2 16.5h9.6c0 3.8-1.9 5.8-4.8 5.8s-4.8-2-4.8-5.8z"></path></svg>`;}
 const _groupComposerVoice=Object.create(null);
 function groupComposerKey(scope,id){return scope+':'+id;}
 function groupComposerVoiceOn(scope,id){return !!_groupComposerVoice[groupComposerKey(scope,id)];}
-function groupComposerHTML(scope,id,inputId,placeholder,sendAction,panelId){const voice=groupComposerVoiceOn(scope,id);return `<div class="inputbar chat-inputbar group-chat-inputbar${voice?' voice-on':''}"><button type="button" class="chat-composer-icon chat-voice-toggle" aria-label="切换语音输入" onclick="groupComposerVoiceToggle('${scope}','${id}','${inputId}')">${chatVoiceButtonIcon()}</button><textarea id="${inputId}" rows="1" placeholder="${voice?'输入文字，发送为语音条…':placeholder}"></textarea><button type="button" class="chat-composer-icon chat-emoji-toggle" aria-label="打开表情" onclick="groupComposerPanelToggle('${panelId}','emoji')">${chatEmojiButtonIcon()}</button><button type="button" class="chat-composer-icon chat-function-toggle" aria-label="打开更多功能" onclick="groupComposerPanelToggle('${panelId}','fn')"><span aria-hidden="true"></span></button><button type="button" class="send chat-send" onclick="${sendAction}">${voice?'发语音':'发送'}</button></div>`;}
-function groupComposerVoiceToggle(scope,id,inputId){const key=groupComposerKey(scope,id),on=!_groupComposerVoice[key];_groupComposerVoice[key]=on;const ta=$('#'+inputId),bar=ta&&ta.closest('.chat-inputbar'),send=bar&&bar.querySelector('.chat-send');if(bar)bar.classList.toggle('voice-on',on);if(ta)ta.placeholder=on?'输入文字，发送为语音条…':(scope==='pffriend'?'发消息…':scope==='pfgroup'?'发群消息…':'群里说点啥…');if(send)send.textContent=on?'发语音':'发送';if(ta){chatComposerStateSync(ta);ta.focus();}}
+function groupComposerHTML(scope,id,inputId,placeholder,sendAction,panelId){const local=scope==='accountfriend';const voice=groupComposerVoiceOn(scope,id);return `<div class="inputbar chat-inputbar group-chat-inputbar${voice?' voice-on':''}"><button type="button" class="chat-composer-icon chat-voice-toggle" aria-label="切换语音输入" onclick="groupComposerVoiceToggle('${scope}','${id}','${inputId}')">${chatVoiceButtonIcon()}</button>${chatTextFieldHTML(inputId,voice?'输入文字，发送为语音条…':placeholder,false,local?' aria-label="消息" maxlength="4000"':'')}<button type="button" class="chat-composer-icon chat-emoji-toggle" aria-label="打开表情" onclick="groupComposerPanelToggle('${panelId}','emoji')">${chatEmojiButtonIcon()}</button><button type="button" class="chat-composer-icon chat-function-toggle" aria-label="打开更多功能" onclick="groupComposerPanelToggle('${panelId}','fn')"><span aria-hidden="true"></span></button><button type="button" class="send chat-send"${local?' onpointerdown="event.preventDefault()"':''} onclick="${sendAction}">${voice?'发语音':'发送'}</button></div>`;}
+function groupComposerVoiceToggle(scope,id,inputId){const key=groupComposerKey(scope,id),on=!_groupComposerVoice[key];_groupComposerVoice[key]=on;const ta=$('#'+inputId),bar=ta&&ta.closest('.chat-inputbar'),send=bar&&bar.querySelector('.chat-send');if(bar)bar.classList.toggle('voice-on',on);if(ta)ta.placeholder=on?'输入文字，发送为语音条…':(scope==='pffriend'?'发消息…':scope==='accountfriend'?'发消息…':scope==='pfgroup'?'发群消息…':'群里说点啥…');if(send)send.textContent=on?'发语音':'发送';if(ta){chatComposerStateSync(ta);ta.focus();}}
 function groupComposerPanelToggle(panelId,page){const p=$('#'+panelId);if(!p)return;const next=page==='emoji'?'emoji':'fn',same=p.classList.contains('show')&&p.dataset.page===next;p.dataset.page=next;p.querySelectorAll('.chat-panel-pane').forEach(x=>x.classList.remove('on'));const pane=p.querySelector(next==='emoji'?'.chat-emoji-pane':'.chat-function-pane');if(pane)pane.classList.add('on');p.classList.toggle('show',!same);if(next==='emoji'&&!same)warmStickerImages(S.me.stickers||[]).catch(()=>{});const ta=p.parentNode&&p.parentNode.querySelector('.group-chat-inputbar textarea');if(ta&&document.activeElement===ta)ta.blur();}
-function afterGroupComposer(c){const id=c.p==='pfgroup'?'pfg_input':c.p==='pfchat'?'pf_input':'ginput',ta=$('#'+id);if(!ta||ta._groupComposerBound)return;ta._groupComposerBound=1;ta.addEventListener('compositionend',function(){chatComposerReflow(this);chatComposerStateSync(this);});ta.addEventListener('input',function(){chatComposerReflow(this);chatComposerStateSync(this);});ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(c.p==='pfgroup')sendPhoneFriendGroup(c.gid);else if(c.p==='pfchat')sendPhoneFriend(c.id);else sendGroup(c.id);}});chatComposerStateSync(ta);}
+function afterGroupComposer(c){
+  const id=c.p==='pfgroup'?'pfg_input':c.p==='pfchat'?'pf_input':'ginput';
+  const local=c.p==='accountchat',ta=$('#'+(local?'accountFriendInput':id));
+  if(!ta||ta._groupComposerBound)return;
+  ta._groupComposerBound=1;
+  const update=()=>{chatComposerReflow(ta);chatComposerStateSync(ta);};
+  ta.addEventListener('compositionstart',()=>{ta._groupComposing=true;});
+  ta.addEventListener('compositionend',()=>{ta._groupComposing=false;update();});
+  ta.addEventListener('input',update);
+  ta.addEventListener('keydown',e=>{
+    if(e.isComposing||ta._groupComposing||e.keyCode===229)return;
+    if(local&&e.key==='Escape'){ta.blur();return;}
+    if(e.key!=='Enter'||e.shiftKey)return;
+    e.preventDefault();
+    if(local)accountFriendSend();
+    else if(c.p==='pfgroup')sendPhoneFriendGroup(c.gid);
+    else if(c.p==='pfchat')sendPhoneFriend(c.id);
+    else sendGroup(c.id);
+  });
+  if(local)ta.addEventListener('focus',accountFriendClosePanel);
+  chatComposerStateSync(ta);
+}
 function chatFunctionItem(label,icon,action){return `<button type="button" class="it" onclick="${action}"><span class="b">${svgIc(icon,25,'currentColor')}</span><span>${label}</span></button>`;}
 function chatFunctionPanel(id){const first=[
   chatFunctionItem('相册','image',`cPhoto('${id}')`),chatFunctionItem('图文描述','camera',`cPhotoText('${id}')`),chatFunctionItem('语音通话','phone',`placeCall('${id}','voice')`),chatFunctionItem('视频通话','video',`placeCall('${id}','video')`),
@@ -19173,7 +19384,7 @@ function renderChat(id){const c=getC(id);if(!c)return '';
     </div>
     ${(_sel&&_sel.id===id)?`<div class="inputbar"><button class="btn g" style="flex:1" onclick="exitSelect()">取消</button>${_sel.mode==='delete'?`<button class="btn d" style="flex:1" onclick="delSelected('${id}')">删除(<span id="fwdcnt">${_sel.ids.length}</span>)</button>`:`<button class="btn" style="flex:1;background:#07c160;color:#fff" onclick="forwardSelected()">转发(<span id="fwdcnt">${_sel.ids.length}</span>)</button>`}</div>`:(S.couple&&S.couple.gags&&S.couple.gags[id])?`<div class="inputbar" style="justify-content:center;color:#fa5151;font-size:13px;padding:16px;text-align:center">ta把你们的聊天锁了，<span onclick="gagAskUnlock()" style="color:inherit;text-decoration:underline;cursor:pointer">去求他解锁</span></div>`:(manualReplySceneOn('wechat')&&!c.blocked?`<div class="manual-reply-row"><button class="manual-reply-chip" ${(replyGenState||visionBusy)?'disabled':''} onclick="manualReply('${id}')">${visionBusy?'正在识图…':replyGenState==='active'?'回复中…':replyGenState==='queued'?'排队中…':'▶ 让ta回'}</button></div>`:'')+qbar+`<div class="inputbar chat-inputbar${_voiceMode?' voice-on':''}">`+`
       <button type="button" class="chat-composer-icon chat-voice-toggle" aria-label="${_voiceMode?'切换键盘输入':'切换语音输入'}" onclick="chatVoiceToggle()">${_voiceMode?chatVoiceKeyboardIcon():chatVoiceButtonIcon()}</button>
-      <textarea id="cinput" rows="1" placeholder="${c.blocked?'已拉黑，发不出去':'发消息…'}" ${c.blocked?'disabled':''}></textarea>${chatVoiceHoldHTML(id,c.blocked)}
+      ${chatTextFieldHTML('cinput',c.blocked?'已拉黑，发不出去':'发消息…',c.blocked)}${chatVoiceHoldHTML(id,c.blocked)}
       <button type="button" class="chat-composer-icon chat-emoji-toggle" aria-label="打开表情" onclick="chatPanelToggle('emoji')">${chatEmojiButtonIcon()}</button>
       <button type="button" class="chat-composer-icon chat-function-toggle" aria-label="打开更多功能" onclick="chatPanelToggle('fn')"><span aria-hidden="true"></span></button>
       <button type="button" class="send chat-send" onclick="sendText('${id}')">${_voiceMode?'发语音':'发送'}</button>
@@ -19421,14 +19632,19 @@ function payCard(kind,m,me,cid){const done=m.received;
   const refunded=!!(m.refunded||m.declined),opened=done||refunded,status=refunded?(me?'已被退还':'已退还'):done?(me?'已被领取':'已领取'):'';
   return rpCardHTML({me,opened,note:m.note,status,click:`redpOpen('role','${cid||''}','${m.id}')`});}
 function transferMessageFind(cid,mid){
+  if(String(cid||'').startsWith('account:')){
+    const peer=cid.slice('account:'.length),message=accountFriendResolvePayment(peer,mid,'transfer');
+    return message?{cid,m:{...message,role:message.from===actId()?'user':'assistant'}}:null;
+  }
   if(String(cid||'').indexOf(PF_CID_PREFIX)===0){const hit=pfTransferFind(String(cid).slice(PF_CID_PREFIX.length),mid);
     const view=hit&&pfTransferView(hit.m);return view?{cid:PF_CID_PREFIX+hit.fid,m:view}:null;}
   const list=cid?msgs(cid):[];let m=list.find(x=>x&&x.id===mid&&x.type==='transfer');if(m)return{cid,m};for(const id in S.messages){const rows=Array.isArray(S.messages[id])?S.messages[id]:[],hit=rows.find(x=>x&&x.id===mid&&x.type==='transfer');if(hit)return{cid:id.split('#')[0],m:hit};}return null;}
 function transferDateTime(ts){const p=roleTimeParts(+ts||Date.now());return p.year+'年'+String(p.month).padStart(2,'0')+'月'+String(p.day).padStart(2,'0')+'日 '+String(p.hour).padStart(2,'0')+':'+String(p.minute).padStart(2,'0')+':'+String(p.second).padStart(2,'0');}
-function openTransferDetail(cid,mid){const hit=transferMessageFind(cid,mid);if(!hit)return toast('这笔转账记录不存在');const box=$('#chatbg')||$('#pfchatbg');go('transferDetail',{id:hit.cid,mid,chatTop:box?box.scrollTop:null});}
-function transferDetailBack(){const page=cur(),top=page&&page.chatTop;back();if(top!=null)requestAnimationFrame(()=>{const box=$('#chatbg')||$('#pfchatbg');if(box)box.scrollTop=top;});}
+function openTransferDetail(cid,mid){const hit=transferMessageFind(cid,mid);if(!hit)return toast('这笔转账记录不存在');const box=$('#chatbg')||$('#pfchatbg')||$('#accountFriendLog');go('transferDetail',{id:hit.cid,mid,chatTop:box?box.scrollTop:null});}
+function transferDetailBack(){const page=cur(),top=page&&page.chatTop;back();if(top!=null)requestAnimationFrame(()=>{const box=$('#chatbg')||$('#pfchatbg')||$('#accountFriendLog');if(box)box.scrollTop=top;});}
 function transferCounterpartyReaction(cid,m,action){const c=getC(cid);if(!c||c.blocked||c.deleted||!m)return false;const amount=(+m.amount||0).toFixed(2),memo=String(m.note||'').trim(),received=action==='receive',kind=received?'你发出的转账被收款':'你发出的转账被退还',detail=received?S.me.name+'刚在你之前转给ta的 ¥'+amount+' 转账详情页亲手点击了【收款】，这笔钱已经由ta收下。':S.me.name+'刚在你之前转给ta的 ¥'+amount+' 转账详情页亲手点击了【退还】，这笔钱已经原路退回给你；是ta退还你的转账，不是你退还ta的钱。';return scheduleFeatureReply(cid,featureEventNote(kind,detail+(memo?'这笔转账原本的备注是「'+memo.slice(0,80)+'」。':'')+'你现在明确知道这个结果。请结合你发起这笔转账的真实原因、最近聊天、你本人性格和你们当前关系，自然发消息反应；可以在意、追问、解释、开心、失落、调侃或接受，但不要像支付通知，不要复述金额流水，也不要声称不知道。这个动作已经完成，不能再输出 [收款] 或 [拒收] 标签。'),120);}
 function transferDetailAction(cid,mid,action){
+  if(String(cid||'').startsWith('account:'))return accountFriendSettlePayment(cid.slice('account:'.length),mid,'transfer',action);
   if(String(cid||'').indexOf(PF_CID_PREFIX)===0)return pfTransferDetailAction(String(cid).slice(PF_CID_PREFIX.length),mid,action);
   const hit=transferMessageFind(cid,mid),m=hit&&hit.m;if(!m||m.role==='user'||m._transferReceipt||transferState(m)!=='pending'||(m._hisPaymentId&&!hisPaymentCanReceive(m)))return;const now=Date.now();m.transferAt=+m.transferAt||+m.time||now;if(action==='receive'){m.received=true;m.payState='received';m.receivedAt=now;if(m._hisPaymentId)hisPaymentSettle(hisPaymentFind(m),'received');if(!m._walletSettled){m._walletSettled=true;const c=getC(hit.cid),name=c&&(c.remark||c.name)||'对方';addBill('in',+m.amount||0,'收到 '+name+' 的转账');}transferReceiptEnsure(hit.cid,m,'user','receive',now);msgs(hit.cid).push({role:'user',type:'sys',content:'你收下了这笔转账 ¥'+(+m.amount||0).toFixed(2),_silent:true,time:now,id:uid()});save();render();transferCounterpartyReaction(hit.cid,m,'receive');return;}if(action==='refund'){m.declined=true;m.refunded=true;m.payState='refunded';m.refundedAt=now;if(m._hisPaymentId)hisPaymentSettle(hisPaymentFind(m),'refunded');transferReceiptEnsure(hit.cid,m,'user','refund',now);msgs(hit.cid).push({role:'user',type:'sys',content:'你退还了这笔转账 ¥'+(+m.amount||0).toFixed(2),_silent:true,time:now,id:uid()});save();render();transferCounterpartyReaction(hit.cid,m,'refund');}}
 /* TRANSFER_NOTE_DETAIL_V1（2026-10-30 她要求）：角色转账附带的话在气泡里显示不全，详情页也没有；在收款时间下面加一行「附言」，完整显示。 */
@@ -19450,7 +19666,15 @@ function rpSysHTML(text){const t=String(text||''),i=t.lastIndexOf('红包'),head
 // 群里的转账也用角色那张真卡片的样子（群转账没有退还，所以点了直接收）
 function groupTransferCardHTML(o){o=o||{};const st=o.received?'received':'pending',amount=(+o.amount||0).toFixed(2),memo=String(o.note||'').trim(),to=o.toName?'转账给'+o.toName:'',done=o.received?(o.me||to?(to?to+' · 已收款':'已被接收'):'已收款'):'',copy=done?(memo&&!to?done+' · '+memo:done):(to?(memo?to+' · '+memo:to):(memo||(o.me?'你发起了一笔转账':'请收款')));
   return `<div class="wx-transfer-card ${o.me?'outgoing':'incoming'} state-${st}" role="button" tabindex="0" aria-label="转账 ¥${amount}，${esc(copy)}"${o.click?` onclick="event.stopPropagation();${o.click}"`:''}><div class="wx-transfer-main"><span class="wx-transfer-glyph">${transferGlyph(st)}</span><span class="wx-transfer-copy"><b>¥${amount}</b><em>${esc(copy)}</em></span></div><div class="wx-transfer-foot">转账</div></div>`;}
-function rpResolve(scope,key,mid){if(scope==='his'){const [cid,fid]=hisPayParts(key);if(!hisChatAllowed(cid,fid))return null;const m=hisPayMessage(cid,fid,mid),c=getC(cid);if(!m)return null;return {scope,key,mid,m,me:true,amount:+m.amount||0,note:m.note||RP_DEFAULT_NOTE,received:!!m.received,refunded:!!m.refunded,senderName:c.name,avatarHTML:av(c.avatar,'wx-rp-av'),receiverName:fid==='__me'?(S.me.name||'你'):hisWxData(cid).friends.find(f=>f.id===fid).name,group:false};}
+function rpResolve(scope,key,mid){
+  if(scope==='account'){
+    const m=accountFriendResolvePayment(key,mid,'redpacket'),profile=accountFriendProfile(key);
+    if(!m||!profile)return null;
+    const me=m.from===actId(),name=accountFriendName(key,accountFriendChat(key));
+    return {scope,key,mid,m,me,amount:m.amount,note:m.note||RP_DEFAULT_NOTE,received:!!m.received,refunded:!!m.refunded,
+      senderName:me?S.me.name:name,receiverName:me?name:'你',avatarHTML:av(me?S.me.avatar:profile.avatar,'wx-rp-av'),group:false,at:m.receivedAt||0};
+  }
+  if(scope==='his'){const [cid,fid]=hisPayParts(key);if(!hisChatAllowed(cid,fid))return null;const m=hisPayMessage(cid,fid,mid),c=getC(cid);if(!m)return null;return {scope,key,mid,m,me:true,amount:+m.amount||0,note:m.note||RP_DEFAULT_NOTE,received:!!m.received,refunded:!!m.refunded,senderName:c.name,avatarHTML:av(c.avatar,'wx-rp-av'),receiverName:fid==='__me'?(S.me.name||'你'):hisWxData(cid).friends.find(f=>f.id===fid).name,group:false};}
   if(scope==='role'){let cid=key,m=cid?(msgs(cid)||[]).find(x=>x&&x.id===mid):null;
     if(!m)for(const id in S.messages){const rows=Array.isArray(S.messages[id])?S.messages[id]:[],hit=rows.find(x=>x&&x.id===mid);if(hit){m=hit;cid=id.split('#')[0];break;}}
     if(!m||m.type!=='redpacket')return null;const c=getC(cid),me=m.role==='user',roleName=c?(c.remark||c.name):'对方';
@@ -19486,6 +19710,7 @@ function redpOpen(scope,key,mid){const r=rpResolve(scope,key,mid);if(!r){toast('
   el.addEventListener('click',e=>{if(e.target===el)rpOverlayClose();});rpOverlayHost().appendChild(el);}
 function rpReceive(scope,key,mid){const r=rpResolve(scope,key,mid);if(!r||(r.me&&scope!=='group'&&!r.lucky)||r.received||r.refunded)return false;
   if(r.lucky)return pfRpGrab(mid);
+  if(scope==='account')return accountFriendSettlePayment(key,mid,'redpacket','receive');
   if(scope==='role'){receivePay(mid,true);return true;}
   if(scope==='pf'){pfReceivePay(mid,true);return true;}
   if(scope==='group'){gGrab(key,mid,true);return true;}
@@ -19509,7 +19734,13 @@ function paySendOpen(kind,scope,id){const p=$('#panel');if(p)p.classList.remove(
 function paySendState(c,kind){if(!_paySend||_paySend.kind!==kind||_paySend.scope!==c.scope||_paySend.id!==String(c.id))_paySend={kind,scope:c.scope,id:String(c.id),amount:'',note:''};return _paySend;}
 function payAmountClean(v){v=String(v||'').replace(/[^\d.]/g,'');const i=v.indexOf('.');if(i>=0)v=v.slice(0,i+1)+v.slice(i+1).replace(/\./g,'');const parts=v.split('.');let a=(parts[0]||'').replace(/^0+(?=\d)/,'').slice(0,6);if(parts.length>1)return (a||'0')+'.'+parts[1].slice(0,2);return a;}
 function payNameMask(name){const ch=[...String(name||'').trim()];if(!ch.length)return '';return '*'.repeat(Math.max(1,Math.min(2,ch.length-1)))+ch[ch.length-1];}
-function payTarget(scope,id){if(scope==='his'){const [cid,fid]=hisPayParts(id);if(!hisChatAllowed(cid,fid))return null;const f=fid==='__me'?{name:S.me.name,avatar:S.me.avatar}:hisWxData(cid).friends.find(f=>f.id===fid);return {name:f.name||'我',mask:payNameMask(f.name),sub:'',avatarHTML:fid==='__me'?av(f.avatar,'wx-tfs-av'):hisWxFriendAvatar(f,44)};}
+function payTarget(scope,id){
+  if(scope==='account'){
+    const chat=accountFriendChat(id),profile=accountFriendProfile(id);
+    if(!chat||!profile)return null;
+    return {name:accountFriendName(id,chat),mask:payNameMask(profile.name),sub:'微信号：'+profile.wxid,avatarHTML:av(profile.avatar,'wx-tfs-av')};
+  }
+  if(scope==='his'){const [cid,fid]=hisPayParts(id);if(!hisChatAllowed(cid,fid))return null;const f=fid==='__me'?{name:S.me.name,avatar:S.me.avatar}:hisWxData(cid).friends.find(f=>f.id===fid);return {name:f.name||'我',mask:payNameMask(f.name),sub:'',avatarHTML:fid==='__me'?av(f.avatar,'wx-tfs-av'):hisWxFriendAvatar(f,44)};}
   if(scope==='role'){const c=getC(id);if(!c)return null;const nm=c.remark||c.name||'';return {name:nm,mask:payNameMask(c.name||nm),sub:c.wxid?'微信号：'+c.wxid:'',avatarHTML:av(c.avatar,'wx-tfs-av')};}
   if(scope==='pf'){const f=phoneFriendById(id)||{phone_id:id,display_name:id},nm=pfFriendDisplayName(f)||String(id);return {name:nm,mask:payNameMask(phoneFriendName(f)||nm),sub:'微信号：'+String(id).toUpperCase(),avatarHTML:pfAvatarHTML(f,'wx-tfs-av')};}
   if(scope==='pfg'){const g=pfGroupById(id)||{name:'小手机群聊'};return {name:pfGroupDisplayName(g),mask:'',sub:'群聊',avatarHTML:av(g.avatar||'👥','wx-tfs-av')};}
@@ -19547,6 +19778,7 @@ function tfNoteSave(){const s=_paySend,i=$('#tfsNoteIn');if(s&&i)s.note=String(i
 function paySendSubmit(){const s=_paySend;if(!s)return;const amt=Math.round((+s.amount||0)*100)/100;if(!(amt>0)){toast('填金额呀');return;}if(s.scope==='his'){hisPaySendSubmit(s,amt);return;}if(amt>S.me.balance){toast('余额不够啦（去钱包看看）');return;}
   const red=s.kind==='red',note=String(s.note||'').trim(),type=red?'redpacket':'transfer';
   if(s.scope==='role'){const c=getC(s.id);if(!c)return;_paySend=null;addBill('out',amt,(red?'发红包给':'转账给')+(c.remark||c.name));if(!red)adjMood(s.id,6);pushMsg(s.id,{role:'user',type,amount:amt,note,received:false,id:uid()});back();scheduleReply(s.id);return;}
+  if(s.scope==='account'){accountFriendSendPayment(s,amt,note);return;}
   if(s.scope==='pf'){const f=phoneFriendById(s.id)||{display_name:s.id},nm=pfFriendDisplayName(f);_paySend=null;back();sendPhoneFriendBody(s.id,pfCardBody(type,amt,note),{bill:{amount:amt,note:(red?'发红包给':'转账给')+nm,refundName:nm}});return;}
   if(s.scope==='pfg'){_paySend=null;back();sendPhoneFriendGroupBody(s.id,pfCardBody(type,amt,note),{bill:{amount:amt,note:'小手机群里'+(red?'发红包':'转账'),refundName:'小手机群转账'}});return;}
   if(s.scope==='gm'){const [gid,cid]=groupPayParts(s.id),g=S.groups.find(x=>x.id===gid);if(!g||!g.members.includes(cid)){toast('ta已经不在群里了');return;}const nm=gnm(g,cid);_paySend=null;addBill('out',amt,'群里转账给'+nm);
@@ -23407,7 +23639,7 @@ async function refreshMoments(){const pool=S.contacts.filter(c=>!c.deleted&&!c.b
 function openModal(html){
   if(typeof chatDrawingRelease==='function')chatDrawingRelease();
   const m=$('#modal'),p=cur().p,host=document.fullscreenElement;
-  const wxPages=['wechat','chat','chatDetails','contactInfo','friendInfo','contactSettings','roleMoments','roleMomentDetail','roleFeatures','newfriends','wxonlychat','wxgroups','wxlabels','wxgroupcreate','contactEdit','wxprofile','wxqr','wxscan','wxsearch','wxservices','wxsmarthome','wxwallet','wxchange','wxbank','wxfamily','wxbills','wxsupport','wxfavorites','wxalbum','wxemoji','wxsettings','wxaccounts','wxsteps'];
+  const wxPages=['accountchat','accountfriendinfo','wechat','chat','chatDetails','contactInfo','friendInfo','contactSettings','roleMoments','roleMomentDetail','roleFeatures','newfriends','wxonlychat','wxgroups','wxlabels','wxgroupcreate','contactEdit','wxprofile','wxqr','wxscan','wxsearch','wxservices','wxsmarthome','wxwallet','wxchange','wxbank','wxfamily','wxbills','wxsupport','wxfavorites','wxalbum','wxemoji','wxsettings','wxaccounts','wxsteps'];
   if(!m._home)m._home=m.parentNode;
   if(document.body.classList.contains('cin-theater-open')&&host&&!host.contains(m))host.appendChild(m);
   m.classList.toggle('wxmodal-light',S.me.wxTheme==='white'&&wxPages.includes(p));

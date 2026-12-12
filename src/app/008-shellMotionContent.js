@@ -329,6 +329,7 @@ function render(){
   if(c.p==='drawguess'){const usage=$('#useBadge');if(usage)usage.style.display='none';}
   renderLockScreen();renderLockPull();
   if(c.p==='chat'){afterChat(c.id);}
+  if(c.p==='accountchat'){afterGroupComposer(c);}
   if(c.p==='group'||c.p==='pfgroup'||c.p==='pfchat')afterGroupComposer(c);
   if(!_composerKept)restoreChatComposer(c,_composerState);
   if(c.p==='cinemawatch')cinemaAfterVideoRender();
