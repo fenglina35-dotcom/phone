@@ -377,6 +377,8 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
   }
 
   if(process.env.NORTH_CALL_EVENT_REPLAY==='1'){
+   const phrases=['过来打电话','想打电话','想和你打电话','先生想和你打电话你怎么不打电话过来？','快打个电话过来','要不要打电话？','想不想打电话？','能不能打电话？'];
+   assert.deepEqual(await page.evaluate(rows=>rows.filter(text=>!explicitIncomingCallRequest(text)),phrases),[]);
    const quiet=await page.evaluate(async()=>{
     window.callEventNote=wechatNaturalCallEventNote('刚刚这通语音来电没有接通，当前没有新的用户话语。');
     featureEventQueueAdd(testId,callEventNote,'main');fixtureRaw='[保持安静]';
