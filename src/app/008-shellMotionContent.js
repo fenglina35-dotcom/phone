@@ -88,8 +88,8 @@ function home(){if(window.wxScanStop)window.wxScanStop();window._wxReturnToDisco
 function cur(){return stack[stack.length-1];}
 /* SHELL_PAGE_FALLBACK_NAV_V1：失效内容仍有安全返回，不调用未定义的旧nav助手。 */
 function shellPageNav(title){return '<div class="nav"><button type="button" class="l" aria-label="返回" onclick="back()">‹</button><span class="t">'+esc(String(title||''))+'</span><span class="r"></span></div>';}
-function renderPageKey(c){if(!c)return'';if(c.p==='chat')return'chat:'+c.id;if(c.p==='pfchat')return'pfchat:'+c.id;if(c.p==='pfgroup')return'pfgroup:'+c.gid;if(c.p==='group')return'group:'+c.id;if(c.p==='mgroom')return'mgroom:'+c.id;if(c.p==='hischat')return'hischat:'+c.id+':'+c.fid;if(c.p==='dydm')return'dydm:'+c.id;return c.p;}
-function renderScrollTarget(c){if(!c)return null;if(c.p==='travel'&&typeof NorthTravelHotel!=='undefined'&&NorthTravelHotel.active())return NorthTravelHotel.scrollTarget();if(c.p==='hischat'&&c.fid==='__me')return{id:'hisselflog',stick:true};/* ROLE_FEATURES_KEEP_SCROLL_V1：角色「聊天与主动」等功能页重新画时停在原位置；以前后台检查一做完就重画，一往下滑就弹回顶部 */const map={healthcheck:['healthscroll',0],mcp:['mcpscroll',0],roleFeatures:['roleFeatureScroll',0],settings:['settingsscroll',0],couple:['couplescroll',0],wxmoment:['wxMomentScroll',0],wxalbum:['.wxalbum-page',0],wxfavorites:['.wxfav-page',0],spy:['spyAppScroll',0],x:['xscroll',0],dy:['dyfeed',0],wxnearby:['wxNearbyScroll',0],chat:['chatbg',1],pfchat:['pfchatbg',1],pfgroup:['pfgroupbg',1],group:['chatbg',1],mgroom:['mgrbg',1],alter:['alterbg',1],tale:['talebox',1],dread:['dreadbox',1],xdm:['xdmbox',1],dydm:['dydmbox',1],shopcs:['csbox',1],off:['offbg',1],rp:['rpbg',1],jail:['jailbox',1],gs:['gsbg',1],hischat:['hischatlog',1],phonesms:['smsbody',1],calllog:['cllog',0],shop:['.shop-scroll',0],mail:['.mail-scroll',0],travel:['.travel-scroll',0]};if(c.p==='dy'){const sub=typeof _dySub==='string'?_dySub:'';
+function renderPageKey(c){if(!c)return'';if(c.p==='chat')return'chat:'+c.id;if(c.p==='accountchat')return'accountchat:'+c.owner+':'+c.id;if(c.p==='pfchat')return'pfchat:'+c.id;if(c.p==='pfgroup')return'pfgroup:'+c.gid;if(c.p==='group')return'group:'+c.id;if(c.p==='mgroom')return'mgroom:'+c.id;if(c.p==='hischat')return'hischat:'+c.id+':'+c.fid;if(c.p==='dydm')return'dydm:'+c.id;return c.p;}
+function renderScrollTarget(c){if(!c)return null;if(c.p==='travel'&&typeof NorthTravelHotel!=='undefined'&&NorthTravelHotel.active())return NorthTravelHotel.scrollTarget();if(c.p==='hischat'&&c.fid==='__me')return{id:'hisselflog',stick:true};/* ROLE_FEATURES_KEEP_SCROLL_V1：角色「聊天与主动」等功能页重新画时停在原位置；以前后台检查一做完就重画，一往下滑就弹回顶部 */const map={healthcheck:['healthscroll',0],mcp:['mcpscroll',0],roleFeatures:['roleFeatureScroll',0],settings:['settingsscroll',0],couple:['couplescroll',0],wxmoment:['wxMomentScroll',0],wxalbum:['.wxalbum-page',0],wxfavorites:['.wxfav-page',0],spy:['spyAppScroll',0],x:['xscroll',0],dy:['dyfeed',0],wxnearby:['wxNearbyScroll',0],chat:['chatbg',1],accountchat:['accountFriendLog',1],pfchat:['pfchatbg',1],pfgroup:['pfgroupbg',1],group:['chatbg',1],mgroom:['mgrbg',1],alter:['alterbg',1],tale:['talebox',1],dread:['dreadbox',1],xdm:['xdmbox',1],dydm:['dydmbox',1],shopcs:['csbox',1],off:['offbg',1],rp:['rpbg',1],jail:['jailbox',1],gs:['gsbg',1],hischat:['hischatlog',1],phonesms:['smsbody',1],calllog:['cllog',0],shop:['.shop-scroll',0],mail:['.mail-scroll',0],travel:['.travel-scroll',0]};if(c.p==='dy'){const sub=typeof _dySub==='string'?_dySub:'';
     if(sub==='group')return{id:'.dyg-box',stick:true};/* 群聊要贴着底部，跟微信一样 */
     if(sub==='work')return{id:'.dywk-box',stick:false};}
   const x=map[c.p];return x?{id:x[0],stick:!!x[1]}:null;}
@@ -208,6 +208,7 @@ function render(){
   else if(c.p==='rpDetail')html=renderRpDetail(c);
   else if(c.p==='livemap')html=renderLiveMap(c.id,c.mid);
   else if(c.p==='pffriends')html=renderPhoneFriends();
+  else if(c.p==='accountchat')html=renderAccountFriendChat(c);
   else if(c.p==='pfchat')html=renderPhoneFriendChat(c.id);
   else if(c.p==='pfgroup')html=renderPhoneFriendGroup(c.gid);
   else if(c.p==='group')html=renderGroup(c.id);
@@ -295,12 +296,12 @@ function render(){
   const _wxG='';
   const _settingsAppearance=c.p==='settings'||c.p==='shortcutSettings';document.body.toggleAttribute('data-settings-appearance',_settingsAppearance);
   const _setG=(glassThemeOn()&&c.p==='settings'?' settings-glass':'')+(_settingsAppearance?' settings-appearance':'');
-  const _wxLightBase=['wechat','wxsearch','chat','pfchat','pfgroup','group','chatDetails','contactInfo','friendInfo','contactSettings','roleMoments','roleMomentDetail','roleFeatures'].includes(c.p)||c.p==='roleImageStudio'||c.p==='transferDetail'||c.p==='groupTransferDetail'||c.p==='grpSend'||c.p==='rpSend'||c.p==='tfSend'||c.p==='rpDetail';
+  const _wxLightBase=['wechat','wxsearch','chat','accountchat','pfchat','pfgroup','group','chatDetails','contactInfo','friendInfo','contactSettings','roleMoments','roleMomentDetail','roleFeatures'].includes(c.p)||c.p==='roleImageStudio'||c.p==='transferDetail'||c.p==='groupTransferDetail'||c.p==='grpSend'||c.p==='rpSend'||c.p==='tfSend'||c.p==='rpDetail';
   const _wxLightDirectory=['wxmoment','wxlive','wxnearby','wxprofile','wxqr','wxscan','wxservices','wxsmarthome','wxwallet','wxchange','wxbank','wxfamily','wxbills','wxsupport','wxfavorites','wxalbum','wxemoji','wxsettings','wxaccounts','wxsteps','newfriends','wxonlychat','wxgroups','wxlabels','wxgroupcreate','contactEdit','hiscard','pffriends','pfchat','pfgroup','group','ginfo','gpick','gqr','gsearch','gmanage','gsettings','relnet','reledit','relperson'].includes(c.p);
   document.body.toggleAttribute('data-wechat-switches',_isWxPage||_wxLightBase||_wxLightDirectory||['hiswx','hischat','hislogin','hismoments','hisservices','hiswallet','hischange','hisbills','hisfavorites','hisalbum'].includes(c.p)||(c.p==='spy'&&_spyApp==='wechat'));
   const _wxL=(S.me.wxTheme==='white'&&(_wxLightBase||_wxLightDirectory))?' wxlight':'';
   const _wxStandalonePremium=['wxprofile','wxqr','wxscan','wxservices','wxsmarthome','wxwallet','wxchange','wxbank','wxfamily','wxbills','wxsupport','wxfavorites','wxalbum','wxemoji','wxsettings','wxaccounts','wxsteps'].includes(c.p);
-  const _wxP=(c.p==='wechat'||_wxStandalonePremium)?' wx-premium':['chat','pfchat','pfgroup','group'].includes(c.p)?' wx-chat-premium':'';
+  const _wxP=(c.p==='wechat'||_wxStandalonePremium)?' wx-premium':['chat','accountchat','pfchat','pfgroup','group'].includes(c.p)?' wx-chat-premium':'';
   const _wxSection=c.p==='wechat'?' wx-'+String(wxTab==='moments'?'discover':(wxTab||'chats')):'';
   const _wxFont=S.me&&S.me.wxFeatures&&S.me.wxFeatures.fontScale!=='normal'?' wx-font-'+S.me.wxFeatures.fontScale:'';
   const _pageClass='page'+_glass+_wxG+_setG+_wxL+_wxP+_wxSection+_wxFont;

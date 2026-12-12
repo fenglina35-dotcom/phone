@@ -2043,6 +2043,15 @@ test('hidden chat preserves contacts/history and separates accounts; new message
   ctx.owner='main';ctx.wxChatRestore('role:role-a');assert.equal(ctx.wxChatIsHidden('role:role-a',at-1),false);
  }
 });
+test('local identity friends stay outside model and remote friend delivery',()=>{
+ for(const file of [WEB,PRIVATE]){
+  const source=read(file);
+  const send=source.slice(source.indexOf('function accountFriendSend('),source.indexOf('function renderAccountFriendChat('));
+  assert(source.includes('LOCAL_ACCOUNT_FRIENDS_V1'));
+  assert.match(send,/chat\.messages\.push\(\{id:uid\(\),from:actId\(\)/);
+  assert.doesNotMatch(send,/chatAPI|scheduleReply|pfRpc|sendPhoneFriend/);
+ }
+});
 test('bare continuation arrow exists only while the correct cohabitation reply awaits a tap',async()=>{
  const {default:vm}=await import('node:vm');
  for(const file of [WEB,PRIVATE]){

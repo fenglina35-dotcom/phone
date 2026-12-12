@@ -305,6 +305,77 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
   }
 
   if(process.env.NORTH_MISSING_CONCERT==='1')assert(await page.evaluate(()=>buildSystem(getC(testId)).includes('已有模拟演唱会')),'real chat prompt preserves concert history with query script blocked');
+  if(process.env.NORTH_ACCOUNT_FRIENDS==='1'){
+   await page.evaluate(()=>{
+    initAccounts();
+    const main=S.me.accounts.find(a=>a.id==='main');
+    Object.assign(main,{name:'林溪',wxid:'linxi_2026',avatar:'🌿'});
+    Object.assign(S.me,{name:main.name,wxid:main.wxid,avatar:main.avatar});
+    S.me.accounts.push(Object.assign({},main,{id:'weekend',name:'周末',wxid:'weekend_2026',avatar:'🌙',persona:''}));
+    S.me.accounts.push(Object.assign({},main,{id:'spare',name:'第三个账号',wxid:'spare_2026'}));
+    stack=[{p:'home'},{p:'wechat'}];wxTab='chats';render();
+   });
+   await page.getByRole('button',{name:'添加',exact:true}).click();
+   await page.getByRole('button',{name:'添加朋友',exact:true}).click();
+   await page.locator('#nf-search').fill('linxi_2026');
+   assert.equal(await page.getByRole('button',{name:'添加',exact:true}).count(),0,'an account cannot add itself');
+   await page.locator('#nf-search').fill('weekend_2026');
+   await page.getByRole('button',{name:'添加',exact:true}).click();
+   await page.getByRole('button',{name:'聊天详情'}).click();
+   await page.getByLabel('备注').fill('周末计划');
+   await page.getByRole('button',{name:'保存备注'}).click();
+   await page.getByRole('textbox',{name:'消息'}).fill('周六下午三点，记得带相机。');
+   await page.getByRole('button',{name:'发送',exact:true}).click();
+   assert(await page.locator('#accountFriendLog .me').getByText('周六下午三点，记得带相机。').isVisible());
+   await page.evaluate(()=>{stack=[{p:'home'},{p:'wechat'}];switchAccount('weekend');});
+   assert(await page.locator('.wx-chat-row').filter({hasText:'林溪'}).getByText('周六下午三点，记得带相机。').isVisible());
+   assert.equal(await page.evaluate(()=>accountFriendUnread(accountFriendChat('main'))),1);
+   await page.getByText('通讯录',{exact:true}).click();
+   const contact=page.locator('.wx-contact-person').filter({hasText:'林溪'});
+   assert.equal((await contact.locator('.wx-contact-name').innerText()).trim(),'林溪','generic contact has no account label');
+   await contact.click();
+   assert(await page.locator('#accountFriendLog .them').getByText('周六下午三点，记得带相机。').isVisible());
+   await page.getByRole('button',{name:'聊天详情'}).click();
+   await page.getByLabel('备注').fill('林溪 · 随手记');
+   await page.getByRole('button',{name:'保存备注'}).click();
+   await page.getByRole('textbox',{name:'消息'}).fill('收到，相机已经放进包里了。');
+   await page.getByRole('button',{name:'发送',exact:true}).click();
+   assert(await page.locator('#accountFriendLog .me').getByText('收到，相机已经放进包里了。').isVisible());
+   if(privateApp&&process.env.NORTH_ACCOUNT_FRIEND_PREVIEW_DIR){
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('#accountFriendInput').blur();
+    await page.locator('#toast.show').waitFor({state:'hidden'});
+    await page.screenshot({path:path.join(process.env.NORTH_ACCOUNT_FRIEND_PREVIEW_DIR,'双账号聊天-周末.png')});
+   }
+   await page.evaluate(()=>{stack=[{p:'home'},{p:'wechat'}];switchAccount('main');});
+   await page.locator('.wx-chat-row').filter({hasText:'周末计划'}).click();
+   assert(await page.locator('#accountFriendLog .them').getByText('收到，相机已经放进包里了。').isVisible());
+   assert.equal(await page.locator('.wx-real-nav b').innerText(),'周末计划');
+   if(privateApp&&process.env.NORTH_ACCOUNT_FRIEND_PREVIEW_DIR){
+    await page.locator('#toast.show').waitFor({state:'hidden'});
+    await page.screenshot({path:path.join(process.env.NORTH_ACCOUNT_FRIEND_PREVIEW_DIR,'双账号聊天-林溪.png')});
+   }
+   for(const width of [320,430]){
+    await page.setViewportSize({width,height:844});
+    const input=await page.locator('#accountFriendInput').boundingBox();
+    assert(input.width>200&&input.x+input.width<width,'input fits the available width');
+    assert(await page.getByRole('button',{name:'返回',exact:true}).isVisible());
+    assert(await page.getByRole('button',{name:'聊天详情',exact:true}).isVisible());
+   }
+   await page.evaluate(()=>{accountFriendAdd('weekend');accountFriendAdd('main');});
+   assert.equal(await page.evaluate(()=>Object.keys(accountFriendStore(false)).length),1);
+   await page.evaluate(()=>{stack=[{p:'home'},{p:'wechat'}];switchAccount('spare');});
+   assert.equal(await page.evaluate(()=>accountFriendContacts().length),0);
+   await page.evaluate(async()=>{switchAccount('main');if(!await saveNowAsync())throw Error('保存失败');});
+   assert.equal(await page.evaluate(()=>testCalls.length),0);
+   await page.goto(page.url().split('?')[0]);
+   await page.waitForFunction(()=>window.__northBootReady);
+   assert(await page.evaluate(()=>accountFriendChat('weekend').messages.length===2&&accountFriendChat('weekend').remarks.main==='周末计划'&&accountFriendChat('weekend').remarks.weekend==='林溪 · 随手记'));
+   assert.deepEqual(errors,[]);
+   console.log(JSON.stringify({privateApp,accountFriends:true,messages:2,independentRemarks:true,restored:true,pageErrors:0}));
+   await page.close();continue;
+  }
+
   if(process.env.NORTH_CALL_EVENT_REPLAY==='1'){
    const quiet=await page.evaluate(async()=>{
     window.callEventNote=wechatNaturalCallEventNote('刚刚这通语音来电没有接通，当前没有新的用户话语。');

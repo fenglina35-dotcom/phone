@@ -1,5 +1,5 @@
 //@@ web
-if(window.__NORTH_SHELL_BUILD__!=='1968'){
+if(window.__NORTH_SHELL_BUILD__!=='1969'){
 //@@ private
 if(window.__NORTH_SHELL_BUILD__!=='1951'){
 //@@ end
@@ -121,7 +121,7 @@ function wxUnreadRestore(){
 function wxRoleUnread(id){return msgs(id).filter(m=>roleReadCounted(m)&&m.role==='assistant'&&!wxMessageSeen(m,wxReadKey('r',id))&&!m.recalled&&!roleInternalControlLine(m.content)).length;}
 function wxGroupUnread(g){return (g.msgs||[]).filter(m=>m&&m.senderId!=='me'&&m.type!=='sys'&&!m._silent&&!wxMessageSeen(m,wxReadKey('g',g.id))&&!m.recalled&&!roleInternalControlLine(m.content)).length;}
 function wxPfUnread(list,from,readAt,group){return (list||[]).filter(m=>m&&!m.recalled&&!pfIsHiddenTransport(m)&&!pfIsRpGrabTransport(m)&&!m._silent&&(group?m.from!==from:m.from===from)&&(+m.time||0)>(+readAt||0)).length;}
-function wxUnreadTotal(){let n=(S.contacts||[]).filter(c=>!c.deleted&&(isMain()||addedHere(c)||msgs(c.id).length)).reduce((sum,c)=>sum+wxRoleUnread(c.id),0);if(!isMain())return n;n+=(S.groups||[]).reduce((sum,g)=>sum+wxGroupUnread(g),0);const p=phoneFriendState();(p.friends||[]).forEach(f=>{const id=String(f.phone_id||f.id).toUpperCase();n+=wxPfUnread(pfVisibleMsgList(p.messages,id),id,p.friendRead[id],false);});(p.groups||[]).forEach(g=>{const id=g.group_id||g.id;n+=wxPfUnread(pfMsgList(p.groupMessages,id),p.id,p.groupRead[id],true);});return n;}
+function wxUnreadTotal(){let n=(S.contacts||[]).filter(c=>!c.deleted&&(isMain()||addedHere(c)||msgs(c.id).length)).reduce((sum,c)=>sum+wxRoleUnread(c.id),0);n+=accountFriendContacts().reduce((sum,row)=>sum+accountFriendUnread(row.chat),0);if(!isMain())return n;n+=(S.groups||[]).reduce((sum,g)=>sum+wxGroupUnread(g),0);const p=phoneFriendState();(p.friends||[]).forEach(f=>{const id=String(f.phone_id||f.id).toUpperCase();n+=wxPfUnread(pfVisibleMsgList(p.messages,id),id,p.friendRead[id],false);});(p.groups||[]).forEach(g=>{const id=g.group_id||g.id;n+=wxPfUnread(pfMsgList(p.groupMessages,id),p.id,p.groupRead[id],true);});return n;}
 function wxMomentSeenMap(){const root=S.me._wxMomentSeen||(S.me._wxMomentSeen={});return root[actId()]||(root[actId()]={});}
 function wxMomentUnread(){const seen=wxMomentSeenMap();return (S.moments||[]).some(m=>m&&m.authorId&&m.authorId!=='me'&&((m.acct||'main')===actId())&&!seen[m.id]);}
 function wxMarkPageSeen(page){

@@ -2,6 +2,108 @@ function altAdd(id){const c=getC(id);if(!c)return;c._added=c._added||{};c._added
   msgs(id).push({role:'user',type:'sys',content:'✅ 你通过微信号添加了 '+c.name+'，你们已经是好友了，打个招呼吧',time:Date.now(),id:uid()});
   save();toast('已添加 '+c.name);openChat(id);
   scheduleReply(id,'[系统：'+S.me.name+'(一个陌生人)刚通过你的微信号把你加为好友。按你的人设和此刻心情，对这个陌生人作出第一反应（客气/冷淡/警惕/好奇都行），先回应一句，别热情过头。]');}
+// LOCAL_ACCOUNT_FRIENDS_V1: one conversation per pair of accounts in this archive.
+function accountFriendProfile(id){
+  if(!accountIdOK(id))return null;
+  if(id===actId())return S.me;
+  return (S.me.accounts||[]).find(a=>a.id===id)||null;
+}
+function accountFriendKey(a,b){return [a,b].sort().join(':');}
+function accountFriendStore(create){
+  const directory=create?wxContactDirectoryState():S.wechatDirectory;
+  if(!directory)return null;
+  const store=directory.accountChats;
+  if(store&&typeof store==='object'&&!Array.isArray(store))return store;
+  return create?(directory.accountChats={}):null;
+}
+function accountFriendChat(peer,create){
+  const mine=actId();
+  if(peer===mine||!accountFriendProfile(peer))return null;
+  const store=accountFriendStore(create);
+  if(!store)return null;
+  const key=accountFriendKey(mine,peer);
+  return store[key]||(create?(store[key]={addedAt:Date.now(),remarks:{},read:{},messages:[]}):null);
+}
+function accountFriendName(peer,chat){
+  return (chat&&chat.remarks[actId()])||accountFriendProfile(peer).name;
+}
+function accountFriendContacts(){
+  return (S.me.accounts||[]).map(profile=>{
+    const chat=accountFriendChat(profile.id);
+    return chat?{id:profile.id,profile,chat,name:accountFriendName(profile.id,chat)}:null;
+  }).filter(Boolean);
+}
+function accountFriendUnread(chat){
+  const mine=actId();
+  return chat.messages.slice(chat.read[mine]||0).filter(m=>m.from!==mine).length;
+}
+function accountFriendOpen(peer){
+  const chat=accountFriendChat(peer);
+  if(!chat)return;
+  chat.read[actId()]=chat.messages.length;
+  wxChatRestore('account:'+peer);
+  save();
+  go('accountchat',{id:peer,owner:actId()});
+}
+function accountFriendAdd(peer){
+  if(!accountFriendChat(peer,true))return;
+  _nfSearch='';
+  accountFriendOpen(peer);
+}
+function accountFriendChatMore(peer){
+  const chat=accountFriendChat(peer),profile=accountFriendProfile(peer);
+  if(!chat||!profile||cur().owner!==actId())return;
+  openModal('<h3>'+esc(accountFriendName(peer,chat))+'</h3><div class="hint">微信号 '+esc(profile.wxid)+'</div><div class="field"><label for="accountFriendRemark">备注</label><input id="accountFriendRemark" maxlength="40" placeholder="'+esc(profile.name)+'" value="'+esc(chat.remarks[actId()]||'')+'"></div><button class="btn p" type="button" onclick="accountFriendSaveRemark()">保存备注</button>');
+}
+function accountFriendSaveRemark(){
+  const page=cur(),field=$('#accountFriendRemark');
+  if(page.p!=='accountchat'||page.owner!==actId()||!field)return;
+  const chat=accountFriendChat(page.id);
+  if(!chat)return;
+  const value=field.value.trim().slice(0,40);
+  if(value)chat.remarks[actId()]=value;
+  else delete chat.remarks[actId()];
+  save();
+  closeModal();
+  render();
+}
+function accountFriendSend(event){
+  event.preventDefault();
+  const page=cur(),field=$('#accountFriendInput');
+  if(page.p!=='accountchat'||page.owner!==actId()||!field)return;
+  const chat=accountFriendChat(page.id),text=field.value.trim().slice(0,4000);
+  if(!chat||!text)return;
+  chat.messages.push({id:uid(),from:actId(),time:Date.now(),text});
+  chat.read[actId()]=chat.messages.length;
+  field.value='';
+  _scrollBottomOnce[renderPageKey(page)]=Date.now();
+  save();
+  render();
+  const input=$('#accountFriendInput');
+  if(input)input.focus();
+}
+function renderAccountFriendChat(page){
+  const chat=page.owner===actId()&&accountFriendChat(page.id),profile=accountFriendProfile(page.id);
+  if(!chat||!profile)return wxDirectoryNav('聊天')+'<div class="empty">这个联系人已不可用</div>';
+  const mine=actId(),messages=chat.messages;
+  let body='';
+  messages.forEach((m,i)=>{
+    const me=m.from===mine;
+    body+=chatBoundaryHTML(i?messages[i-1]:null,m)+'<div class="msg '+(me?'me':'them')+'" data-message-id="'+esc(m.id)+'"><span>'+av(me?S.me.avatar:profile.avatar)+'</span><div class="col"><div class="bubble">'+esc(m.text).replace(/\n/g,'<br>')+'</div></div></div>';
+  });
+  return '<div class="wx-real-nav titled"><button type="button" aria-label="返回" onclick="back()">‹</button><b>'+esc(accountFriendName(page.id,chat))+'</b><button type="button" aria-label="聊天详情" onclick="accountFriendChatMore(\''+page.id+'\')">⋯</button></div>'+
+    '<div class="chatbg" id="accountFriendLog">'+(body||'<div class="empty">你们已经是好友了</div>')+'</div>'+
+    '<form class="inputbar chat-inputbar" onsubmit="accountFriendSend(event)"><textarea id="accountFriendInput" aria-label="消息" rows="1" maxlength="4000" placeholder="发消息…" oninput="chatComposerReflow(this)" onkeydown="if(event.key===\'Enter\'&&!event.isComposing&&event.keyCode!==229&&!event.shiftKey)accountFriendSend(event)"></textarea><button class="send" type="submit">发送</button></form>';
+}
+function accountFriendSearchCards(query){
+  const needle=String(query||'').trim().toLowerCase();
+  if(!needle)return '';
+  return (S.me.accounts||[]).filter(a=>accountIdOK(a.id)&&a.id!==actId()&&String(a.wxid||'').trim().toLowerCase()===needle).map(a=>{
+    const chat=accountFriendChat(a.id),action=chat?'accountFriendOpen':'accountFriendAdd';
+    return '<article class="nf-card nf-role-result"><div class="nf-avatar">'+av(a.avatar,'sm')+'</div><div class="nf-copy"><div class="nf-line"><b>'+esc(accountFriendName(a.id,chat))+'</b></div><div class="nf-source"><span>微信号 · '+esc(a.wxid)+'</span></div></div><div class="nf-action"><button type="button" class="accept" onclick="'+action+'(\''+a.id+'\')">'+(chat?'发消息':'添加')+'</button></div></article>';
+  }).join('');
+}
+
 // 被角色登你微信时删掉的好友，3天内可找回；超3天永久消失
 // 可找回：被角色登你微信删的(_delByChar) 或 你自己删的(_delAt)，3天内都能找回
 function _delStamp(c){return c._delByChar||c._delAt||0;}
@@ -148,6 +250,8 @@ function saveAccount(id,isNew){initAccounts();let a=isNew?{id,balance:188,bills:
 async function delAccount(id){if(id==='main')return;if(!await uiConfirm('删除这个小号？它的聊天记录也会清掉'))return;
   if(actId()===id)switchAccount('main');
   S.me.accounts=(S.me.accounts||[]).filter(a=>a.id!==id);
+  const accountChats=accountFriendStore(false);
+  if(accountChats)Object.keys(accountChats).filter(key=>key.split(':').includes(id)).forEach(key=>{delete accountChats[key];});
   Object.keys(S.messages).forEach(k=>{if(k.endsWith('#'+id))delete S.messages[k];});
   S.contacts.forEach(c=>{if(c._dailyEventLedgers)delete c._dailyEventLedgers[id];if(c._blk)delete c._blk[id];if(c._added)delete c._added[id];if(c._friendMeta)delete c._friendMeta[id];if(c._accountMemory)delete c._accountMemory[id];if(c._accountSummaries)delete c._accountSummaries[id];if(c._accountSummaryState)delete c._accountSummaryState[id];if(c._memoryMeta)delete c._memoryMeta[id];if(c._memoryConflicts)delete c._memoryConflicts[id];if(c._memoryLastPick)delete c._memoryLastPick[id];});
   save();accountMgr();}

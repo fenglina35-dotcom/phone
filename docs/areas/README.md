@@ -795,6 +795,10 @@ STICKER_EXPLICIT_FORMAT_V1：复现“好呀。[表情包：偷笑]”未拆分�
 - WS_HEALTH_LAST_V1（仅私人 private-couple-windowsill.js）：窗台热茶卡片以前只读 companionRoleDataState()（只在角色查手机那一会儿有值），平时永远「没同步过来」；现在回退到 companionState().health（保留上一次心率），并写「心率测于…」。
 - SPY_REFRESH_COMPLETE_V1：查他手机刷新的 chatAPI 加 complete:true，被长度上限截断时自动续写一次再解析。私人版同样加。网页版具体是哪个模型写不完未核实（两版代码相同，差在各自设置）。
 
+## 同一份存档的微信账号互加
+
+一次添加即可让两个账号都在通讯录看到对方，并共用一条文字会话。备注和未读按账号保存，消息无需模型。入口为「添加朋友」及通讯录的「新的朋友」；输入另一个账号的微信号。
+
 ## 真人好友的流量（PF_LOW_TRAFFIC_V1）
 
 现在：真人好友走 menkou 项目（所有用户共用）。默认省流量：
