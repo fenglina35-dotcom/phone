@@ -50,17 +50,32 @@ function accountFriendAdd(peer){
   _nfSearch='';
   accountFriendOpen(peer);
 }
-function accountFriendChatMore(peer){
-  const chat=accountFriendChat(peer),profile=accountFriendProfile(peer);
-  if(!chat||!profile||cur().owner!==actId())return;
-  openModal('<h3>'+esc(accountFriendName(peer,chat))+'</h3><div class="hint">微信号 '+esc(profile.wxid)+'</div><div class="field"><label for="accountFriendRemark">备注</label><input id="accountFriendRemark" maxlength="40" placeholder="'+esc(profile.name)+'" value="'+esc(chat.remarks[actId()]||'')+'"></div><button class="btn p" type="button" onclick="accountFriendSaveRemark()">保存备注</button>');
+function accountFriendOpenProfile(peer){
+  if(accountFriendChat(peer))go('accountfriendinfo',{id:peer,owner:actId()});
 }
-function accountFriendSaveRemark(){
+function renderAccountFriendInfo(page){
+  const chat=page.owner===actId()&&accountFriendChat(page.id),profile=accountFriendProfile(page.id);
+  if(!chat||!profile)return wxDirectoryNav('朋友资料')+'<div class="empty">这个联系人已不可用</div>';
+  return '<div class="wx-real-profile"><div class="wx-real-nav"><button type="button" onclick="back()" aria-label="返回">‹</button><span></span><span></span></div>'+
+    '<div class="wx-real-scroll"><div class="wx-profile-hero">'+av(profile.avatar,'lg')+
+    '<span class="wx-profile-copy"><b>'+esc(accountFriendName(page.id,chat))+'</b><small>昵称：'+esc(profile.name)+'</small><small>微信号：'+esc(profile.wxid)+'</small></span></div>'+
+    '<div class="wx-profile-block"><button class="wx-profile-row wx-profile-data" type="button" onclick="accountFriendEditRemark()"><span><b>设置备注</b><small>'+esc(chat.remarks[actId()]||'未设置')+'</small></span><em>›</em></button></div>'+
+    '<div class="wx-profile-actions"><button type="button" onclick="accountFriendOpen(\''+page.id+'\')"><span>'+svgIc('message',25,'currentColor',1.7)+'</span>发消息</button></div></div></div>';
+}
+function accountFriendEditRemark(){
+  const page=cur(),chat=page.p==='accountfriendinfo'&&page.owner===actId()&&accountFriendChat(page.id);
+  if(!chat)return;
+  const profile=accountFriendProfile(page.id),remark=chat.remarks[actId()]||'';
+  openModal('<h3>设置备注</h3><div class="field"><label for="accountFriendRemark">备注</label><input id="accountFriendRemark" maxlength="40" placeholder="'+esc(profile.name)+'" value="'+esc(remark)+'"></div><div class="btns">'+
+    (remark?'<button class="btn g" type="button" onclick="accountFriendSaveRemark(true)">清除备注</button>':'<button class="btn g" type="button" onclick="closeModal()">取消</button>')+
+    '<button class="btn p" type="button" onclick="accountFriendSaveRemark(false)">保存备注</button></div>');
+}
+function accountFriendSaveRemark(clear){
   const page=cur(),field=$('#accountFriendRemark');
-  if(page.p!=='accountchat'||page.owner!==actId()||!field)return;
+  if(page.p!=='accountfriendinfo'||page.owner!==actId()||!field)return;
   const chat=accountFriendChat(page.id);
   if(!chat)return;
-  const value=field.value.trim().slice(0,40);
+  const value=clear?'':field.value.trim().slice(0,40);
   if(value)chat.remarks[actId()]=value;
   else delete chat.remarks[actId()];
   save();
@@ -89,9 +104,10 @@ function renderAccountFriendChat(page){
   let body='';
   messages.forEach((m,i)=>{
     const me=m.from===mine;
-    body+=chatBoundaryHTML(i?messages[i-1]:null,m)+'<div class="msg '+(me?'me':'them')+'" data-message-id="'+esc(m.id)+'"><span>'+av(me?S.me.avatar:profile.avatar)+'</span><div class="col"><div class="bubble">'+esc(m.text).replace(/\n/g,'<br>')+'</div></div></div>';
+    const look=bubbleLook(profile,me);
+    body+=chatBoundaryHTML(i?messages[i-1]:null,m)+'<div class="msg '+(me?'me':'them')+'" data-message-id="'+esc(m.id)+'"><span>'+av(me?S.me.avatar:profile.avatar,bubbleAvatarClass(profile,me))+'</span><div class="col"><div class="bubble'+look.cls+'"'+(look.css?' style="'+look.css+'"':'')+'>'+esc(m.text).replace(/\n/g,'<br>')+'</div></div></div>';
   });
-  return '<div class="wx-real-nav titled"><button type="button" aria-label="返回" onclick="back()">‹</button><b>'+esc(accountFriendName(page.id,chat))+'</b><button type="button" aria-label="聊天详情" onclick="accountFriendChatMore(\''+page.id+'\')">⋯</button></div>'+
+  return '<div class="nav chat-glass-nav"><button type="button" class="l" style="border:0;background:none;padding:0" aria-label="返回" onclick="back()">‹</button><span class="t"><b>'+esc(accountFriendName(page.id,chat))+'</b></span><button type="button" class="r" style="border:0;background:none;padding:0" aria-label="聊天详情" onclick="accountFriendOpenProfile(\''+page.id+'\')">⋯</button></div>'+
     '<div class="chatbg" id="accountFriendLog">'+(body||'<div class="empty">你们已经是好友了</div>')+'</div>'+
     '<form class="inputbar chat-inputbar" onsubmit="accountFriendSend(event)"><textarea id="accountFriendInput" aria-label="消息" rows="1" maxlength="4000" placeholder="发消息…" oninput="chatComposerReflow(this)" onkeydown="if(event.key===\'Enter\'&&!event.isComposing&&event.keyCode!==229&&!event.shiftKey)accountFriendSend(event)"></textarea><button class="send" type="submit">发送</button></form>';
 }

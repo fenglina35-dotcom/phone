@@ -2048,6 +2048,10 @@ test('local identity friends stay outside model and remote friend delivery',()=>
   const source=read(file);
   const send=source.slice(source.indexOf('function accountFriendSend('),source.indexOf('function renderAccountFriendChat('));
   assert(source.includes('LOCAL_ACCOUNT_FRIENDS_V1'));
+  assert(source.includes("else if(c.p==='accountfriendinfo')html=renderAccountFriendInfo(c)"));
+  const remark=source.slice(source.indexOf('function accountFriendEditRemark('),source.indexOf('function accountFriendSend('));
+  assert.match(remark,/accountFriendSaveRemark\(true\).*清除备注/);
+  assert.match(remark,/else delete chat\.remarks\[actId\(\)\]/);
   assert.match(send,/chat\.messages\.push\(\{id:uid\(\),from:actId\(\)/);
   assert.doesNotMatch(send,/chatAPI|scheduleReply|pfRpc|sendPhoneFriend/);
  }

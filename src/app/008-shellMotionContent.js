@@ -209,6 +209,7 @@ function render(){
   else if(c.p==='livemap')html=renderLiveMap(c.id,c.mid);
   else if(c.p==='pffriends')html=renderPhoneFriends();
   else if(c.p==='accountchat')html=renderAccountFriendChat(c);
+  else if(c.p==='accountfriendinfo')html=renderAccountFriendInfo(c);
   else if(c.p==='pfchat')html=renderPhoneFriendChat(c.id);
   else if(c.p==='pfgroup')html=renderPhoneFriendGroup(c.gid);
   else if(c.p==='group')html=renderGroup(c.id);
@@ -296,7 +297,7 @@ function render(){
   const _wxG='';
   const _settingsAppearance=c.p==='settings'||c.p==='shortcutSettings';document.body.toggleAttribute('data-settings-appearance',_settingsAppearance);
   const _setG=(glassThemeOn()&&c.p==='settings'?' settings-glass':'')+(_settingsAppearance?' settings-appearance':'');
-  const _wxLightBase=['wechat','wxsearch','chat','accountchat','pfchat','pfgroup','group','chatDetails','contactInfo','friendInfo','contactSettings','roleMoments','roleMomentDetail','roleFeatures'].includes(c.p)||c.p==='roleImageStudio'||c.p==='transferDetail'||c.p==='groupTransferDetail'||c.p==='grpSend'||c.p==='rpSend'||c.p==='tfSend'||c.p==='rpDetail';
+  const _wxLightBase=['wechat','wxsearch','chat','accountchat','pfchat','pfgroup','group','chatDetails','contactInfo','friendInfo','contactSettings','roleMoments','roleMomentDetail','roleFeatures'].includes(c.p)||c.p==='accountfriendinfo'||c.p==='roleImageStudio'||c.p==='transferDetail'||c.p==='groupTransferDetail'||c.p==='grpSend'||c.p==='rpSend'||c.p==='tfSend'||c.p==='rpDetail';
   const _wxLightDirectory=['wxmoment','wxlive','wxnearby','wxprofile','wxqr','wxscan','wxservices','wxsmarthome','wxwallet','wxchange','wxbank','wxfamily','wxbills','wxsupport','wxfavorites','wxalbum','wxemoji','wxsettings','wxaccounts','wxsteps','newfriends','wxonlychat','wxgroups','wxlabels','wxgroupcreate','contactEdit','hiscard','pffriends','pfchat','pfgroup','group','ginfo','gpick','gqr','gsearch','gmanage','gsettings','relnet','reledit','relperson'].includes(c.p);
   document.body.toggleAttribute('data-wechat-switches',_isWxPage||_wxLightBase||_wxLightDirectory||['hiswx','hischat','hislogin','hismoments','hisservices','hiswallet','hischange','hisbills','hisfavorites','hisalbum'].includes(c.p)||(c.p==='spy'&&_spyApp==='wechat'));
   const _wxL=(S.me.wxTheme==='white'&&(_wxLightBase||_wxLightDirectory))?' wxlight':'';

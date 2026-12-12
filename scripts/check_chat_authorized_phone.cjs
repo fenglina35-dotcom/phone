@@ -322,8 +322,11 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    await page.locator('#nf-search').fill('weekend_2026');
    await page.getByRole('button',{name:'添加',exact:true}).click();
    await page.getByRole('button',{name:'聊天详情'}).click();
+   assert(await page.locator('.wx-real-profile .wx-profile-hero').isVisible());
+   await page.getByRole('button',{name:/设置备注/}).click();
    await page.getByLabel('备注').fill('周末计划');
    await page.getByRole('button',{name:'保存备注'}).click();
+   await page.getByRole('button',{name:'返回',exact:true}).click();
    await page.getByRole('textbox',{name:'消息'}).fill('周六下午三点，记得带相机。');
    await page.getByRole('button',{name:'发送',exact:true}).click();
    assert(await page.locator('#accountFriendLog .me').getByText('周六下午三点，记得带相机。').isVisible());
@@ -334,10 +337,15 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    const contact=page.locator('.wx-contact-person').filter({hasText:'林溪'});
    assert.equal((await contact.locator('.wx-contact-name').innerText()).trim(),'林溪','generic contact has no account label');
    await contact.click();
+   assert(await page.locator('.wx-real-profile .wx-profile-hero').isVisible());
+   await page.getByRole('button',{name:'发消息',exact:true}).click();
    assert(await page.locator('#accountFriendLog .them').getByText('周六下午三点，记得带相机。').isVisible());
    await page.getByRole('button',{name:'聊天详情'}).click();
+   assert(await page.locator('.wx-real-profile .wx-profile-hero').isVisible());
+   await page.getByRole('button',{name:/设置备注/}).click();
    await page.getByLabel('备注').fill('林溪 · 随手记');
    await page.getByRole('button',{name:'保存备注'}).click();
+   await page.getByRole('button',{name:'返回',exact:true}).click();
    await page.getByRole('textbox',{name:'消息'}).fill('收到，相机已经放进包里了。');
    await page.getByRole('button',{name:'发送',exact:true}).click();
    assert(await page.locator('#accountFriendLog .me').getByText('收到，相机已经放进包里了。').isVisible());
@@ -350,7 +358,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    await page.evaluate(()=>{stack=[{p:'home'},{p:'wechat'}];switchAccount('main');});
    await page.locator('.wx-chat-row').filter({hasText:'周末计划'}).click();
    assert(await page.locator('#accountFriendLog .them').getByText('收到，相机已经放进包里了。').isVisible());
-   assert.equal(await page.locator('.wx-real-nav b').innerText(),'周末计划');
+   assert.equal(await page.locator('.chat-glass-nav .t b').innerText(),'周末计划');
    if(privateApp&&process.env.NORTH_ACCOUNT_FRIEND_PREVIEW_DIR){
     await page.locator('#toast.show').waitFor({state:'hidden'});
     await page.screenshot({path:path.join(process.env.NORTH_ACCOUNT_FRIEND_PREVIEW_DIR,'双账号聊天-林溪.png')});
@@ -362,6 +370,22 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     assert(await page.getByRole('button',{name:'返回',exact:true}).isVisible());
     assert(await page.getByRole('button',{name:'聊天详情',exact:true}).isVisible());
    }
+   await page.getByRole('button',{name:'聊天详情'}).click();
+   assert.equal(await page.locator('.wx-profile-copy b').innerText(),'周末计划');
+   await page.getByRole('button',{name:/设置备注/}).click();
+   await page.getByRole('button',{name:'清除备注',exact:true}).click();
+   assert.equal(await page.locator('.wx-profile-copy b').innerText(),'周末','clearing returns to the original nickname immediately');
+   assert(await page.getByText('未设置',{exact:true}).isVisible());
+   if(privateApp&&process.env.NORTH_ACCOUNT_FRIEND_PREVIEW_DIR)await page.screenshot({path:path.join(process.env.NORTH_ACCOUNT_FRIEND_PREVIEW_DIR,'双账号好友资料.png')});
+   await page.getByRole('button',{name:/设置备注/}).click();
+   await page.getByLabel('备注').fill('临时备注');
+   await page.getByRole('button',{name:'保存备注'}).click();
+   await page.getByRole('button',{name:/设置备注/}).click();
+   await page.getByLabel('备注').clear();
+   await page.getByRole('button',{name:'保存备注'}).click();
+   assert.equal(await page.locator('.wx-profile-copy b').innerText(),'周末','saving a blank remark also removes it');
+   await page.getByRole('button',{name:'发消息',exact:true}).click();
+   assert.equal(await page.locator('.chat-glass-nav .t b').innerText(),'周末');
    await page.evaluate(()=>{accountFriendAdd('weekend');accountFriendAdd('main');});
    assert.equal(await page.evaluate(()=>Object.keys(accountFriendStore(false)).length),1);
    await page.evaluate(()=>{stack=[{p:'home'},{p:'wechat'}];switchAccount('spare');});
@@ -370,9 +394,9 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    assert.equal(await page.evaluate(()=>testCalls.length),0);
    await page.goto(page.url().split('?')[0]);
    await page.waitForFunction(()=>window.__northBootReady);
-   assert(await page.evaluate(()=>accountFriendChat('weekend').messages.length===2&&accountFriendChat('weekend').remarks.main==='周末计划'&&accountFriendChat('weekend').remarks.weekend==='林溪 · 随手记'));
+   assert(await page.evaluate(()=>accountFriendChat('weekend').messages.length===2&&!accountFriendChat('weekend').remarks.main&&accountFriendChat('weekend').remarks.weekend==='林溪 · 随手记'));
    assert.deepEqual(errors,[]);
-   console.log(JSON.stringify({privateApp,accountFriends:true,messages:2,independentRemarks:true,restored:true,pageErrors:0}));
+   console.log(JSON.stringify({privateApp,accountFriends:true,messages:2,independentRemarks:true,clearedRemark:true,restored:true,pageErrors:0}));
    await page.close();continue;
   }
 
