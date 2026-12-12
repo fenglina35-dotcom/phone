@@ -59,7 +59,7 @@ for (const [label, src] of [['网页版', app], ['私人版', priv]]) {
 }
 
 test('好友单聊那一页本来就挂着角色聊天的皮肤，样式才对得上', () => {
-  assert.match(app, /\['chat','pfchat','pfgroup','group'\]\.includes\(c\.p\)\?' wx-chat-premium'/);
+  assert.match(app, /\['chat','accountchat','pfchat','pfgroup','group'\]\.includes\(c\.p\)\?' wx-chat-premium'/);
   assert.match(css, /\.wx-chat-premium>\.chat-tools-panel\{height:\d+px/, '面板要有键盘那么高');
   assert.match(css, /\.wx-chat-premium>\.chat-inputbar\{/, '输入栏的皮肤也在这一套里');
 });
