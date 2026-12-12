@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1969'){
+if(window.__NORTH_SHELL_BUILD__!=='1970'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -627,7 +627,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1969 · 微信账号互加';
+const APP_VER='v1970 · 微信小号列表时间对齐';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -3479,7 +3479,7 @@ async function northUpdateManualCheck(){if(_northUpdateManualBusy||privateNative
 async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdatePending)return;_northUpdateManualBusy=true;const button=document.getElementById('north-update-install');if(button)button.disabled=true;try{if(!await saveNowAsync())throw Error('当前数据未确认保存，请稍后重试');northUpdateReload();}catch(e){northUpdateManualStatus(String(e&&e.message||'保存未完成，请稍后重试'),true);if(button)button.disabled=false;}finally{_northUpdateManualBusy=false;}}
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
-  const url='sw.js?v=1969&r=v1969-owner-todo-report-1';
+  const url='sw.js?v=1970&r=v1970-owner-todo-report-1';
   if(!_swEventsBound){_swEventsBound=true;navigator.serviceWorker.addEventListener('message',appServiceWorkerMessage);}
   _swReady=navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(()=>navigator.serviceWorker.register(url)).then(reg=>{const ask=()=>northUpdateCheck(reg);ask();setTimeout(ask,800);const watch=()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='activated')ask();});};reg.addEventListener('updatefound',watch);watch();navigator.serviceWorker.addEventListener('controllerchange',ask);window.addEventListener('pageshow',ask);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask();});setInterval(()=>reg.update().catch(()=>{}),15*60*1000);return reg;}).catch(()=>null);
   return _swReady;}
@@ -12238,7 +12238,7 @@ function wxChats(){
   list.forEach(c=>{const lm=lastMsg(c.id);add(lm&&lm.time,c.pinned,roleRow(c),'role:'+c.id);});
   accountFriendContacts().forEach(({id,profile,name,chat})=>{
     const last=chat.messages[chat.messages.length-1];
-    add(last?last.time:chat.addedAt,false,'<div class="row wx-chat-row" onclick="accountFriendOpen(\''+id+'\')">'+wxUnreadAvatar(av(profile.avatar),accountFriendUnread(chat))+'<div class="meta"><div class="n">'+esc(name)+'</div><div class="s">'+esc(last?accountFriendPreviewText(last):'你们已经是好友了')+'</div></div><div class="meta time">'+(last?hm(last.time):'')+'</div></div>','account:'+id);
+    add(last?last.time:chat.addedAt,false,'<div class="row wx-chat-row" onclick="accountFriendOpen(\''+id+'\')">'+wxUnreadAvatar(av(profile.avatar),accountFriendUnread(chat))+'<div class="meta"><div class="n">'+esc(name)+'</div><div class="s">'+esc(last?accountFriendPreviewText(last):'你们已经是好友了')+'</div></div><div style="text-align:right"><div class="meta time">'+(last?hm(last.time):'')+'</div></div></div>','account:'+id);
   });
   groups.forEach(g=>{const lm=g.msgs[g.msgs.length-1];add(lm&&lm.time,g.pinned,`<div class="row wx-chat-row ${g.pinned?'pin':''}" onclick="go('group',{id:'${g.id}'})">${wxUnreadAvatar(g.avatar?av(g.avatar):'<div class="avatar" style="background:#7c6cc0">👥</div>',wxGroupUnread(g))}<div class="meta"><div class="n">${esc(groupDisplayName(g))}(${g.members.length+1})${g.muted?' 🔕':''}</div><div class="s">${lm?esc(gpreview(lm,g)):'群聊已创建'}</div></div><div style="text-align:right"><div class="meta time">${lm?hm(lm.time):''}</div>${g.pinned?'<div style="font-size:10px;color:#ccc">置顶</div>':''}</div></div>`,'group:'+g.id);});
   if(isMain()){const p=phoneFriendState();(p.groups||[]).forEach(g=>{const gid=g.group_id||g.id,arr=pfMsgList(p.groupMessages,gid),lm=arr[arr.length-1],unread=wxPfUnread(arr,p.id,p.groupRead[gid],true),pref=(p.groupPrefs&&p.groupPrefs[gid])||{},pinned=!!(g.pinned||pref.pinned);add(lm&&lm.time,pinned,`<div class="row ${pinned?'pin':''}" onclick="openPhoneFriendGroup('${gid}')">${wxUnreadAvatar(wxClassicGroupAvatarHTML(),unread)}<div class="meta"><div class="n">${esc(pfGroupDisplayName(g))}${pref.muted?' 🔕':''}</div><div class="s">${lm?esc(lm.recalled?'[已撤回一条消息]':((pfNameById(lm.from)||'成员')+'：'+pfMsgPreview(lm))):'群聊已创建'}</div></div><div style="text-align:right"><div class="meta time">${lm?hm(lm.time):''}</div>${g.pinned?'<div style="font-size:10px;color:#ccc">置顶</div>':''}</div></div>`,'friend-group:'+gid);});(p.friends||[]).forEach(f=>{const id=(''+(f.phone_id||f.id)).toUpperCase(),arr=pfVisibleMsgList(p.messages,id),lm=arr[arr.length-1],unread=wxPfUnread(arr,id,p.friendRead[id],false);add(lm&&lm.time,f.pinned,`<div class="row ${f.pinned?'pin':''}" onclick="openPhoneFriendChat('${id}')">${wxUnreadAvatar(pfAvatarOnlineHTML(f),unread)}<div class="meta"><div class="n">${esc(pfFriendDisplayName(f))}</div><div class="s">${lm?esc(lm.recalled?'[已撤回一条消息]':((lm.from===p.id?'我：':'')+pfMsgPreview(lm))):'已经是好友，打个招呼吧'}</div></div><div style="text-align:right"><div class="meta time">${lm?hm(lm.time):''}</div>${f.pinned?'<div style="font-size:10px;color:#ccc">置顶</div>':''}</div></div>`,'friend:'+id);});}

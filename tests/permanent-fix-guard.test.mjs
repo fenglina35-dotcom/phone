@@ -2048,6 +2048,8 @@ test('local identity friends stay outside model and remote friend delivery',()=>
   const source=read(file);
   const send=source.slice(source.indexOf('function accountFriendSend('),source.indexOf('function accountFriendPreviewText('));
   assert(source.includes('LOCAL_ACCOUNT_FRIENDS_V1'));
+  const accountRow=source.split('accountFriendContacts().forEach(({id,profile,name,chat})=>{')[1].split('groups.forEach(')[0];
+  assert.match(accountRow,/<div style="text-align:right"><div class="meta time">/);
   assert(source.includes("else if(c.p==='accountfriendinfo')html=renderAccountFriendInfo(c)"));
   const remark=source.slice(source.indexOf('function accountFriendEditRemark('),source.indexOf('function accountFriendSend('));
   assert.match(remark,/openModal\(contactFieldEditorHTML\(/);

@@ -396,7 +396,31 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     await page.locator('#toast.show').waitFor({state:'hidden'});
     await page.screenshot({path:path.join(process.env.NORTH_ACCOUNT_FRIEND_PREVIEW_DIR,'双账号聊天-周末.png')});
    }
-   await page.evaluate(()=>{stack=[{p:'home'},{p:'wechat'}];switchAccount('main');});
+   await page.evaluate(()=>{
+    stack=[{p:'home'},{p:'wechat'}];
+    switchAccount('main');
+    const role=S.contacts.find(c=>!c.deleted);
+    msgs(role.id).push({role:'assistant',type:'text',content:'给你留一条聊天预览。',time:Date.now(),id:uid()});
+    render();
+   });
+   const accountTime=page.locator('[data-chat-key="account:weekend"] .meta.time');
+   const roleTime=page.locator('[data-chat-key^="role:"] .meta.time').filter({hasText:/\d{2}:\d{2}/}).first();
+   for(const width of [320,390,430]){
+    await page.setViewportSize({width,height:844});
+    const textRight=locator=>locator.evaluate(node=>{
+     const range=document.createRange();
+     range.selectNodeContents(node);
+     return range.getBoundingClientRect().right;
+    });
+    const a=await textRight(accountTime),b=await textRight(roleTime);
+    assert(Math.abs(a-b)<=1,'account conversation time aligns with role conversation at '+width+'px ('+a+' versus '+b+')');
+   }
+   assert.equal(await accountTime.textContent(),await page.evaluate(()=>hm(accountFriendChat('weekend').messages.slice(-1)[0].time)));
+   if(privateApp&&process.env.NORTH_ACCOUNT_FRIEND_PREVIEW_DIR){
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('#toast.show').waitFor({state:'hidden'});
+    await page.screenshot({path:path.join(process.env.NORTH_ACCOUNT_FRIEND_PREVIEW_DIR,'双账号列表时间对齐.png')});
+   }
    await page.locator('.wx-chat-row').filter({hasText:'周末计划'}).click();
    assert(await page.locator('#accountFriendLog .them').getByText('收到，相机已经放进包里了。').isVisible());
    assert.equal(await page.locator('.chat-glass-nav .t b').innerText(),'周末计划');
