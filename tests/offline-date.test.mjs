@@ -325,8 +325,8 @@ assert.match(source, /function offlineReplyIntent\(id,note,explicit\)/);
 assert.match(source, /function offlineReplyBlocked\(intent,id\)\{if\(intent===\x27user\x27\)return false;if\(intent===\x27companion\x27\)return roleServerPushDeliveryBlocked\(id\);return roleOnlineProactiveBlocked\(id\);\}/);
 assert.match(source, /async function aiReply\(id,note,replyToken,replyAccount,replyIntent,replyOptions\)\{replyAccount=replyAccount\|\|actId\(\);replyIntent=offlineReplyIntent\(id,note,replyIntent\);if\(offlineReplyBlocked\(replyIntent,id\)\)return/);
 assert.match(source, /function scheduleReply\(id,note,onDone,replyAid\)\{[\s\S]*?const replyIntent=offlineReplyIntent\(id,note\);if\(offlineReplyBlocked\(replyIntent,id\)\)/);
-/* 共同生活期间角色不在身边时可以来电；面对面仍然安静，由 roleOnlineProactiveBlocked 里的 cohabOnlineQuiet 保证。 */
-assert.match(fnSource(source,'incomingCall'), /const cohabRestricted=cohabCallRestricted\(id\);\s*if\(roleOnlineProactiveBlocked\(id\)&&!\(cohabRestricted&&opt\.requestedByUser\)\)return fail\(/);
+/* 普通消息静默不影响来电。 */
+assert.doesNotMatch(fnSource(source,'incomingCall'), /roleOnlineProactiveBlocked|cohabCallRestricted|cinemaRoleOccupied/);
 assert.doesNotMatch(source, /const cohabRestricted=cohabCallRestricted\(id\);if\(cohabRestricted&&!opt\.requestedByUser\)return false/);
 assert.doesNotMatch(source, /async function aiGroupReply\(id,fromText\)\{if\(offlineFocusActive\(\)\)return/);
 assert.doesNotMatch(source, /function manualReply\(id\)\{\s*if\(offlineFocusActive\(\)\)/);

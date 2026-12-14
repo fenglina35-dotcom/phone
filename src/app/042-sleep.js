@@ -204,12 +204,18 @@ function scheduleFeatureReply(id,note,delay,onDone,aid){aid=aid||actId();note=fe
 function resumeFeatureEvents(id,aid){aid=aid||actId();if(!featureEventQueueEntries(id,aid).length)return false;const k=replyStateKey(id,aid);if(_replyFeatureTimers[k]||_replyTimers[k])return true;_replyFeatureTimers[k]=setTimeout(()=>{delete _replyFeatureTimers[k];scheduleReply(id,undefined,null,aid);},120);return true;}
 function friendAcceptedAutoNote(note){return /刚重新通过了你的好友申请|刚刚通过了你的好友申请|刚通过你的微信号把你加为好友/.test(String(note||''));}
 function friendAcceptedLocalFallback(id,note,aid){const c=getC(id);if(!c||c.blocked||c.deleted||actId()!==(aid||actId()))return false;const n=String(note||''),text=/刚重新通过/.test(n)?friendReaddFallback(c):/刚通过你的微信号/.test(n)?altFriendOpeningFallback(c):'你好，我是'+(c.remark||c.name)+'。既然你通过了，我们就从这句话开始好好认识。';const m={role:'assistant',type:'text',content:text,time:Date.now(),id:uid(),_friendAcceptFallback:true};msgsForAccount(id,aid||actId()).push(m);save();notifyIncoming(c,m);if(cur().p==='chat'&&cur().id===id)render();return true;}
+// 只让本轮明确的电话邀请提前进入模型；角色主动给出的来电动作不需要匹配此条件。
+function pendingCallInvitation(id,aid,note){
+  if(note)return false;
+  const rows=msgsForAccount(id,aid),m=rows[rows.length-1];
+  return !!(m&&m.role==='user'&&!m._call&&['text','voice'].includes(m.type)&&explicitIncomingCallRequest(m.content));
+}
 function scheduleReply(id,note,onDone,replyAid){
   const aid=replyAid||actId(),k=replyStateKey(id,aid);if(!note&&typeof christmasReplaySchedule==='function'&&!featureEventQueueEntries(id,aid).length&&christmasReplaySchedule(id,aid,onDone))return true;if(featureEventAutoActive(note)&&!featureEventNoteActive(note))note=featureEventNote('真实操作变化',note);if(featureEventNoteActive(note))featureEventQueueAdd(id,note,aid);const queuedFeature=featureEventQueueEntries(id,aid);if(queuedFeature.length){clearTimeout(_replyFeatureTimers[k]);delete _replyFeatureTimers[k];note=featureEventQueueMerge(id,note,aid);}const replyIntent=offlineReplyIntent(id,note);if(offlineReplyBlocked(replyIntent,id)){if(typeof onDone==='function')onDone(false);return false;}
-  if(typeof cinemaRoleOccupied==='function'&&cinemaRoleOccupied(id)){if(typeof onDone==='function')onDone(false);return false;}
+  if(typeof cinemaRoleOccupied==='function'&&cinemaRoleOccupied(id)&&!pendingCallInvitation(id,aid,note)){if(typeof onDone==='function')onDone(false);return false;}
   if(wxLoginBlockReply(id,note)){if(typeof onDone==='function')onDone(false);return false;}
   /* CHAT_SEND_KEEP_HISTORY_V1：消息已由pushMsg追加，等待回复只更新按钮，保留旧消息与图片节点。 */
-  if(!wxLoginCompletionFeature(note)&&typeof roleBusyDeferReply==='function'&&roleBusyDeferReply(id,note,aid)){replyGenerationRefresh(id,aid);return true;}
+  if(!wxLoginCompletionFeature(note)&&typeof roleBusyDeferReply==='function'&&!pendingCallInvitation(id,aid,note)&&roleBusyDeferReply(id,note,aid)){replyGenerationRefresh(id,aid);return true;}
   if(note&&_call&&_call.state==='active'&&_call.id===id&&/任务|便签|没完成|未完成|完成|验收|奖励|惩罚|罚/.test(note)){
     callAI(String(note).replace(/\]\s*$/,'\n【重要·此刻正在通话中】你们正在通话，这件事必须在电话里直接说，绝对不要另发微信消息。]'));
     if(typeof onDone==='function')onDone(true);return true;
@@ -217,7 +223,7 @@ function scheduleReply(id,note,onDone,replyAid){
   // 手动回复模式：回应"我发的消息"(无note)时不自动回，等我点「让ta回复」；主动找我的(带note/系统触发)照常自动
   if(!note&&manualReplySceneOn('wechat')){replyGenerationRefresh(id,aid);if(typeof onDone==='function')onDone(false);return false;}
   const token=replyEpoch(id,aid);clearTimeout(_replyTimers[k]);if(_replyDone[k]){const prev=_replyDone[k];delete _replyDone[k];try{prev(false);}catch(_){}}delete _replyDeferred[k];if(typeof onDone==='function')_replyDone[k]=onDone;_replyTimers[k]=setTimeout(async()=>{delete _replyTimers[k];const done=_replyDone[k];delete _replyDone[k];if(actId()!==aid){deferAccountReply(id,note,token,aid);if(done)done(false);return;}let success=false;try{success=(await aiReply(id,note,token,aid,replyIntent))===true;if(!success&&featureEventNoteActive(note)&&!replyStale(id,token,aid)&&actId()===aid&&!rolePhoneInspectionBlocksOrdinary(id)&&!wxLoginActive()){await sleep(180);const retryNote=note+'\n[本次仅重试一次：上一版没有形成任何用户能看到的消息。继续使用上面同一份真实事件和最新上下文，用角色本人语气自然发出一至三条内容；不要重复已回复的旧句，不要解释重试。]';success=(await aiReply(id,retryNote,token,aid,'user'))===true;}if(!success&&friendAcceptedAutoNote(note))success=friendAcceptedLocalFallback(id,note,aid);}catch(_){if(friendAcceptedAutoNote(note))success=friendAcceptedLocalFallback(id,note,aid);}featureEventQueueAck(id,aid,note,success);if(done)done(success);},queuedFeature.length?Math.min(220,(Number(S.settings.replyDelay)||0)*1000):(Number(S.settings.replyDelay)||0)*1000);return true;}
-function manualReplyRetryAllowed(id,aid,token){const c=getC(id);return !!(c&&!c.blocked&&!c.deleted&&actId()===aid&&!replyStale(id,token,aid)&&!cinemaRoleOccupied(id)&&!wxLoginBlockReply(id));}
+function manualReplyRetryAllowed(id,aid,token){const c=getC(id);return !!(c&&!c.blocked&&!c.deleted&&actId()===aid&&!replyStale(id,token,aid)&&(!cinemaRoleOccupied(id)||pendingCallInvitation(id,aid))&&!wxLoginBlockReply(id));}
 function manualReply(id){const voiceState=typeof chatVoicePendingFor==='function'&&chatVoicePendingFor(id);if(voiceState){toast(voiceState==='pending'?'正在识别这条语音，请稍等':'这条语音还未识别成功，请长按语音条转文字后再回复');return false;}
 //@@ private
   if(window.NorthPrivateDeviceSyncClient)NorthPrivateDeviceSyncClient.authorizeReply(id,actId(),replyEpoch(id,actId()));

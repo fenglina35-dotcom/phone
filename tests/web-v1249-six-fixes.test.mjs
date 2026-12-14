@@ -81,11 +81,11 @@ test('④ starting a new date archives an unfinished one instead of wiping it', 
   assert.equal(empty.history.length, 0);
 });
 
-test('⑤ the role may call while living together but not face to face', () => {
+test('⑤ the role may call even face to face', () => {
   const incoming = functionSource('incomingCall');
   assert.doesNotMatch(incoming, /if\(cohabRestricted&&!opt\.requestedByUser\)return false;/, '共同生活不再一律挡掉角色来电');
-  assert.match(incoming, /roleOnlineProactiveBlocked\(id\)&&!\(cohabRestricted&&opt\.requestedByUser\)/);
-  // 面对面仍然安静：roleOnlineProactiveBlocked 里含 cohabOnlineQuiet，后者只在同处一室时为真。
+  assert.doesNotMatch(incoming, /roleOnlineProactiveBlocked|cohabCallRestricted|cinemaRoleOccupied/);
+  // 普通主动消息仍遵守共同生活静默。
   assert.match(functionSource('roleOnlineProactiveBlocked'), /cohabOnlineQuiet\(id\)/);
   assert.match(functionSource('cohabOnlineQuiet'), /cohabTogetherScene\(d\)/);
 });

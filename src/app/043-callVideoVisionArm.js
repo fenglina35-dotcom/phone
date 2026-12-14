@@ -87,15 +87,30 @@ function wechatDialClaimParts(content){
     return parts.map(text=>({text,dialing:dialing.test(text.trim().replace(/[，。！？!?；;]+$/,''))}));
   });
 }
+// DATE_CALL_IDLE_15M_V1 同一角色的线下约会按双方最后发言计时，不依赖当前页面或微信联动开关。
+function dateCallQuiet(id,now){
+  const date=S.offline&&S.offline[id];
+  if(!date||date.started!==true)return false;
+  const cutoff=now-15*60000;
+  if(+date.startedAt>cutoff)return true;
+  const rows=Array.isArray(date.msgs)?date.msgs:[];
+  for(let i=rows.length-1;i>=0;i--){
+    const m=rows[i];
+    if(!m||m.who==='日期'||m.source==='system')continue;
+    if(!['me','ta'].includes(m.source||m.who))continue;
+    const at=+m.time||+m.ts;
+    if(at>0)return at>cutoff;
+  }
+  return false;
+}
 function incomingCall(id,kind,opt){
   opt=opt&&typeof opt==='object'?opt:{};
   const fail=reason=>{if(typeof opt.onFailure==='function')opt.onFailure(reason);return false;};
   const c=getC(id);
-  if(!c||c.blocked)return fail('当前联系人无法来电');
+  if(!c||c.deleted||c.blocked)return fail('当前联系人无法来电');
   if(_call)return fail('已有来电或通话');
-  if(cinemaRoleOccupied(id))return fail('角色正在放映室');
-  const cohabRestricted=cohabCallRestricted(id);
-  if(roleOnlineProactiveBlocked(id)&&!(cohabRestricted&&opt.requestedByUser))return fail('当前场景限制来电');
+  if(!opt.requestedByUser&&dateCallQuiet(id,Date.now()))return fail('线下约会最近 15 分钟仍有互动');
+  // CALL_SCENE_INDEPENDENT_V1 普通微信的静默状态不限制语音和视频来电。
   const tries=c._cbTriesAccount&&c._cbTriesAccount!==actId()?0:(+c._cbTries||0);
   if(tries>=3)return fail('已达到连续来电次数上限');
   _call={id,accountId:actId(),kind,state:'incoming',dir:'incoming',opened:false,replyVoice:S.settings.voiceAuto!==false,session:uid(),sub:null,_suspicionEvent:opt.suspicionEvent||''};
@@ -154,16 +169,18 @@ function hangupCall(byAI,reason){if(!_call)return;roleSongStopCall('call-ended')
 // 主动来电和挂断后的有限回拨共用同一个明确设置；0 表示完全关闭。
 function effCallProb(c){return Math.max(0,Math.min(100,c&&c.callProb!=null?+c.callProb||0:35));}
 // 她挂电话逃避 → 角色回拨。回拨强度由「有效打电话几率」决定：几率低就不再打、改用文字；几率高才追着回拨(最多3次)
-function maybeCallBack(id,kind,forced,rejected){const c=getC(id);if(!c||c.blocked)return;if(S.jail&&S.jail.active)return;const _replyAid=actId(),_replyMe=S.me.name;
+function maybeCallBack(id,kind,forced,rejected){const c=getC(id);if(!c||c.blocked)return;const _replyAid=actId(),_replyMe=S.me.name;
   const eff=effCallProb(c);const tries=c._cbTries||0;if(tries>=3)return;kind=kind==='video'?'video':'voice';
   const mv=(c.moodVal==null?70:c.moodVal);
   let p;if(forced&&tries===0)p=eff/100;else{p=(0.55-(tries-1)*0.2)*(eff/45);if(mv<40)p+=0.12;else if(mv>82)p+=0.05;}
   p=Math.max(0,Math.min(.95,p));
   // CALL_REDIAL_THREE_V1: incomingCall counts only a call that really presents.
   if(eff>0&&Math.random()<p){const delay=4000+Math.floor(Math.random()*5000);
-    setTimeout(()=>{const cc=getC(id);if(actId()!==_replyAid||_call||!cc||cc.blocked||(S.jail&&S.jail.active))return;
+    setTimeout(()=>{const cc=getC(id);if(actId()!==_replyAid||_call||!cc||cc.deleted||cc.blocked)return;
+      if(!incomingCall(id,kind))return;
+      _call._cb=true;
       msgs(id).push({role:'user',type:'sys',content:(cc.remark||cc.name)+'又拨过来了…',time:Date.now(),id:uid()});save();if(cur().p==='chat'&&cur().id===id)render();
-      incomingCall(id,kind);if(_call)_call._cb=true;},delay);
+    },delay);
   }else setTimeout(()=>{const cc=getC(id);if(_call||!cc||cc.blocked)return;const legacy=rejected?rejectedCallPrompt(id,kind==='video'?'视频通话':'语音通话','callbackText',_replyAid,_replyMe):'[系统：'+_replyMe+'刚挂了你电话，你这次没再回拨，改发条文字消息找ta（委屈/担心/或有点气地问怎么了，符合你的心情值和人设）。]';delayedAccountReply(id,wechatCallEventReplyNote(legacy),0,_replyAid);},2600);}
 function renderCallTime(){if(!_call||_call.state!=='active')return;const s=$('#callStat');if(s){const d=Math.floor((Date.now()-_call.start)/1000);s.textContent=Math.floor(d/60)+':'+(d%60).toString().padStart(2,'0');}}
 // 通话里你突然不说话的升级：3分钟问→10分钟再问→20分钟挂断重拨（重拨15秒没接就发消息）。睡觉/报备/哄睡/说了等下回来都不催。

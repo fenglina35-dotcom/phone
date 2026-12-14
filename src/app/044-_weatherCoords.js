@@ -103,7 +103,7 @@ function alarmManager(){openModal(`<h3>闹钟</h3>
   <button class="btn g" style="margin-top:10px" onclick="closeModal()">关闭</button>`);}
 let _alarmFired={};
 function checkAlarms(){if(!isMain()||_nativeAlarmAuthorized)return;const now=new Date();const hhmm=now.getHours().toString().padStart(2,'0')+':'+now.getMinutes().toString().padStart(2,'0');const tag=now.toDateString()+hhmm;
-  for(const a of [...S.alarms]){if(!a.enabled||a.time!==hhmm||_alarmFired[a.id]===tag||_call)continue;const c=getC(a.contactId);if(!c)continue;const content=String(a.companionText||alarmCompanionFallback(c,a.label));msgs(c.id).push({role:'assistant',type:'text',content,time:Date.now(),id:'alarm_'+a.id+'_'+Date.now(),_alarm:true});notifyIncoming(c,msgs(c.id)[msgs(c.id).length-1]);incomingCall(a.contactId,'voice');_alarmFired[a.id]=tag;if(a.repeat!=='daily')S.alarms=S.alarms.filter(z=>z.id!==a.id);save();break;}}
+  for(const a of [...S.alarms]){if(!a.enabled||a.time!==hhmm||_alarmFired[a.id]===tag||_call)continue;const c=getC(a.contactId);if(!c)continue;const content=String(a.companionText||alarmCompanionFallback(c,a.label));msgs(c.id).push({role:'assistant',type:'text',content,time:Date.now(),id:'alarm_'+a.id+'_'+Date.now(),_alarm:true});notifyIncoming(c,msgs(c.id)[msgs(c.id).length-1]);incomingCall(a.contactId,'voice',{requestedByUser:true,source:'alarm'});_alarmFired[a.id]=tag;if(a.repeat!=='daily')S.alarms=S.alarms.filter(z=>z.id!==a.id);save();break;}}
 setInterval(checkAlarms,15000);
 window.addEventListener('small-phone-native-ready',()=>setTimeout(()=>{privateNativeStatusBarThemeSync(true);nativeAlarmSync(false);},200));
 window.addEventListener('pageshow',()=>setTimeout(()=>nativeAlarmSync(false),800));
@@ -198,12 +198,12 @@ setInterval(()=>northNativeBackgroundTask('followups',checkFollowups),120000);se
 
 /* 主动消息 */
 // 他主动打来电话/视频（黏人、想你了）
-function proCall(id){const c=getC(id);if(!c||c.blocked||_call||cinemaRoleOccupied(id))return false;if(S.jail&&S.jail.active)return false;if(S.me.sleep&&S.me.sleep.active)return false;
+function proCall(id){const c=getC(id);if(!c||c.deleted||c.blocked||_call)return false;
   const kind=Math.random()<0.25?'video':'voice';
   const reasons=['有点想ta了','突然很想听听ta声音','惦记ta这会儿在干嘛','想ta想得坐不住','就是想ta了忍不住'];
   incomingCall(id,kind);if(_call){_call._pro=true;_call._proReason=reasons[Math.floor(Math.random()*reasons.length)];}
   return !!_call;}
-async function maybeProactive(id){if(!isMain()||roleOnlineProactiveBlocked(id)||cinemaRoleOccupied(id))return;if(_call)return;/* 通话中不发微信消息(点外卖/送礼走通话内指令) */const c=getC(id);if(!c||!c.proactive||!c.proactive.enabled||c.blocked)return;
+async function maybeProactive(id){if(!isMain())return;if(_call)return;/* 通话中不发微信消息(点外卖/送礼走通话内指令) */const c=getC(id);if(!c||!c.proactive||!c.proactive.enabled||c.blocked)return;
   return initiativeMaybeSend(c);}
 
 function initiativeState(c){c._initiative=c._initiative||{};const k=memoryScopeKey();c._initiative[k]=c._initiative[k]||{nextAt:0,lastAt:0,lastKind:'',lastMemory:'',turn:0};return c._initiative[k];}
@@ -270,7 +270,7 @@ function initiativePlan(c,a,st){return wechatNaturalInitiativePlan(c);/* v965：
   return{kind,checkMode,memory:mem,goal,note:'[系统：这是一次【主动消息】，不是对方刚发来新话。'+(kind==='photo'?'【本轮允许主动照片】':'【本轮不是照片分享，禁止附带图片或自拍】')+(kind==='location'?'【本轮允许位置报备】':'【本轮禁止发送位置卡片】')+'现在是'+hm()+'，你此刻'+a.label+'。本轮目标：'+goal+'\n按敏感多疑 '+sensitive+'/100、偏执度 '+paranoid+'/100、主动度 '+active+'/100、黏人度 '+cling+'/100 和关系阶段决定热度。主动内容要多样，但必须服从当前对话状态：未解决的争吵、冷战、受伤或质问永远优先于日常分享；高敏感/高偏执不能永远只分享自己生活，但同一次只处理一种查岗或确认。在'+min+'到'+max+'条之间自由决定，每条单独一行，不要为了凑数拆句；留一个对方容易接住的落点。不要复述最近说过的话，不要例行问候，不要编造系统不知道的现实细节。日常视觉见闻只有本轮明确允许时才能发 [图片]；普通问候、催回复、关心、查岗和争吵承接绝对不能顺带附图。只有角色自己明确出发、到达、通勤、接送或旅行报备时才发 [位置]，不能用自己的位置卡片代替向对方查岗。]'};}
 let _initiativeBusy={};
 function initiativeRunKey(c){return memoryScopeKey()+'|'+c.id;}
-function initiativeMaybeSend(c){const runKey=c&&initiativeRunKey(c);if(S.settings.initiative===false||!c||c.deleted||c.blocked||(typeof offlineFocusActive==='function'&&offlineFocusActive())||(typeof cinemaRoleOccupied==='function'&&cinemaRoleOccupied(c.id))||!c.proactive||!c.proactive.enabled||_call||_initiativeBusy[runKey])return false;if(S.jail&&S.jail.active||S.me.sleep&&S.me.sleep.active||S.me.report&&S.me.report.active)return false;const away=initiativeUserAwayContext(c);if(away.kind==='sleep'&&away.until>Date.now())return false;const now=new Date();if(!initiativeWindow(c,now))return false;
+function initiativeMaybeSend(c){const runKey=c&&initiativeRunKey(c);if(S.settings.initiative===false||!c||c.deleted||c.blocked||!c.proactive||!c.proactive.enabled||_call||_initiativeBusy[runKey])return false;const now=new Date();if(!initiativeWindow(c,now))return false;
   const st=initiativeState(c),ts=Date.now(),lm=lastMsg(c.id),interactionAt=+((lm&&lm.time)||0),silence=initiativeSilenceMs(c,interactionAt),interval=initiativeConfiguredIntervalMs(c);if(typeof replyGenerationBusy==='function'&&replyGenerationBusy(c.id))return false;if(_replyTimers&&_replyTimers[replyStateKey(c.id)])return false;
   if(st.lastConversationAt!==interactionAt){st.lastConversationAt=interactionAt;st.nextAt=Math.max(ts,interactionAt+silence)+(interval?0:initiativeRandomDelayMs(c));}
   if(lm&&lm.role==='user'){st.nextAt=Math.max(st.nextAt||0,interactionAt+silence);return false;}/* 用户最后一句尚未得到回应时，主动消息不能抢在正常回复前另开话题 */
@@ -278,8 +278,15 @@ function initiativeMaybeSend(c){const runKey=c&&initiativeRunKey(c);if(S.setting
   if(interactionAt&&ts-interactionAt<silence){st.nextAt=Math.max(st.nextAt||0,interactionAt+silence);return false;}if(interval&&st.lastAt&&ts-st.lastAt<interval){st.nextAt=Math.max(st.nextAt||0,st.lastAt+interval);return false;}if(!st.nextAt)st.nextAt=Math.max(ts,interactionAt+silence)+(interval?0:initiativeRandomDelayMs(c));if(ts<st.nextAt)return false;
   S._proactiveCount=S._proactiveCount||{};const countKey=memoryScopeKey()==='main'?c.id:runKey,today=now.toDateString(),pc=S._proactiveCount[countKey]||{date:today,n:0};if(pc.date!==today){pc.date=today;pc.n=0;}if(pc.n>=(c.proactive.times||1))return false;
   if(lm&&lm.role==='assistant'&&ts-(lm.time||0)<silence){st.nextAt=Math.max(st.nextAt||0,(lm.time||ts)+silence);return false;}
-  const plan=wechatNaturalInitiativePlan(c),queuedNote=initiativeQueueNote(c,plan,plan.note),record=()=>{const doneAt=Date.now();st.lastAt=doneAt;st.lastKind='autonomy';st.lastMemory='';st.nextAt=doneAt+initiativeDelayMs(c);st.turn=(+st.turn||0)+1;c._initiativeLast={time:doneAt,kind:'autonomy',activity:'',memory:'',nextAt:st.nextAt};pc.n++;S._proactiveCount[countKey]=pc;save();};
-  const callBlocked=typeof roleOnlineProactiveBlocked==='function'&&roleOnlineProactiveBlocked(c.id),callChance=effCallProb(c);if(!callBlocked&&callChance>0&&Math.random()*100<callChance&&proCall(c.id)){record();return true;}
+  const record=()=>{const doneAt=Date.now();st.lastAt=doneAt;st.lastKind='autonomy';st.lastMemory='';st.nextAt=doneAt+initiativeDelayMs(c);st.turn=(+st.turn||0)+1;c._initiativeLast={time:doneAt,kind:'autonomy',activity:'',memory:'',nextAt:st.nextAt};pc.n++;S._proactiveCount[countKey]=pc;save();};
+  const callChance=effCallProb(c);if(callChance>0&&Math.random()*100<callChance&&proCall(c.id)){record();return true;}
+  // 静默时未命中电话概率也要等待下一次联络机会，避免每次轮询重新抽取。
+  const away=initiativeUserAwayContext(c);
+  const quiet=(typeof roleOnlineProactiveBlocked==='function'&&roleOnlineProactiveBlocked(c.id))||
+    (typeof offlineFocusActive==='function'&&offlineFocusActive())||(typeof cinemaRoleOccupied==='function'&&cinemaRoleOccupied(c.id))||
+    (S.jail&&S.jail.active)||(S.me.sleep&&S.me.sleep.active)||(S.me.report&&S.me.report.active)||(away.kind==='sleep'&&away.until>ts);
+  if(quiet){st.nextAt=ts+initiativeDelayMs(c);return false;}
+  const plan=wechatNaturalInitiativePlan(c),queuedNote=initiativeQueueNote(c,plan,plan.note);
   _initiativeBusy[runKey]=1;const queued=scheduleReply(c.id,queuedNote,ok=>{delete _initiativeBusy[runKey];if(ok)record();else{st.nextAt=Date.now()+initiativeDelayMs(c);save();}});if(!queued){delete _initiativeBusy[runKey];st.nextAt=ts+initiativeDelayMs(c);return false;}setTimeout(()=>{if(_initiativeBusy[runKey]){delete _initiativeBusy[runKey];st.nextAt=Date.now()+initiativeDelayMs(c);}},300000);return true;}
 let _initiativeCursor=0;
 function checkInitiative(){if(S.settings.initiative===false)return;if(rolePreciseTimeOn()&&(S.contacts||[]).some(c=>rolePreciseTimeMaybeSend(c)))return;if(companionAutomationMaybeSend())return;const cs=S.contacts||[];for(let i=0;i<cs.length;i++){const idx=(_initiativeCursor+i)%cs.length;if(initiativeMaybeSend(cs[idx])){_initiativeCursor=(idx+1)%Math.max(1,cs.length);break;}}}

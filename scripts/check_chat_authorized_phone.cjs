@@ -666,7 +666,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     const home=cohabRoot();
     home.cid=testId;home.enabled=true;home.paused=false;
     const life=cohabData(testId);life.phase='home';life.place='客厅';life.nextAt=0;life.nextPhase='';
-    const guard={restricted:cohabCallRestricted(testId),quiet:cohabOnlineQuiet(testId)};
+    const guard={enabled:home.enabled,quiet:cohabOnlineQuiet(testId)};
     fixtureRaw='[内心|她终于肯说了，打电话过去。]\n\n[来电|语音]';
     const before=testCalls.length;
     manualReplyScenes().wechat=true;
@@ -675,8 +675,19 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     const token=replyEpoch(testId),result=await aiReply(testId,undefined,token,'main','user');
     return {guard,result,calls:testCalls.length-before,state:_call&&_call.state,kind:_call&&_call.kind,reason:replyNoVisibleReasonGet(testId,'main',token)};
    });
-   assert.deepEqual(cohabRequest,{guard:{restricted:true,quiet:true},result:true,calls:1,state:'incoming',kind:'voice',reason:''},'a role accepting “打个电话过来” must ring with its valid voice tag while cohabitation is quiet');
+   assert.deepEqual(cohabRequest,{guard:{enabled:true,quiet:true},result:true,calls:1,state:'incoming',kind:'voice',reason:''},'a role accepting “打个电话过来” must ring with its valid voice tag while cohabitation is quiet');
    assert(await page.locator('#callBanner .cbtn.green').isVisible());
+   for(const [text,kind] of [['老公来打个电话','voice'],['我刚睡醒','video']]){
+    const actual=await page.evaluate(async({text,kind})=>{
+     clearTimeout(_callMissT);ringStop();hideCallBanner();_call=null;
+     fixtureRaw='好。\n[来电|'+(kind==='voice'?'语音':'视频')+']';
+     document.getElementById('cinput').value=text;sendText(testId);
+     await aiReply(testId,undefined,replyEpoch(testId),'main','user');
+     return _call&&[_call.state,_call.kind];
+    },{text,kind});
+    assert.deepEqual(actual,['incoming',kind],text);
+    assert(await page.locator('#callBanner .cbtn.green').isVisible());
+   }
    const occupied=await page.evaluate(async()=>{
     const session=_call.session;
     fixtureRaw='[内心|想直接打给她。]\n\n[来电|视频]';
@@ -695,6 +706,23 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     return {result,calls:testCalls.length-before,state:_call&&_call.state};
    });
    assert.deepEqual(cohabVoiceRequest,{result:true,calls:1,state:'incoming'});
+   assert(await page.locator('#callBanner .cbtn.green').isVisible());
+   const dateCalls=await page.evaluate(async()=>{
+    clearTimeout(_callMissT);ringStop();hideCallBanner();_call=null;
+    const d=offData(testId);d.started=true;d.startedAt=Date.now()-3600000;
+    d.msgs=[{who:'ta',time:Date.now(),text:'在聊'}];
+    const blocked=incomingCall(testId,'video',{serverPush:true});
+    const visible=document.querySelector('#callBanner .cbtn.green')?.getClientRects().length>0;
+    fixtureRaw='好。\n[来电|语音]';
+    document.getElementById('cinput').value='老公来打个电话';sendText(testId);
+    await aiReply(testId,undefined,replyEpoch(testId),'main','user');
+    const requested=_call&&_call.kind;
+    clearTimeout(_callMissT);ringStop();hideCallBanner();_call=null;
+    d.msgs[0].time=Date.now()-900000;
+    const allowed=incomingCall(testId,'video',{serverPush:true});
+    return {blocked,visible,requested,allowed,kind:_call&&_call.kind};
+   });
+   assert.deepEqual(dateCalls,{blocked:false,visible:false,requested:'voice',allowed:true,kind:'video'});
    assert(await page.locator('#callBanner .cbtn.green').isVisible());
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({privateApp,callEventReplay:true,quiet,callOnly,missed,ordinary,cohabRequest,occupied,cohabVoiceRequest,pageErrors:0}));await page.close();continue;

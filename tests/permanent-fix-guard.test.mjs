@@ -698,11 +698,12 @@ const PERMANENT_FIXES = [
     marker: 'offArchiveUnfinishedSession(o)',
     least: 1,
   },
+  {release:"web v1971",name:'线下约会双方静默满十五分钟恢复主动来电资格',scope:'both',marker:'DATE_CALL_IDLE_15M_V1',least:1},
   {
     release: 'v1249（v1250 同步私人）',
-    name: '共同生活期间角色不在身边时可以来电',
+    name: '共同生活及其他场景均可来电，普通微信静默独立处理',
     scope: 'both',
-    marker: 'roleOnlineProactiveBlocked(id)&&!(cohabRestricted&&opt.requestedByUser)',
+    marker: 'CALL_SCENE_INDEPENDENT_V1',
     least: 1,
   },
   {

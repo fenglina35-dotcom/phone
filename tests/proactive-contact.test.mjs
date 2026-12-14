@@ -49,7 +49,7 @@ assert.match(maybeSource, /initiativeQueueNote\(c,plan,plan\.note\)/,'queued ini
 assert.match(maybeSource, /const plan=wechatNaturalInitiativePlan\(c\)/, 'the role model must choose the proactive message or function');
 assert.doesNotMatch(maybeSource, /currentRoleActivity\(/, 'the program must not invent a current activity for the role');
 assert.match(maybeSource, /callChance=effCallProb\(c\)/, 'eligible proactive opportunities must honor the configured call chance');
-assert.match(maybeSource, /roleOnlineProactiveBlocked/, 'a call chance hit must still respect live call, busy, offline and face-to-face blocks');
+assert.ok(maybeSource.indexOf('proCall(c.id)')>=0 && maybeSource.indexOf('roleOnlineProactiveBlocked')>maybeSource.indexOf('proCall(c.id)'));
 assert.ok(maybeSource.indexOf("lm.role==='user'") < maybeSource.indexOf('callChance=effCallProb(c)'), 'an unanswered user turn must be rejected before sampling a proactive call');
 assert.ok(maybeSource.indexOf('pc.n>=') < maybeSource.indexOf('callChance=effCallProb(c)'), 'the daily quota must be checked before sampling a proactive call');
 assert.match(source, /setInterval\(checkInitiative,15000\)/);
@@ -187,7 +187,7 @@ assert.equal(awayContext.away({id:'r1'}).kind,'busy');
 assert.match(awayContext.awayPrompt({id:'r1'}),/问事情忙得怎么样/,'a stated busy reason should be followed up naturally rather than treated as neglect');
 awayMessages=[{role:'user',type:'text',content:'我睡两个小时，晚安',time:Date.now()-40*60000}];
 assert.equal(awayContext.away({id:'r1'}).kind,'sleep');
-assert.match(awayContext.awayPrompt({id:'r1'}),/必须保持安静/,'a user who is expected to be asleep must not receive a nagging message or call');
+assert.match(awayContext.awayPrompt({id:'r1'}),/普通主动消息必须保持安静.*是否主动来电由你决定/,'sleep silences ordinary text without forbidding calls');
 awayMessages=[{role:'user',type:'text',content:'我睡不着，你睡了吗',time:Date.now()-40*60000}];
 assert.equal(awayContext.away({id:'r1'}).kind,'','asking the role about sleep must not mark the user as sleeping');
 assert.match(functionSource('answerCall'),/与旧聊天分开的主动来电新事件/,'proactive calls must not answer or replay the previous chat turn');
@@ -372,8 +372,10 @@ assert.equal(eightyMiss.calls.called, 0, '80% must leave values above the thresh
 assert.equal(eightyMiss.calls.queued, 1);
 
 const blockedCall = schedulerContext({callProb: 100, callBlocked: true});
-assert.equal(blockedCall.calls.called, 0, 'an active call, busy state, offline session or face-to-face scene must block proactive calling');
-assert.equal(blockedCall.calls.queued, 1, 'blocking the call must preserve the ordinary proactive message instead of losing the opportunity');
+assert.equal(blockedCall.calls.called, 1, 'scene silence must not suppress a call');
+assert.equal(blockedCall.calls.queued, 0, 'do not queue a second message');
+const quietText = schedulerContext({callProb:0, callBlocked:true});
+assert.equal(quietText.calls.queued,0);
 
 const unavailableCall = schedulerContext({callProb: 100, callSucceeds: false});
 assert.equal(unavailableCall.calls.called, 1, 'the configured call path may attempt once');
@@ -382,7 +384,7 @@ assert.equal(unavailableCall.calls.queued, 1, 'if the real call cannot start, th
 assert.match(source, /id="c_callprob"[\s\S]*?min="0" max="100"/, 'settings must expose the configured 0-100 proactive call chance');
 assert.match(functionSource('saveContactAutonomy'), /c\.callProb=Math\.max\(0,Math\.min\(100,/, 'saving the selected role must preserve and clamp its call chance');
 assert.doesNotMatch(functionSource('saveSettings'), /delete S\.settings\.callProb/, 'saving unrelated settings must not delete the configured call chance');
-assert.match(functionSource('roleServerAutomationConfig'), /proactiveCallChance:roleOnlineProactiveBlocked\(c\.id\)\?0:effCallProb\(c\)/, 'background automation must receive the same chance but zero it while calls are blocked');
+assert.match(functionSource('roleServerAutomationConfig'), /proactiveCallChance:effCallProb\(c\)/);
 
 assert.match(
   duePreservationSql,

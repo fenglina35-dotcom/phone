@@ -633,6 +633,18 @@ test('a scheduled push racing with a live call is acknowledged without entering 
   const ack=rpcCalls.find(call=>call.name==='phone_role_push_ack');
   assert.deepEqual(Array.from(ack?.args?.p_ids||[]),['push-1'],'discarded row is acknowledged server-side instead of waiting for hangup');
   assert.deepEqual(context.msgs('c1'),[],'no chat message is appended');
+  // 同一收件流程，结束占线后，即便普通消息静默也应接通新鲜的来电事件。
+  const rings=[];
+  Object.assign(context,{
+    _call:null,offlineFocusActive:()=>true,cinemaRoleOccupied:()=>true,
+    roleServerPushUnsafeBody:()=>false,roleReplyEnglishOnly:()=>false,
+    roleServerPushHandoffAlreadyVisible:()=>false,roleServerPushVisibleBody:()=>'',
+    incomingCall:(id,kind)=>{rings.push([id,kind]);return true;},
+    companionRpc:async name=>name==='phone_role_push_pull'?[{id:'ring',roleId:'c1',triggerKind:'scheduled',createdAt:new Date().toISOString(),body:'[来电|视频]'}]:true
+  });
+  vm.runInContext('_roleServerPushPullAt=0;'+functionSource('roleServerPushCallKind'),context);
+  assert.equal(await context.pull(true),true);
+  assert.deepEqual(rings,[['c1','video']]);
 });
 
 test('a queued reasoning leak is consumed without a bubble, notification, or action', async () => {

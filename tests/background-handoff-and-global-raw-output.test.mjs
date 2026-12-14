@@ -25,9 +25,9 @@ test('① 本地已回过的接力，确认收件时一并取消服务器任务'
 });
 
 test('① 送不进去时先停掉服务器那一侧，消息本体不确认收件、留着补送', () => {
-  assert.match(app, /if\(roleServerPushDeliveryBlocked\(c\.id\)\)\{roleServerPushSyncSoon\(c\.id\);roleServerPushHoldHandoff\(c,handoffPeek\(c,row\)\);continue;\}/);
+  assert.match(app, /if\(roleServerPushDeliveryBlocked\(c\.id\)&&\(activeRoleCall\|\|!roleServerPushCallKind\(row\.body\)\)\)\{roleServerPushSyncSoon\(c\.id\);roleServerPushHoldHandoff\(c,handoffPeek\(c,row\)\);continue;\}/);
   // 关键：这一支仍然不能 queueAck，否则角色说的话就真的丢了
-  const branch = app.match(/if\(roleServerPushDeliveryBlocked\(c\.id\)\)\{[^}]*\}/)[0];
+  const branch = app.match(/if\(roleServerPushDeliveryBlocked\(c\.id\)&&\(activeRoleCall\|\|!roleServerPushCallKind\(row\.body\)\)\)\{[^}]*\}/)[0];
   assert.doesNotMatch(branch, /queueAck/, '被拦下的消息不能确认收件，否则内容会丢');
 });
 

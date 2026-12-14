@@ -577,7 +577,7 @@ assert.equal(occupiedBehavior.occupied("role-b"), false);
 occupiedState.page = "chat";
 assert.equal(occupiedBehavior.occupied("role-a"), false);
 assert.match(functionSource("scheduleReply"), /cinemaRoleOccupied\(id\)/);
-assert.match(functionSource("incomingCall"), /cinemaRoleOccupied\(id\)/);
+assert.doesNotMatch(functionSource("incomingCall"), /cinemaRoleOccupied\(id\)/);
 assert.match(functionSource("aiReply"), /cinemaRoleOccupied\(id\)/);
 assert.match(functionSource("initiativeMaybeSend"), /cinemaRoleOccupied\(c\.id\)/);
   assert.match(source, /function cinemaMicToggle/);

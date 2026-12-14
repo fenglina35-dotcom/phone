@@ -115,12 +115,12 @@ test('online and face-to-face activity use a narrow shared status boundary',()=>
   assert.match(source,/共同生活页面里的动作与对白不会复制到微信/);
   assert.match(source,/微信消息也不会冒充面对面台词/);
   assert.match(source,/function offlineFocusActive\(\)\{if\(cohabSceneBlocksOnline\(\)\)return true/);
-  assert.match(source,/function incomingCall\(id,kind,opt\).*roleOnlineProactiveBlocked\(id\)&&!\(cohabRestricted&&opt\.requestedByUser\)/s);
-  assert.match(source,/async function maybeProactive\(id\)\{if\(!isMain\(\)\|\|roleOnlineProactiveBlocked\(id\)/);
+  assert.doesNotMatch(functionSource('incomingCall'),/roleOnlineProactiveBlocked|cohabCallRestricted|cinemaRoleOccupied/);
+  assert.match(functionSource('maybeProactive'),/initiativeMaybeSend/);
   // BIRTHDAY_ONLINE_V1（2026-10-30）给这个函数加了 opt.ignoreBusy，只有她的生日祝福用来跳过「忙」，其余拦截不变。
   assert.match(source,/function roleOnlineProactiveBlocked\(id(?:,opt)?\).*offlineWechatLiveState\(c\).*cohabOnlineQuiet\(id\).*offlineFocusActive\(\)/);
   assert.match(source,/伴生后台生成的普通文字消息仍可照常送到线上微信/);
-  assert.match(source,/共同生活开启期间不得在没有当前命令时自行来电/);
+  assert.match(source,/任何场景都可以主动发起语音或视频来电/);
   assert.match(functionSource('cohabToggle'),/c\.proactive\.enabled=true;c\.proactive\.serverPush=true;initiativeArm\(c\)/);
   assert.match(source,/去微信联系TA吧/);
   assert.match(source,/function cohabConsumeOnlineState\(text,c,id,opt\)/);
@@ -203,7 +203,7 @@ test('co-living UI exposes persistent status, return notice and test controls',(
   assert.match(preview,/先生\^\^回来了/);
 });
 
-test('co-living calls require a current explicit user request and remain the real model choice',()=>{
+test('a current invitation supports dial claims but is optional for real call actions',()=>{
   const explicit=vm.runInNewContext(`(${functionSource('explicitIncomingCallRequest')})`);
   for(const text of ['你现在给我打个电话','给我打过来','打视频电话给我','打电话','我们打个电话吧','现在打视频','电话聊','那我们用电话聊吧','视频聊一下','打个电话过来。','给我打一个电话过来','打个视频过来','过来打电话','想打电话','想和你打电话','先生想和你打电话你怎么不打电话过来？','快打个电话过来','要不要打电话？','想不想打电话？','能不能打电话？'])assert.equal(explicit(text),true,text);
   for(const text of ['我给你打电话','他刚才给我打电话了','你为什么没给我打电话','今天工作忙吗','不要打电话','他要打电话','我说的是打电话吗','不要电话聊','他在跟别人电话聊','上次我们电话聊','不要打个电话过来','他刚打了个电话过来','我不想打电话','别打电话过来','她想和你打电话','你怎么不打电话过来'])assert.equal(explicit(text),false,text);
@@ -212,7 +212,7 @@ test('co-living calls require a current explicit user request and remain the rea
   assert.match(source,/content=content\.replace\([\s\S]*?_queueReplyIncoming\(k==='\u89c6\u9891'\?'video':'voice'\);return '';\}\);/,'an inline call tag must use the same queued execution path');
   assert.match(source,/mm=line\.match\(\/\^\\\[\u6765\u7535[\s\S]*?if\(mm\)\{_queueReplyIncoming\(mm\[1\]==='\u89c6\u9891'\?'video':'voice'\);continue;\}/,'a standalone call tag must use the same queued execution path');
   assert.match(source,/if\(_replyDeferredIncoming\.length\)\{const callResults=await Promise\.all\(_replyDeferredIncoming\);if\(callResults\.some\(Boolean\)\)_replyAuditHandled=true;if\(callResults\.some\(ok=>!ok\)\)_replyAuditPartial=true;\}/,'the reply must await real call outcomes before completing diagnostics');
-  assert.match(source,/共同生活开启期间不得在没有当前命令时自行来电/);
+  assert.match(source,/无需等对方提出/);assert.equal(explicit('老公来打个电话'),true);
   assert.match(source,/按本人性格、情绪和电话频率决定是否输出来电动作，不打也可以/);
 });
 

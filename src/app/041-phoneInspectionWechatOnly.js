@@ -435,7 +435,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
   const _reasoningCapture={rows:[]};
   replyNoVisibleReasonSet(id,replyAccount,replyToken,'');
   /* 伴生真实读取不能占住普通微信回复；只有发起读取的那条消息由下方精确 pending 键接管。 */
-  if(cinemaRoleOccupied(id))return;/* 正在一起看剧或看书时，角色只在放映室回应 */
+  if(cinemaRoleOccupied(id)&&!pendingCallInvitation(id,replyAccount,note))return;/* 普通交流留在放映室 */
   if(wxLoginBlockReply(id,note))return;/* 角色登录用户微信期间不能同时给用户发消息；退出后合并承接 */
   if(initiativeNoteActive(note)&&!initiativeReplyFresh(c,note))return false;/* 主动任务排队后若用户又说话或争吵状态改变，旧任务立即作废 */
   if(hasPendingVision(id)){const ready=await awaitPendingVision(id,150000);if((replyStale(id,replyToken,replyAccount)||(typeof rolePreciseTimeNoteValid==='function'&&!rolePreciseTimeNoteValid(note,id))))return;if(replyAccountChanged(id,note,replyToken,replyAccount))return;if(!ready){toast('图片还在识别，等识别结束后再让ta回复');return;}}

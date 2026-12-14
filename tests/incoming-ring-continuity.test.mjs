@@ -89,13 +89,30 @@ test('sound-off incoming calls do not start ringtone playback',()=>{
 for(const [name,file] of BUNDLES)test(`${name}: missed calls require the presented session and current account`,()=>{
  const src=currentRead(file),rows=[],timers=[],events=[],role={id:'r',name:'角色'};let aid='main',banner={className:'',innerHTML:''};
  const c=vm.createContext({S:{me:{name:'测试'},settings:{}},Date,Math,actId:()=>aid,uid:()=>String(timers.length+1),
-  cohabCallRestricted:()=>false,roleOnlineProactiveBlocked:()=>false,cinemaRoleOccupied:()=>false,getC:()=>role,
+  cohabCallRestricted:()=>true,roleOnlineProactiveBlocked:()=>true,cinemaRoleOccupied:()=>true,getC:()=>role,
   $:()=>banner,av:()=>'',esc:v=>v,svgIc:()=>'',roleServerPushCallStarted:()=>{},initAudio:()=>{},ringStart:()=>{},appNotify:()=>{},
   setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:()=>{},ringStop:()=>{},endCallTimers:()=>{},audioRouteReset:()=>{},hideCallBanner:()=>{},callClearPersist:()=>{},renderCall:()=>{},roleServerPushCallEnded:()=>{},phAddRecent:()=>{},phRoleNumber:()=>'',msgs:()=>rows,save:()=>{},cur:()=>({p:'home'}),completedTurnContinuation:()=>'',wechatNaturalCallEventNote:v=>v,scheduleFeatureReply:(...args)=>events.push(args)});
  vm.runInContext('var _call=null,_callMissT=0,_callBusy=false,_callPend=null,_callVisionPend=[],_callStatePend=null,_callStateEpoch=0;',c);
- for(const fn of ['incomingCall','showCallBanner','callMissed'])vm.runInContext(fnSource(src,fn),c);
+ for(const fn of ['dateCallQuiet','incomingCall','showCallBanner','callMissed'])vm.runInContext(fnSource(src,fn),c);
+ const now=1800000000000;
+ c.Date={now:()=>now};
+ const date={started:true,startedAt:now-1000,msgs:[]};
+ c.S.offline={r:date};
+ assert.equal(c.incomingCall('r','voice'),false,'a new date gets the first 15 minutes');
+ assert.equal(c.dateCallQuiet('other',now),false);
+ date.started=false;assert.equal(c.dateCallQuiet('r',now),false);
+ date.started=true;date.startedAt=now-3600000;
+ for(const source of ['me','ta']){
+  date.msgs.push({source:source==='me'?undefined:source,who:source==='me'?'me':'旁白',time:now-899999,text:'还在聊'});
+  assert.equal(c.incomingCall('r','video'),false,'either party resets the timer at 14:59.999');
+  date.msgs.at(-1).time=now-900000;
+ }
+ assert.equal(timers.length,0);assert.equal(c._call,null);assert.equal(role._cbTries,undefined);
+ date.msgs.push({who:'日期',source:'system',time:now});
  banner=null;assert.equal(c.incomingCall('r','voice'),false);assert.equal(c._call,null);assert.equal(timers.length,0);
  banner={className:'',innerHTML:''};assert.equal(c.incomingCall('r','voice'),true);assert.equal(banner.className,'msgbanner show');
+ assert.equal(c._call.presented,true,'exactly 15 minutes permits a ring despite a system row');
+ c.Date=Date;delete c.S.offline;
  const oldSession=c._call.session;c._call.session='newer-session';timers[0]();assert.equal(rows.length,0,'a queued timeout from another call must not create a missed event');
  aid='other';c.callMissed('r','newer-session');assert.equal(rows.length,0,'call events never cross accounts');aid='main';
  c.callMissed('r','newer-session');c.callMissed('r',oldSession);assert.equal(rows.length,1);assert.equal(events.length,1);assert.equal(c._call,null);
