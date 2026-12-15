@@ -122,7 +122,7 @@ async function externalTtsRelay(tts,body,timeoutMs){const payload=Object.assign(
 async function _ttsOnce(t,vid,tts,opt){let r;const languageBoost=String(opt&&opt.languageBoost||'auto'),provider=ttsProviderKind(tts);
   if(provider==='mossland'){
     r=await externalTtsRelay(tts,{voice_id:vid,text:t},opt&&opt.timeoutMs);if(r.ok){const type=String(r.headers.get('Content-Type')||'');if(/json/i.test(type)){const j=await r.json(),audio=j&&(j.audio||j.audio_file||j.audio_url||j.url),ab=await audioDataToBuf(audio);return ab?{buf:ab}:{err:'Mossland无音频'};}return {buf:await r.arrayBuffer()};}}
-  else if(provider==='fishmcp'){if(typeof NorthFishMcp==='undefined')return {err:'Fish 会员登录模块没有加载'};return await NorthFishMcp.speak({text:t,voiceId:vid,model:tts.model,timeoutMs:opt&&opt.timeoutMs});}
+  else if(provider==='fishmcp'){if(typeof NorthFishMcp==='undefined')return {err:'Fish 会员登录模块没有加载'};return await NorthFishMcp.speak({text:t,voiceId:vid,model:tts.model,callVoice:opt&&opt.callVoice,callDownload:opt&&opt.fishCallDownload,timeoutMs:opt&&opt.timeoutMs});}
   else if(provider==='fish')r=await externalTtsRelay(tts,{voice_id:vid,text:t},opt&&opt.timeoutMs);
   else if(provider==='elevenlabs')r=await externalTtsRelay(tts,{voice_id:vid,text:t},opt&&opt.timeoutMs);
   else if(provider==='hume')r=await externalTtsRelay(tts,{voice_id:vid,text:t},opt&&opt.timeoutMs);
@@ -151,12 +151,32 @@ function ttsDotHTML(){return '<i class="tts-dot'+(_ttsPending>0?' busy':'')+'" r
 function ttsDotSync(){try{if(typeof document==='undefined')return;document.querySelectorAll('.tts-dot').forEach(el=>{el.classList.toggle('busy',_ttsPending>0);el.setAttribute('aria-label',_ttsPending>0?'声音生成中':'声音已就绪');});}catch(_){}}
 async function ttsArr(text,o,opt){opt=Object.assign({},opt||{});text=ttsDropOffLanguage(text,o);const _dotLive=ttsDotLive();if(_dotLive){_ttsPending++;ttsDotSync();}try{if(!opt.languageBoost)opt.languageBoost=ttsLanguageBoost(o);const tts=opt.externalConfig?Object.assign({},opt.externalConfig,{relay:false,enabled:true}):ttsCfg(o),raw=ttsCleanBase(text);if(!raw)return null;if([...raw].length>VOICE_MAX_CHARS){if(!opt.quiet)toast('语音超过'+VOICE_MAX_CHARS+'字，已改用文字');return null;}const t=ttsPerformanceText(text,o,tts,opt);if(!t)return null;/* VOICE_SEND_DIAG_V1：最近 12 句真正交给语音的文字（共同生活语音记录最下面能看），用来查「让TA笑却没有笑声」到底是哪一步丢的 */try{const _d=(window.__northTtsDiag=window.__northTtsDiag||[]);_d.push({at:Date.now(),kind:String(ttsStyleKind(tts)||''),provider:String(tts&&tts.provider||''),model:String(tts&&tts.model||''),relay:!!(typeof ttsRelayOn==='function'&&ttsRelayOn(tts)),vx:!!(typeof NorthVoiceExpressive!=='undefined'&&NorthVoiceExpressive.on()),cue:String(opt.cue||''),ask:String(opt.ask||''),perf:String(opt.perf||''),text:String(text||'').slice(0,160),sent:String(t).slice(0,260)});while(_d.length>12)_d.shift();}catch(_){}if(ttsSpokenLength(t)>VOICE_MAX_CHARS){if(!opt.quiet)toast('语音超过'+VOICE_MAX_CHARS+'字，已改用文字');return null;}const v=o?getVoice(o):null;opt.voice=v;
   if(!ttsEnabled(tts)||(!ttsRelayOn(tts)&&!ttsExternalOn(tts)))return null;const vid=ttsRoleVoiceId(o,tts);
+  const callDiag=opt.callDiag;
+  if(callDiag){callDiag.startedAt=callDiag.startedAt||Date.now();callDiag.provider=callDiagLabel(ttsProviderKind(tts));callDiag.model=ttsProviderKind(tts)==='fishmcp'?'平台决定':callDiagLabel(tts.model);callDiag.voice=callDiagLabel(vid);callDiagPersist();}
 
   /* TTS_CALL_TIMEOUT_V1（她要求不能悄悄丢掉声音）：每次请求最多等 60 秒，到时间自动重试，最多 3 次；以前外置每次最长 190 秒、Fish 会员登录完全不限时，可能一句卡好几分钟。 */
+  /* CALL_FISH_LATENCY_V1: keep the same voice, with an explicit call-only attempt budget. */
+  if(opt.callVoice&&ttsProviderKind(tts)==='fishmcp'){
+    opt.timeoutMs=15000;
+    opt.fishCallDownload={};
+    opt.tries=Math.min(2,+opt.tries||2);
+  }
   if(!(+opt.timeoutMs>0))opt.timeoutMs=60000;
+  if(callDiag)callDiag.timeoutMs=opt.timeoutMs;
   let lastErr='',tries=Math.max(1,Math.min(3,+opt.tries||3));
   for(let i=0;i<tries;i++){if(i>0)await new Promise(r=>setTimeout(r,i*600));
-    try{const res=await _ttsOnce(t,vid,tts,opt);if(res&&res.buf)return res.buf;lastErr=(res&&res.err)||'无音频';}catch(e){lastErr=(e&&e.message)||'网络';}}
+    const startedAt=callDiag?Date.now():0,attempt=callDiag?{at:startedAt,毫秒:null,结果:'等待响应'}:null;
+    if(attempt&&opt.fishCallDownload){
+      attempt.fish={};
+      opt.fishCallDownload.timings=attempt.fish;
+    }
+    if(attempt){callDiag.attempts.push(attempt);callDiagPersist();}
+    try{const res=await _ttsOnce(t,vid,tts,opt);if(res&&res.buf){
+      if(attempt){attempt.毫秒=Date.now()-startedAt;attempt.结果='返回音频';callDiagPersist();}
+      return res.buf;
+    }lastErr=(res&&res.err)||'无音频';}catch(e){lastErr=(e&&e.message)||'网络';}
+    if(attempt){attempt.毫秒=Date.now()-startedAt;attempt.结果=callDiagAudioError(lastErr);callDiagPersist();}
+  }
   if(opt.throwExternalError&&lastErr)throw new Error(lastErr);if(!opt.quiet)toast('语音API错误 '+lastErr+(tries>1?'（已自动重试）':''));return null;}finally{if(_dotLive){_ttsPending=Math.max(0,_ttsPending-1);ttsDotSync();}}}
 async function decodeBuf(ab){if(!ab)return null;try{initAudio();if(!_audio)return null;return await _audio.decodeAudioData(ab.slice(0));}catch(e){return null;}}
 async function speak(text,o){const v=o?getVoice(o):null;
@@ -221,7 +241,7 @@ async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdateP
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
 //@@ web
-  const url='sw.js?v=1971&r=v1971-owner-todo-report-1';
+  const url='sw.js?v=1972&r=v1972-owner-todo-report-1';
 //@@ private
   const url='sw.js?v=1419&r=v1419-private-pf-role-1';
 //@@ end

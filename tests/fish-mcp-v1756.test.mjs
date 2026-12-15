@@ -11,7 +11,7 @@ import {BUNDLES,read as readProject,readAppSource,fnSource} from './_helpers.mjs
 
 const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8').replace(/\r\n/g,'\n');
 const PRIVATE='native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/';
-const mod=read('fish-mcp.js');
+const mod=readProject('fish-mcp.js');
 
 function sandbox(fetchImpl,proto='file:'){
   const store=new Map(),opened=[];
@@ -19,7 +19,7 @@ function sandbox(fetchImpl,proto='file:'){
     location:{protocol:proto,origin:'https://fenglina35-dotcom.github.io',pathname:'/phone/小手机.html',search:'',href:''},
     history:{replaceState(){}},crypto:{getRandomValues:a=>{for(let i=0;i<a.length;i++)a[i]=(i*37+11)&255;return a;}},
     TextEncoder,URLSearchParams,btoa:s=>Buffer.from(s,'binary').toString('base64'),atob:s=>Buffer.from(s,'base64').toString('binary'),
-    fetch:fetchImpl||(async()=>{throw new Error('no network in tests');}),setTimeout,console,Uint8Array,Uint32Array,Promise,Date,Math,JSON,String,Object,Array,RegExp,Error};
+    fetch:fetchImpl||(async()=>{throw new Error('no network in tests');}),setTimeout,clearTimeout,AbortController,console,Uint8Array,Uint32Array,Promise,Date,Math,JSON,String,Object,Array,RegExp,Error};
   ctx.open=u=>{opened.push(u);};ctx.globalThis=ctx;vm.createContext(ctx);vm.runInContext(mod,ctx);return {ctx,F:ctx.NorthFishMcp,store,opened};
 }
 const res=(status,body,headers={})=>({ok:status>=200&&status<300,status,headers:{get:k=>headers[k]||headers[k.toLowerCase()]||null},text:async()=>typeof body==='string'?body:JSON.stringify(body),arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
@@ -80,7 +80,7 @@ test('not logged in: a clear error instead of a silent failure; audio blocks and
 test('app: fishmcp provider needs no key and calls the module; the API Key path is untouched; both bundles ship it',()=>{
   for(const p of ['app.js',PRIVATE+'app.js']){const s=read(p);
     assert.match(s,/function ttsExternalOn\(t\)\{return !!\(t&&t\.base&&\(t\.key\|\|ttsProviderKind\(t\)==='fishmcp'\)\);\}/,p);
-    assert.match(s,/else if\(provider==='fishmcp'\)\{if\(typeof NorthFishMcp==='undefined'\)return \{err:'Fish 会员登录模块没有加载'\};return await NorthFishMcp\.speak\(\{text:t,voiceId:vid,model:tts\.model,timeoutMs:opt&&opt\.timeoutMs\}\);\}\n  else if\(provider==='fish'\)r=await externalTtsRelay\(tts,\{voice_id:vid,text:t\},opt&&opt\.timeoutMs\);/,p); // TTS_CALL_TIMEOUT_V1 (2026-10-30) added the per-try time limit
+    assert.match(s,/else if\(provider==='fishmcp'\)\{if\(typeof NorthFishMcp==='undefined'\)return \{err:'Fish 会员登录模块没有加载'\};return await NorthFishMcp\.speak\(\{text:t,voiceId:vid,model:tts\.model,callVoice:opt&&opt\.callVoice,callDownload:opt&&opt\.fishCallDownload,timeoutMs:opt&&opt\.timeoutMs\}\);\}\n  else if\(provider==='fish'\)r=await externalTtsRelay\(tts,\{voice_id:vid,text:t\},opt&&opt\.timeoutMs\);/,p); // TTS_CALL_TIMEOUT_V1 (2026-10-30) added the per-try time limit
     assert.match(s,/\['fish','Fish Audio（API Key）'\],\['fishmcp','Fish 会员登录（用套餐点数）'\]/,p);
     assert.match(s,/\['https:\/\/api\.fish\.audio','drama-3','Fish Drama 3·会员点数','fishmcp'\]/,p);
     assert.match(s,/NorthFishMcp\.panel\(\(S\.settings\.tts\|\|\{\}\)\.provider\)/,p);
@@ -733,3 +733,112 @@ test('browser consent permits the Google redirect and blocks other form destinat
   assert.equal(new URL(page.url()).origin,base);assert.equal(forbiddenRequests,0);assert(!observed.some(row=>row.url.startsWith('https://untrusted.fixture.invalid')));
  }finally{await browser.close();}
 });
+
+test('a call that stalls downloading retries the same audio without another synthesis',async()=>{
+  let generated=0,downloads=0,downloadSignal,downloadStarted;
+  const ready=new Promise(resolve=>{downloadStarted=resolve;});
+  const {F,ctx,store}=sandbox(async(url,init)=>{
+    if(url.endsWith('/fish-mcp-audio')){
+      downloads++;downloadSignal=init.signal;downloadStarted();
+      if(downloads===1)return {ok:true,arrayBuffer:()=>new Promise(()=>{})};
+      return res(200,'');
+    }
+    const b=JSON.parse(init.body);
+    if(b.method==='initialize')return res(200,{id:b.id,result:{}},{'Mcp-Session-Id':'session'});
+    if(b.method==='notifications/initialized')return res(202,'');
+    if(b.method==='tools/list')return res(200,{id:b.id,result:{tools:[{name:'text_to_speech'}]}});
+    generated++;
+    return res(200,{id:b.id,result:{structuredContent:{audio_url:'https://cdn.fish.audio/a/1.mp3'}}});
+  });
+  store.set('north_fish_mcp_v1',JSON.stringify({access:'AT',exp:Date.now()+600000}));
+  const deadlines=[];
+  ctx.setTimeout=(fn,ms)=>{deadlines.push({fn,ms});return deadlines.length;};
+  ctx.clearTimeout=()=>{};
+  const options={text:'你好',callVoice:true,timeoutMs:15000,callDownload:{}};
+  const first=F.speak(options);
+  await ready;
+  assert.equal(deadlines.length,1,'RPC and download share one deadline');
+  assert.equal(deadlines[0].ms,15000);
+  deadlines[0].fn();
+  assert.match((await first).err,/下载超时/);
+  assert.equal(downloadSignal.aborted,true);
+  assert.equal((await F.speak(options)).buf.byteLength,3);
+  assert.equal(generated,1);
+  assert.equal(downloads,2);
+});
+
+test('a Fish call deadline also covers the synthesis response body after headers arrive',async()=>{
+  let bodyStarted,bodySignal;
+  const ready=new Promise(resolve=>{bodyStarted=resolve;});
+  const {F,ctx,store}=sandbox(async(url,init)=>{
+    const b=JSON.parse(init.body);
+    if(b.method==='initialize')return res(200,{id:b.id,result:{}},{'Mcp-Session-Id':'session'});
+    if(b.method==='notifications/initialized')return res(202,'');
+    if(b.method==='tools/list')return res(200,{id:b.id,result:{tools:[{name:'text_to_speech'}]}});
+    return {status:200,ok:true,headers:{get:()=>null},text:()=>{
+      bodySignal=init.signal;
+      bodyStarted();
+      return new Promise(()=>{});
+    }};
+  });
+  store.set('north_fish_mcp_v1',JSON.stringify({access:'AT',exp:Date.now()+600000}));
+  let expire;
+  ctx.setTimeout=(fn,ms)=>{assert.equal(ms,15000);expire=fn;return 1;};
+  ctx.clearTimeout=()=>{};
+  const result=F.speak({text:'你好',callVoice:true,timeoutMs:15000});
+  await ready;expire();
+  assert.match((await result).err,/合成超时/);
+  assert.equal(bodySignal.aborted,true);
+});
+
+for(const mode of ['open','closed','error','incomplete','ordinary','json','no-reader']){
+ test('Fish call stream: '+mode,async()=>{
+  let canceled=0,generated=0,downloads=0,deadline,stream;
+  const {F,ctx,store}=sandbox(async(url,init)=>{
+   if(url.endsWith('/fish-mcp-audio')){
+    assert.equal(JSON.parse(init.body).url,'https://cdn.fish.audio/正确.mp3');
+    downloads++;return res(200,'');
+   }
+   const b=JSON.parse(init.body),id=b.id;
+   if(b.method==='initialize')return res(200,{id,result:{}},{'Mcp-Session-Id':'session'});
+   if(b.method==='notifications/initialized')return res(202,'');
+   if(b.method==='tools/list')return res(200,{id,result:{tools:[{name:'text_to_speech'}]}});
+   generated++;
+   const final={id,result:{structuredContent:{audio_url:'https://cdn.fish.audio/正确.mp3'}}};
+   const line=x=>'data: '+JSON.stringify(x);
+   if(mode==='json')return res(200,final);
+   if(mode==='no-reader')return res(200,line(final),{'Content-Type':'text/event-stream'});
+   const prefix=': ping\r\n\r\n'+line({...final,id:id+1})+'\n\n'+line({id,method:'notifications/progress'})+'\n\n';
+   const text=prefix+line(mode==='error'?{id,error:{message:'fixture failure'}}:final);
+   const body=new ReadableStream({start(controller){
+    stream=controller;
+    for(const byte of new TextEncoder().encode(text))controller.enqueue(Uint8Array.of(byte));
+    if(mode==='closed')controller.close();
+    else if(mode!=='incomplete')for(const n of [13,10,13,10])controller.enqueue(Uint8Array.of(n));
+    init.signal?.addEventListener('abort',()=>controller.error(new Error('aborted')));
+   },cancel(){canceled++;}});
+   return new Response(body,{headers:{'Content-Type':'text/event-stream; charset=utf-8'}});
+  });
+  ctx.TextDecoder=TextDecoder;
+  store.set('north_fish_mcp_v1',JSON.stringify({access:'offline',exp:Date.now()+600000}));
+  ctx.setTimeout=fn=>{deadline=fn;return 1;};ctx.clearTimeout=()=>{};
+  const timings={},callVoice=mode!=='ordinary';
+  const pending=F.speak({text:'测试',callVoice,timeoutMs:15000,callDownload:{timings}});
+  await new Promise(setImmediate);
+  if(!callVoice){assert.equal(downloads,0);stream.close();}
+  else deadline();
+  const out=await pending;
+  assert.equal(generated,1);
+  if(mode==='error'){assert.match(out.err,/fixture failure/);assert.equal(downloads,0);}
+  else if(mode==='incomplete'){assert.match(out.err,/超时/);assert.equal(downloads,0);}
+  else{assert.equal(downloads,1,out.err);assert.equal(out.buf.byteLength,3);}
+  if(mode==='open'||mode==='error')assert.equal(canceled,1);
+  if(mode==='open'){
+   assert.equal(timings.status,200);assert.equal(timings.stream,true);
+   assert.ok(timings.sent<=timings.headers&&timings.headers<=timings.firstByte&&timings.firstByte<=timings.received&&timings.received<=timings.download);
+   assert.doesNotMatch(JSON.stringify(timings),/https|正确|测试|offline/);
+  }
+  if(mode==='incomplete')assert.equal(timings.received,undefined);
+  if(!callVoice)assert.equal(timings.sent,undefined);
+ });
+}

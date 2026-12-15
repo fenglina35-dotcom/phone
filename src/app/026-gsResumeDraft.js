@@ -174,6 +174,172 @@ function ucSetHandoff(){if(!_uc)return;const rows=(_uc.players||[]).filter(p=>p.
 function ucReplay(){const lead=_uc.players.find(p=>!p.isMe&&p.id.indexOf('p_')===0);const cid=_uc.cid||(lead?lead.id.slice(2):(S.contacts.filter(c=>!c.deleted)[0]||{}).id);ucSetHandoff();_uc=null;if(cid)ucConfig(cid);else home();}
 function ucToggleWord(){if(!_uc)return;_uc.showWord=!_uc.showWord;render();}
 function ucQuit(){ucSetHandoff();_uc=null;home();}
+/* CALL_LATENCY_DIAGNOSTICS_V1: local, per-account timing metadata only. */
+const callDiagStorage='north.call-latency.v1',callDiagSessionLimit=30,callDiagTurnLimit=200;
+let callDiagCache=null,callDiagTimer=0;
+function callDiagSessions(){
+  if(callDiagCache)return callDiagCache;
+  try{
+    const stored=JSON.parse(localStorage.getItem(callDiagStorage)||'[]');
+    if(Array.isArray(stored)){
+      return callDiagCache=stored.filter(entry=>entry&&Array.isArray(entry.turns)).map(entry=>{
+        entry.turns=entry.turns.filter(turn=>turn&&Array.isArray(turn.models)&&Array.isArray(turn.audio));
+        for(const turn of entry.turns)if(turn.state==='运行中')turn.state='上次运行中断';
+        return entry;
+      });
+    }
+  }catch(_){}
+  return callDiagCache=[];
+}
+function callDiagPersist(){
+  if(callDiagTimer)return;
+  callDiagTimer=setTimeout(()=>{
+    callDiagTimer=0;
+    const sessions=callDiagSessions();
+    while(sessions.length){
+      try{localStorage.setItem(callDiagStorage,JSON.stringify(sessions));return;}catch(_){}
+      if(sessions.length>1)sessions.pop();else return;
+    }
+  },250);
+}
+function callDiagLabel(value){
+  const text=String(value||'').trim();
+  if(/https?:|bearer\s|(?:sk|pk|rk)[-_][\w-]{8,}|[?&](?:key|token)=/i.test(text))return '';
+  return text.replace(/[\u0000-\u001f]/g,'').slice(0,110);
+}
+function callDiagBegin(call){
+  if(!call||!call.session)return null;
+  const sessions=callDiagSessions(),account=String(actId()),id=String(call.session);
+  let session=sessions.find(entry=>entry.account===account&&entry.id===id);
+  if(!session){
+    session={account,id,role:String(call.id),type:call.cohab?'共同生活语音':call.kind==='video'?'视频通话':'语音通话',at:Date.now(),version:typeof APP_VER==='string'?APP_VER:'',count:0,turns:[]};
+    sessions.unshift(session);
+    sessions.length=Math.min(sessions.length,callDiagSessionLimit);
+  }
+  const turn={number:++session.count,at:Date.now(),state:'运行中',models:[],audio:[],audioCount:0};
+  session.turns.push(turn);
+  if(session.turns.length>callDiagTurnLimit)session.turns.shift();
+  callDiagPersist();
+  return turn;
+}
+function callDiagModelRows(operation){
+  if(typeof NorthRequestDiagnostics==='undefined')return [];
+  try{return NorthRequestDiagnostics.listAll().filter(row=>row.operationId===operation&&row.kind==='request').reverse().map(row=>({
+    attempt:row.attempt,route:row.routeIndex==null?null:row.routeIndex+1,slot:callDiagLabel(row.slot),
+    requested:callDiagLabel(row.model),returned:callDiagLabel(row.responseModel),state:callDiagLabel(row.state),
+    http:row.status||null,ms:row.duration==null?null:row.duration,waitingMs:row.duration==null?callDiagDelta(Date.now(),row.at):null,timeout:!!row.timedOut,
+    inputTokens:row.inputTokens==null?null:row.inputTokens,outputTokens:row.outputTokens==null?null:row.outputTokens
+  }));}catch(_){return [];}
+}
+function callDiagAudio(turn){
+  const item={number:++turn.audioCount,queuedAt:Date.now(),attempts:[]};
+  if(turn.audio.length<24)turn.audio.push(item);
+  return item;
+}
+function callDiagAudioError(error){
+  const value=String(error||'');
+  const phase=/^Fish 下载|^Fish 音频下载/.test(value)?'音频下载':/^Fish 合成/.test(value)?'语音合成':/^Fish 认证/.test(value)?'Fish 认证':'';
+  if(/timeout|timed out|超时|abort/i.test(value))return phase?phase+'超时或中止':'超时或中止';
+  const http=value.match(/\b(?:HTTP\s*)?([45]\d{2})\b/i);
+  if(http)return 'HTTP '+http[1];
+  if(/network|load failed|fetch|网络/i.test(value))return phase?phase+'网络错误':'网络错误';
+  return '语音服务未返回可用音频';
+}
+function callDiagVisibleSessions(role){
+  return callDiagSessions().filter(entry=>entry.account===String(actId())&&entry.role===String(role));
+}
+function callDiagTime(value){return value?northLocaleDate(value,{hour12:false}):'—';}
+function callDiagDelta(end,start){return end&&start?Math.max(0,end-start):null;}
+function callDiagReport(session){
+  return {
+    通话类型:session.type,开始:callDiagTime(session.at),软件版本:session.version||'',
+    总轮数:session.count,保留轮数:session.turns.length,
+    各轮:session.turns.map(turn=>{const first=turn.audio[0]||{};return {
+      轮次:turn.number,时间:callDiagTime(turn.at),状态:turn.state,
+      排队毫秒:callDiagDelta(turn.at,turn.inputAt),模型总耗时毫秒:callDiagDelta(turn.modelDoneAt,turn.modelAt),
+      首段音频就绪毫秒:callDiagDelta(first.readyAt,first.queuedAt),
+      首段音频当前已等毫秒:turn.state==='运行中'&&!first.readyAt?callDiagDelta(Date.now(),first.queuedAt):null,
+      到实际开始播放毫秒:callDiagDelta(turn.playAt,turn.inputAt||turn.at),
+      到发起播放毫秒:callDiagDelta(turn.playRequestedAt,turn.inputAt||turn.at),
+      模型请求:turn.models.flatMap(entry=>entry.requests||callDiagModelRows(entry.operation)),
+      播报句数:turn.audioCount,语音合成:turn.audio.map(item=>({
+        句次:item.number,平台:item.provider||'',配置模型:item.model||'',音色:item.voice||'',超时毫秒:item.timeoutMs==null?null:item.timeoutMs,
+        合成及解码毫秒:callDiagDelta(item.readyAt,item.startedAt),解码结果:item.decode||'',
+        播放等待毫秒:callDiagDelta(item.playAt,item.readyAt),音频已就绪:!!item.readyAt,确认开口:!!item.playAt,尝试:item.attempts.map(attempt=>({
+          毫秒:attempt.毫秒,结果:attempt.结果,
+          Fish分段:attempt.fish?{
+            HTTP:attempt.fish.status,流式读取:attempt.fish.stream,
+            发起合成毫秒:callDiagDelta(attempt.fish.sent,attempt.at),
+            等响应头毫秒:callDiagDelta(attempt.fish.headers,attempt.fish.sent),
+            收到首块毫秒:callDiagDelta(attempt.fish.firstByte,attempt.fish.sent),
+            读完结果毫秒:callDiagDelta(attempt.fish.received,attempt.fish.sent),
+            开始下载毫秒:callDiagDelta(attempt.fish.download,attempt.at)
+          }:undefined,
+          当前已等毫秒:turn.state==='运行中'&&attempt.毫秒==null?callDiagDelta(Date.now(),attempt.at):null
+        }))
+      }))
+    };})
+  };
+}
+function callDiagOpen(role,sessionId){
+  const previous=document.getElementById('callLatencyDialog');if(previous)previous.remove();
+  const dialog=document.createElement('dialog');dialog.id='callLatencyDialog';dialog.setAttribute('aria-label','通话诊断');
+  dialog.style.cssText='width:min(94vw,560px);max-height:85dvh;box-sizing:border-box;margin:auto;padding:16px;border:1px solid #414148;border-radius:16px;background:#111;color:#f4f4f5;color-scheme:dark';
+  dialog.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h3 style="margin:0">通话诊断</h3><button type="button" class="minibtn" aria-label="关闭" style="border-radius:50%;width:32px;height:32px;padding:0">×</button></div><div class="hint">仅保存在这台设备，最多 30 通、每通 200 轮。</div><select aria-label="选择通话" style="width:100%;margin:8px 0;padding:7px 9px;background:#202024;color:#f4f4f5;border:1px solid #414148;border-radius:8px"></select><div data-diagnostics-list tabindex="0" style="max-height:49dvh;overflow:auto;overflow-wrap:anywhere"></div><textarea readonly hidden aria-label="诊断纯文本" style="width:100%;height:30dvh"></textarea><div class="btns"><button type="button" class="btn g">刷新</button><button type="button" class="btn" style="background:#0a84ff;color:#fff">复制本通</button></div>';
+  const select=dialog.querySelector('select'),output=dialog.querySelector('[data-diagnostics-list]'),fallback=dialog.querySelector('textarea'),[close,refresh,copy]=dialog.querySelectorAll('button');
+  let selected=String(sessionId||''),report=null;
+  const duration=ms=>ms==null?'—':ms<1000?ms+' 毫秒':(ms/1000).toFixed(2)+' 秒';
+  const stage=(parent,name,value)=>{
+    const line=document.createElement('div');line.textContent=name+'　'+value;parent.appendChild(line);
+  };
+  function renderReport(){
+    const sessions=callDiagVisibleSessions(role);
+    if(!sessions.some(entry=>entry.id===selected))selected=sessions.length?sessions[0].id:'';
+    select.replaceChildren(...sessions.map(entry=>new Option(callDiagTime(entry.at)+' · '+entry.type,entry.id)));
+    select.value=selected;
+    const session=sessions.find(entry=>entry.id===selected);
+    report=session?callDiagReport(session):null;
+    fallback.hidden=true;
+    output.replaceChildren();
+    copy.disabled=!report;
+    if(!report){output.textContent='暂无通话诊断。新版通话产生的记录会显示在这里。';return;}
+    stage(output,'已记录',report.保留轮数+' / '+report.总轮数+' 轮');
+    report.各轮.slice().reverse().forEach((turn,index)=>{
+      const card=document.createElement('details'),title=document.createElement('summary');
+      card.style.cssText='margin:8px 0;padding:8px;border:1px solid #414148;border-radius:9px;font-size:13px';
+      title.textContent='第 '+turn.轮次+' 轮 · '+turn.状态+' · '+turn.时间;title.style.cursor='pointer';
+      card.appendChild(title);card.open=index===0;
+      stage(card,'模型耗时',duration(turn.模型总耗时毫秒));
+      stage(card,'首段语音就绪',duration(turn.首段音频就绪毫秒));
+      if(turn.首段音频当前已等毫秒!=null)stage(card,'首段语音仍在等待',duration(turn.首段音频当前已等毫秒));
+      stage(card,'确认开始播放',duration(turn.到实际开始播放毫秒));
+      if(turn.到发起播放毫秒!=null)stage(card,'已请求播放',duration(turn.到发起播放毫秒));
+      turn.模型请求.forEach(row=>stage(card,'模型请求 '+row.attempt,
+        [row.route==null?'未记录线路':'线路 '+row.route,row.slot,row.requested||'未记录请求模型',
+          row.returned?'实际 '+row.returned:'未返回模型名',row.ms==null&&row.waitingMs!=null?'已等 '+duration(row.waitingMs):duration(row.ms),row.http?'HTTP '+row.http:'',row.timeout?'超时':''].filter(Boolean).join(' · ')));
+      turn.语音合成.forEach(item=>stage(card,'声音第 '+item.句次+' 句',
+        [item.平台||'尚未请求',item.配置模型||'未记录模型',item.音色,duration(item.合成及解码毫秒),
+          item.解码结果,item.尝试.map(attempt=>attempt.结果+' '+duration(attempt.毫秒==null?attempt.当前已等毫秒:attempt.毫秒)).join(' / ')].filter(Boolean).join(' · ')));
+      output.appendChild(card);
+    });
+  }
+  select.onchange=()=>{selected=select.value;renderReport();};
+  refresh.onclick=renderReport;
+  copy.onclick=async()=>{
+    renderReport();
+    if(!report)return;
+    const text=JSON.stringify(report,null,2);
+    fallback.value=text;
+    if(await copyTextCompat(text))toast('已复制本通诊断');
+    else{fallback.hidden=false;fallback.focus();fallback.select();toast('请长按复制诊断');}
+  };
+  close.onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.appendChild(dialog);
+  renderReport();
+  dialog.showModal();
+}
+
 /* ===== 通话记录（可删改）===== */
 let _clTab='all',_clOpen={};
 let _callReplay=null,_callReplayExporting=false,_callReplayOutput=null;
@@ -248,7 +414,7 @@ function renderCallLog(id){const c=getC(id);if(!c)return '';
   const tab=(k,l)=>`<span onclick="_clTab='${k}';render()" style="padding:4px 14px;border-radius:14px;cursor:pointer;${_clTab===k?'background:#07c160;color:#fff':'color:#999'}">${l}</span>`;
   return `<div class="nav"><span class="l" onclick="back()">‹</span><span class="t">通话记录</span><span class="r" onclick="clClear('${id}')" style="color:#fa5151;font-size:13px">清空</span></div>
    <div style="padding:8px;background:#1c1c1e;display:flex;gap:8px;justify-content:center;border-bottom:.5px solid #2a2a2c">${tab('all','全部')}${tab('voice','语音')}${tab('video','视频')}</div>
-   <div style="padding:6px 10px;text-align:right;background:#111"><button class="minibtn" onclick="clClearOld('${id}')">删掉一天前的${_clTab==='voice'?'语音':_clTab==='video'?'视频':''}</button></div>
+   <div style="padding:6px 10px;text-align:right;background:#111"><button class="minibtn" data-call-role="${esc(id)}" onclick="callDiagOpen(this.dataset.callRole)">通话诊断</button> <button class="minibtn" onclick="clClearOld('${id}')">删掉一天前的${_clTab==='voice'?'语音':_clTab==='video'?'视频':''}</button></div>
    <div class="scroll" id="cllog" style="background:#000">
    <div class="hint">每通电话单独一框，内容默认折叠，点标题展开。点「回放/导出」可按时间点选择内容；已有声音直接回放且不重复扣点。旧记录没有声音时，也可以选择TA说话的时间点重新生成。</div>
    ${html||'<div class="empty" style="padding:40px">还没有通话记录</div>'}<div style="height:20px"></div></div>`;}

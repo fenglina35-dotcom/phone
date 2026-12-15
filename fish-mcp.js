@@ -62,7 +62,7 @@ async function handleRedirect(){if(!webPage())return false;let q;try{q=new URLSe
    现在同一时间只换一次，其他请求等它的结果；被拒时如果本机已经存着更新的凭证就直接用；
    只有 Fish 明确说这个续期凭证作废了、而且本机没有更新的，才算真的需要重新登录。网络出错一律不删登录。 */
 let _refreshing=null;
-async function refreshOnce(tok){const r=await fetch(TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:tok.refresh,client_id:tok.client,resource:MCP}).toString()}),j=await readJson(r);
+async function refreshOnce(tok){const {r,j}=await fetchLimit(TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:tok.refresh,client_id:tok.client,resource:MCP}).toString()},0,null,async r=>({r,j:await readJson(r)}));
   if(!r.ok||!j.access_token){const now=ls.get(STORE);if(now&&now.access&&now.refresh!==tok.refresh)return now;const dead=(r.status===400||r.status===401)&&/invalid_grant|invalid_token|expired|revoked|invalid_client/i.test(JSON.stringify(j||{}));if(dead&&now&&now.refresh===tok.refresh)ls.del(STORE);throw new Error(failText(r,j,dead?'Fish 登录已失效，请到 声音与通话 里重新登录 Fish':'Fish 登录暂时续不上（网络或 Fish 繁忙），稍后会自动再试，不用重新登录'));}
   return saveToken(j,tok.client,tok.redirect);}
 function refresh(tok){if(!_refreshing)_refreshing=refreshOnce(tok).finally(()=>{_refreshing=null;});return _refreshing;}
@@ -73,18 +73,81 @@ function logout(){ls.del(STORE);ls.del(PENDING);_session=null;_tools=null;return
 /* MCP（streamable HTTP + JSON-RPC）。服务端可能回 JSON，也可能回 SSE；两种都认。 */
 let _session=null,_tools=null,_rpcId=1;
 function parseSse(text,id){let found=null;for(const block of String(text||'').split(/\r?\n\r?\n/)){const data=block.split(/\r?\n/).filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trim()).join('\n');if(!data)continue;try{const j=JSON.parse(data);if(id==null||j.id===id)found=j;}catch(_){}}return found;}
-/* TTS_CALL_TIMEOUT_V1（2026-10-30 她说：电话里一句话要等好几分钟才跳下一句）：连 Fish 和下载音频以前没有等待上限，Fish 不回应就一直等，再乘上最多三次重试。现在每次请求最多等 _limitMs（通话中 30 秒，平时 60 秒）。 */
-let _limitMs=60000;function fetchLimit(url,init,ms){const ac=typeof AbortController==='function'&&typeof setTimeout==='function'?new AbortController():null,t=ac?setTimeout(()=>ac.abort(),Math.max(5000,+ms||_limitMs)):0;return fetch(url,Object.assign({},init||{},ac?{signal:ac.signal}:{})).finally(()=>{if(t&&typeof clearTimeout==='function')clearTimeout(t);});}
-async function rpc(method,params,notify,retried){const token=await accessToken(),id=notify?undefined:_rpcId++,body={jsonrpc:'2.0',method};if(params!==undefined)body.params=params;if(!notify)body.id=id;
+/* TTS_CALL_TIMEOUT_V1: keep the limit active until the caller has consumed the response body. */
+function fetchLimit(url,init,ms,signal,read){
+  const own=!signal&&typeof AbortController==='function'?new AbortController():null;
+  const active=signal||(own&&own.signal);
+  if(active&&active.aborted)return Promise.reject(new Error('Fish 请求超时'));
+  const timer=own?setTimeout(()=>own.abort(),Math.max(5000,+ms||60000)):0;
+  return Promise.resolve().then(()=>fetch(url,Object.assign({},init||{},active?{signal:active}:{})))
+    .then(response=>read?read(response):response).finally(()=>{if(timer)clearTimeout(timer);});
+}
+/* One speech attempt includes authentication, RPC body, and audio download. */
+function fishSpeechDeadline(ms,work,phase){
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  let timer;
+  const expires=new Promise(resolve=>{timer=setTimeout(()=>{
+    resolve({err:'Fish '+phase()+'超时'});
+    if(controller)controller.abort();
+  },Math.max(5000,+ms||60000));});
+  return Promise.race([Promise.resolve().then(()=>work(controller&&controller.signal)),expires])
+    .finally(()=>clearTimeout(timer));
+}
+// FISH_CALL_SSE_RESULT_V1 通话只消费本次 RPC 的完整终态事件，不等待长连接关闭。
+async function readFishCallEvent(response,id,timing){
+  const decoder=new TextDecoder(),reader=response.body.getReader();
+  let pending='',ended=false;
+  try{
+    while(true){
+      const {done,value}=await reader.read();
+      ended=done;
+      if(value&&value.length&&timing&&timing.firstByte==null)timing.firstByte=Date.now();
+      const scanFrom=Math.max(0,pending.length-3);
+      pending+=decoder.decode(value,{stream:!done});
+      let start=0;
+      const boundary=/\r?\n\r?\n/g;
+      boundary.lastIndex=scanFrom;
+      let match;
+      while((match=boundary.exec(pending))){
+        const block=pending.slice(start,match.index);
+        start=boundary.lastIndex;
+        const message=parseSse(block,id);
+        if(message&&(message.error||Object.prototype.hasOwnProperty.call(message,'result')))return block;
+      }
+      pending=pending.slice(start);
+      if(done)return pending; // 兼容末尾没有空行且已正常关闭的响应。
+    }
+  }finally{
+    if(!ended)reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
+}
+async function rpc(method,params,notify,retried,request){
+  if(request&&request.setPhase)request.setPhase('认证');
+  const token=await accessToken();
+  if(request&&request.setPhase)request.setPhase('合成');
+  const id=notify?undefined:_rpcId++,body={jsonrpc:'2.0',method};if(params!==undefined)body.params=params;if(!notify)body.id=id;
   const headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream','Authorization':'Bearer '+token,'Mcp-Protocol-Version':PROTOCOL};if(_session)headers['Mcp-Session-Id']=_session;
-  const r=await fetchLimit(MCP_VIA,{method:'POST',headers,body:JSON.stringify(body)});const sid=r.headers.get('Mcp-Session-Id');if(sid)_session=sid;
-  if(r.status===401&&!retried){await accessToken(true,token);return rpc(method,params,notify,true);}
-  if(r.status===404&&_session&&!retried&&method!=='initialize'){_session=null;await ensureSession();return rpc(method,params,notify,true);}
-  if(notify)return null;const type=String(r.headers.get('Content-Type')||''),text=await r.text();let j=null;if(/event-stream/i.test(type))j=parseSse(text,id);else{try{j=JSON.parse(text);}catch(_){j=null;}}
+  const voiceCall=method==='tools/call'&&request&&request.callVoice;
+  const timing=voiceCall&&request.timings;
+  if(timing)timing.sent=Date.now();
+  const response=await fetchLimit(MCP_VIA,{method:'POST',headers,body:JSON.stringify(body)},request&&request.timeoutMs,request&&request.signal,async r=>{
+    const authRetry=r.status===401&&!retried,sessionRetry=r.status===404&&_session&&!retried&&method!=='initialize';
+    const stream=voiceCall&&r.ok&&/event-stream/i.test(r.headers.get('Content-Type')||'')&&
+      r.body&&typeof r.body.getReader==='function'&&typeof TextDecoder==='function';
+    if(timing){timing.headers=Date.now();timing.status=r.status;timing.stream=!!stream;}
+    const text=notify||authRetry||sessionRetry?'':stream?await readFishCallEvent(r,id,timing):await r.text();
+    if(timing&&!authRetry&&!sessionRetry)timing.received=Date.now();
+    return {r,text};
+  });
+  const r=response.r,sid=r.headers.get('Mcp-Session-Id');if(sid)_session=sid;
+  if(r.status===401&&!retried){if(request&&request.setPhase)request.setPhase('认证');await accessToken(true,token);return rpc(method,params,notify,true,request);}
+  if(r.status===404&&_session&&!retried&&method!=='initialize'){_session=null;await ensureSession(request);return rpc(method,params,notify,true,request);}
+  if(notify)return null;const type=String(r.headers.get('Content-Type')||''),text=response.text;let j=null;if(/event-stream/i.test(type))j=parseSse(text,id);else{try{j=JSON.parse(text);}catch(_){j=null;}}
   if(!r.ok&&!(j&&j.error))throw new Error('Fish MCP 请求失败（'+r.status+(text?' · '+text.slice(0,120):'')+'）');if(!j)throw new Error('Fish MCP 没有返回结果');if(j.error)throw new Error('Fish MCP：'+String(j.error.message||JSON.stringify(j.error)).slice(0,160));return j.result;}
-async function ensureSession(){if(_session)return;await rpc('initialize',{protocolVersion:PROTOCOL,capabilities:{},clientInfo:{name:'small-phone',version:'1'}});try{await rpc('notifications/initialized',undefined,true);}catch(_){}}
-async function tools(force){if(_tools&&!force)return _tools;await ensureSession();const r=await rpc('tools/list',{});_tools=Array.isArray(r&&r.tools)?r.tools:[];return _tools;}
-async function call(name,args){await ensureSession();const r=await rpc('tools/call',{name,arguments:args||{}});if(r&&r.isError){const msg=(r.content||[]).map(c=>c&&c.text||'').join(' ').trim();throw new Error('Fish MCP：'+(msg||'工具调用失败').slice(0,200));}return r;}
+async function ensureSession(request){if(_session)return;await rpc('initialize',{protocolVersion:PROTOCOL,capabilities:{},clientInfo:{name:'small-phone',version:'1'}},false,false,request);try{await rpc('notifications/initialized',undefined,true,false,request);}catch(_){}}
+async function tools(force,request){if(_tools&&!force)return _tools;await ensureSession(request);const r=await rpc('tools/list',{},false,false,request);_tools=Array.isArray(r&&r.tools)?r.tools:[];return _tools;}
+async function call(name,args,request){await ensureSession(request);const r=await rpc('tools/call',{name,arguments:args||{}},false,false,request);if(r&&r.isError){const msg=(r.content||[]).map(c=>c&&c.text||'').join(' ').trim();throw new Error('Fish MCP：'+(msg||'工具调用失败').slice(0,200));}return r;}
 
 /* 查会员点数：{plan, left, ends, team} */
 async function balance(){const res=await call('get_credit_balance',{});let j=res&&res.structuredContent;if(!j){try{j=JSON.parse(((res&&res.content)||[]).map(c=>c&&c.text||'').join(''));}catch(_){j=null;}}if(!j)return null;const tok=ls.get(STORE);if(tok&&j.team_name&&tok.team!==j.team_name){tok.team=j.team_name;ls.set(STORE,tok);}return {plan:String(j.plan||''),left:(+j.package_balance||0)+(+j.package_extra_balance||0),ends:String(j.package_cycle_ends_at||''),team:String(j.team_name||'')};}
@@ -98,10 +161,36 @@ function ttsTool(list){return list.find(t=>/^(?:text_to_speech|tts|generate_spee
 function argsFor(tool,text,voiceId,model){const props=(tool&&tool.inputSchema&&tool.inputSchema.properties)||{},has=k=>Object.prototype.hasOwnProperty.call(props,k),pick=(...ks)=>ks.find(has),a={};
   a[pick('text','input','content','script')||'text']=text;const vk=pick('reference_id','voice_id','voice','model_id');if(voiceId&&vk)a[vk]=voiceId;const mk=pick('model','backend','tts_model');if(model&&mk)a[mk]=model;const fk=pick('format','audio_format');if(fk)a[fk]='mp3';return a;}
 /* 生成一条语音，返回 {buf} 或 {err}，和原来的 _ttsOnce 一致 */
-async function speak(opt){if(opt&&+opt.timeoutMs>0)_limitMs=+opt.timeoutMs;try{const list=await tools(),tool=ttsTool(list);if(!tool)return {err:'Fish MCP 里没有找到语音生成工具'};const res=await call(tool.name,argsFor(tool,String(opt&&opt.text||''),opt&&opt.voiceId,opt&&opt.model)),au=audioFrom(res);
-    if(!au)return {err:'Fish MCP 没有返回音频'};if(au.data){const bin=atob(au.data),buf=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);return {buf:buf.buffer};}
-    let r;if(/^https:\/\/([a-z0-9-]+\.)*fish\.audio\//i.test(au.url))r=await fetchLimit(AUDIO_VIA,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+await accessToken()},body:JSON.stringify({url:au.url})});else r=await fetchLimit(au.url);
-    if(!r.ok)return {err:'下载 Fish 音频失败（'+r.status+'）'};return {buf:await r.arrayBuffer()};}catch(e){return {err:String(e&&e.message||e)};}}
+async function speak(opt){
+  opt=opt||{};
+  const download=opt.callDownload;
+  let phase='合成';
+  const generate=async signal=>{
+    const request={signal,callVoice:opt.callVoice,timings:download&&download.timings,timeoutMs:opt.timeoutMs,setPhase:step=>{phase=step;}};
+    let url=download&&download.url;
+    if(!url){
+      const list=await tools(false,request),tool=ttsTool(list);
+      if(!tool)return {err:'Fish MCP 里没有找到语音生成工具'};
+      const res=await call(tool.name,argsFor(tool,String(opt.text||''),opt.voiceId,opt.model),request),au=audioFrom(res);
+      if(!au)return {err:'Fish MCP 没有返回音频'};
+      if(au.data){const bin=atob(au.data),buf=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);return {buf:buf.buffer};}
+      url=au.url;
+      if(download&&!(signal&&signal.aborted))download.url=url;
+    }
+    phase='下载';
+    if(request.timings)request.timings.download=Date.now();
+    const read=async r=>r.ok?{buf:await r.arrayBuffer()}:{err:'Fish 音频下载 HTTP '+r.status};
+    if(/^https:\/\/([a-z0-9-]+\.)*fish\.audio\//i.test(url)){
+      phase='认证';
+      const token=await accessToken();
+      phase='下载';
+      return fetchLimit(AUDIO_VIA,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({url})},opt.timeoutMs,signal,read);
+    }
+    return fetchLimit(url,undefined,opt.timeoutMs,signal,read);
+  };
+  try{return opt.callVoice?await fishSpeechDeadline(opt.timeoutMs,generate,()=>phase):await generate();}
+  catch(e){return {err:'Fish '+phase+'：'+String(e&&e.message||e)};}
+}
 
 /* 设置页「声音与通话」里的登录小面板（语音平台选「Fish 会员登录」时显示） */
 function h(x){return String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}

@@ -407,7 +407,8 @@ const PERMANENT_FIXES = [
   {release:"v1760",scope:"web",least:1,file:PRIVATE_DIR+"voice-expressive.js",name:"私人版 Fish 会员登录一律按 Fish 情绪处理",marker:"String(tts.provider||'').trim().toLowerCase()==='fishmcp')k='fish'"},
   {release:"v1758",scope:"web",least:1,file:"sw.js",name:"Fish 授权码页不被缓存外壳顶替",marker:"if(request.mode==='navigate'&&/\\/fish-oauth\\.html$/.test(url.pathname))return;"},
   {release:"v1756",scope:"both",least:1,name:"Fish 会员登录（MCP）不需要 API Key",marker:"(t.key||ttsProviderKind(t)==='fishmcp')"},
-  {release:"v1756",scope:"both",least:1,name:"Fish 会员登录（MCP）走 NorthFishMcp.speak",marker:"return await NorthFishMcp.speak({text:t,voiceId:vid,model:tts.model,timeoutMs:opt&&opt.timeoutMs});"},
+  {release:"web v1972",scope:"both",least:1,file:"fish-mcp.js",name:"通话按请求编号读取完整 Fish 流式结果",marker:"FISH_CALL_SSE_RESULT_V1"},
+  {release:"v1756",scope:"both",least:1,name:"Fish 会员登录（MCP）走 NorthFishMcp.speak",marker:"return await NorthFishMcp.speak({text:t,voiceId:vid,model:tts.model,callVoice:opt&&opt.callVoice,callDownload:opt&&opt.fishCallDownload,timeoutMs:opt&&opt.timeoutMs});"},
   {release:"v1756",scope:"web",least:1,file:"fish-mcp.js",name:"Fish MCP 凭证只存本机、不进 S",marker:"STORE='north_fish_mcp_v1'"},
   {release:"v1756",scope:"web",least:1,file:PRIVATE_DIR+"fish-mcp.js",name:"私人版 Fish MCP 凭证只存本机、不进 S",marker:"STORE='north_fish_mcp_v1'"},
   {release:"v1754",scope:"both",least:1,name:"语音 API 快捷选项含 Fish Drama 3",marker:"['https://api.fish.audio','drama-3','Fish Drama 3·情绪','fish']"},
@@ -2236,7 +2237,7 @@ test('unreadable media cannot abort file export and native shells keep a save pa
 });
 
 test('long chat loading and call events retain one-shot ownership in both builds',()=>{
- for(const file of [WEB,PRIVATE]){const src=read(file);for(const marker of ['MSG_ARCHIVE_BOOT_RACE_V1','CALL_EVENT_CONSUME_ONCE_V1','CALL_MISSED_SESSION_V1','CALL_REDIAL_THREE_V1','CALL_REAL_FACTS_V1','CALL_DIAL_CLAIM_RECEIPT_V1','CALL_REQUEST_RESULT_V1'])assert(src.includes(marker),file+': '+marker);}
+ for(const file of [WEB,PRIVATE]){const src=read(file);for(const marker of ['MSG_ARCHIVE_BOOT_RACE_V1','CALL_LATENCY_DIAGNOSTICS_V1','CALL_EVENT_CONSUME_ONCE_V1','CALL_MISSED_SESSION_V1','CALL_REDIAL_THREE_V1','CALL_REAL_FACTS_V1','CALL_DIAL_CLAIM_RECEIPT_V1','CALL_REQUEST_RESULT_V1'])assert(src.includes(marker),file+': '+marker);}
 });
 
 test('native backup avoids Web Share and model source survives the sync boundary',()=>{for(const file of [WEB,PRIVATE])assert(read(file).includes('NATIVE_EXPORT_SHARE_BYPASS_V1')&&read(file).includes('BACKUP_SAVE_GESTURE_V1'));const adapter=read('native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/private-device-sync-client.js');assert(adapter.includes('MODEL_SOURCE_BEFORE_SYNC_WAIT_V1'));assert(adapter.includes('PRIVATE_USER_EVENT_REPLY_PERMIT_V1'));});
