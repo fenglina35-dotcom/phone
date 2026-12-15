@@ -1,0 +1,150 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { read, fnSource } from './_helpers.mjs';
+import { ListenSession } from '../services/phone-netease/core.mjs';
+import { createHandler } from '../services/phone-netease/server.mjs';
+import { createHash } from 'node:crypto';
+
+function phone(h) {
+    const memory = new Map(), role = { id: 'role-a', name: '原角色', persona: '我原来的人设' };
+    const rows = [{ id: 'u0', role: 'user', type: 'text', content: '小手机正在聊的话', time: 500 }];
+    const token = 'isolated-phone-token', tokenHash = createHash('sha256').update(token).digest('hex');
+    memory.set('smallphone-web-netease-v1', JSON.stringify({ 'owner:main': { enabled: true, verified: true, rev: 1, roleId: role.id, url: 'https://listen.example', token, cursor: 0 } }));
+    let account = 'main', writes = 0, afterResponse = null;
+    const handler = createHandler({ session: h.session, tokenHash });
+    const sandbox = vm.createContext({
+        window: null, console, URL, AbortController, Date: class extends Date { static now() { return h.now(); } }, setTimeout, clearTimeout, setInterval: callback => { sandbox.interval = callback; return 1; },
+        S: { settings: { hist: 2, chat: { base: 'https://model.example/v1', key: 'test-key', model: 'original-model', maxTokens: 8192 } }, contacts: [role] },
+        document: { visibilityState: 'visible', addEventListener() {}, getElementById: () => null },
+        localStorage: { getItem: k => memory.get(k) || null, setItem: (k, v) => memory.set(k, v) },
+        gateOK: () => true, actId: () => account, getC: id => id === role.id ? role : null,
+        MCPTools: { scope: () => 'owner:' + account }, msgsForAccount: () => rows, chatRequestRoute: () => null,
+        roleChatRouteIndex: () => 0, chatMainCopy: value => ({ ...value }), msgToText: row => row.content || '',
+        traitSpeechDesc: () => '原来的语气', affTone: () => '原来的关系',
+        codeModelPlan: (messages, route) => ({ kind: 'openai', url: route.base + '/chat/completions', headers: { Authorization: 'Bearer ' + route.key }, body: { model: route.model, messages, max_tokens: route.maxTokens } }),
+        saveNowAsync: async () => { writes++; return true; }, cur: () => ({ p: 'home' }),
+        fetch: async (url, init) => { const response = await handler(new Request(url, init)); if (afterResponse) await afterResponse(); return response; },
+        openModal() {}, uiConfirm: async () => true, refreshChat() {}, render() {}, toast() {}
+    });
+    sandbox.window = sandbox;
+    vm.runInContext(read('netease-listen-data.js'), sandbox);
+    vm.runInContext(fnSource(read('app.js'), 'lastRounds') + ';', sandbox);
+    vm.runInContext(read('netease-listen.js'), sandbox);
+    return { app: sandbox.WebNeteaseListen, sandbox, role, rows, writes: () => writes,
+        switchAccount: value => { account = value; }, after: value => { afterResponse = value; } };
+}
+
+function reconnectFixture() {
+    const session = new ListenSession({ upstream: {}, save() {} });
+    const p = phone({ session, now: Date.now });
+    const key = 'smallphone-web-netease-v1', scope = 'owner:main';
+    const cfg = () => JSON.parse(p.sandbox.localStorage.getItem(key))[scope];
+    const change = patch => p.sandbox.localStorage.setItem(key, JSON.stringify({ [scope]: { ...cfg(), ...patch } }));
+    const start = () => p.app.rpc(p.app.connection(scope, p.role.id), 'tools/call',
+        { name: 'netease_listen_start', arguments: {} }, { key: scope, roleId: p.role.id });
+    const calls = [], fetch = p.sandbox.fetch;
+    p.sandbox.fetch = (url, init) => { calls.push(url.split('/').pop()); return fetch(url, init); };
+    return { p, cfg, change, start, calls, session };
+}
+
+test('新房间已存在，过期编号和越界游标自动找回，不重复创建', async () => {
+    const { cfg, change, start, calls, session } = reconnectFixture();
+    await start();
+    const id = session.session.id;
+    change({ sessionId: 'stale', closed: true, cursor: 20, ackCursor: 20 });
+    await start();
+    assert.equal(cfg().sessionId, id);
+    assert.equal(cfg().ackCursor, 0);
+    change({ cursor: 99 });
+    await start();
+    assert.equal(cfg().cursor, 0);
+    assert.equal(calls.filter(x => x === 'start').length, 1);
+});
+
+test('建房回包丢失，按钮和聊天同时准备只创建一次', async () => {
+    const { p, cfg, start, calls, session } = reconnectFixture();
+    const fetch = p.sandbox.fetch;
+    p.sandbox.fetch = async (url, init) => {
+        const response = await fetch(url, init);
+        if (url.endsWith('/start')) throw new TypeError('offline');
+        return response;
+    };
+    await Promise.all([p.app.manual('start'), start()]);
+    assert.deepEqual(calls, ['recover', 'start', 'recover']);
+    assert.equal(cfg().sessionId, session.session.id);
+    assert.equal(p.role._neteaseListening.sessionId, cfg().sessionId);
+});
+
+test('断网保留账号和进度，网络恢复后同一会话继续', async () => {
+    const { p, cfg, start, calls } = reconnectFixture();
+    await start();
+    const saved = cfg(), fetch = p.sandbox.fetch;
+    p.sandbox.fetch = async () => { throw new DOMException('timeout', 'AbortError'); };
+    await assert.rejects(start(), /已保留账号连接/);
+    for (const field of ['token','verified','sessionId','cursor','ackCursor']) assert.equal(cfg()[field], saved[field]);
+    p.sandbox.fetch = fetch;
+    await start();
+    assert.equal(cfg().retryUntil, undefined);
+    assert.equal(calls.filter(x => x === 'start').length, 1);
+});
+
+test('后台角色不一致不能接管，凭据失效不能重试创建', async () => {
+    const { start, change, cfg, session, calls } = reconnectFixture();
+    await start();
+    session.session.snapshot.roleId = 'other';
+    change({ sessionId: 'old' });
+    await assert.rejects(start(), { code: 'session_changed' });
+    assert.equal(cfg().sessionId, 'old');
+    change({ token: 'wrong' });
+    calls.length = 0;
+    await assert.rejects(start());
+    assert.deepEqual(calls, ['sync']);
+});
+
+test('建房和首次恢复回包连续丢失，前台自动同步找回，不重发', async () => {
+    const { p, cfg, start, calls, session } = reconnectFixture();
+    const fetch = p.sandbox.fetch;
+    p.sandbox.fetch = async (url, init) => {
+        const response = await fetch(url, init);
+        if (session.session) throw new TypeError('offline');
+        return response;
+    };
+    await assert.rejects(start(), /已保留账号连接/);
+    assert.ok(cfg().retryUntil);
+    assert.equal(cfg().sessionId, undefined);
+    p.sandbox.fetch = fetch;
+    p.sandbox.interval();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cfg().sessionId, session.session.id);
+    assert.equal(cfg().retryUntil, undefined);
+    assert.equal(calls.filter(x => x === 'start').length, 1);
+});
+
+test('找回期间切换账号，旧回包不能写进新账号', async () => {
+    const { p, cfg, change, start } = reconnectFixture();
+    await start();
+    change({ sessionId: 'stale', closed: true });
+    p.after(() => p.switchAccount('other'));
+    await assert.rejects(start());
+    assert.equal(cfg().sessionId, 'stale');
+    assert.equal(p.app.connection('owner:other', p.role.id), null);
+});
+
+test('重复验证同一连接后保留原会话，前台检查不误发退出', async () => {
+    const { p, cfg, calls, start } = reconnectFixture();
+    await start();
+    const old = cfg();
+    Object.assign(p.sandbox.MCPTools, { ensureServiceStyle() {}, serviceMark: () => '' });
+    const fields = { 'netease-role': { value: old.roleId }, 'netease-url': { value: old.url }, 'netease-token': { value: '' } };
+    p.sandbox.document.getElementById = id => fields[id] || null;
+    p.app.open();
+    await p.app.saveForm();
+    assert.ok(calls.includes('capabilities'));
+    assert.equal(cfg().accountReady, true);
+    assert.equal(cfg().rev, old.rev);
+    assert.equal(cfg().sessionId, old.sessionId);
+    p.sandbox.interval();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.includes('stop'), false);
+});

@@ -51,10 +51,19 @@ window.WebNeteaseListen = (() => {
         try {
             const response = await fetch(endpoint(cfg.url) + '/api/' + action, { method: 'POST', redirect: 'error', credentials: 'omit', cache: 'no-store',
                 headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.token }, body: JSON.stringify(body), signal: controller.signal });
-            const result = await response.json();
-            if (!response.ok || result.ok !== true) throw Error(errors[result.error] || '这次请求未完成，请核对陪听连接');
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.ok !== true) {
+                const code = result?.error;
+                const temporary = response.status >= 500 || response.status === 408 || (response.ok && !result);
+                throw Object.assign(Error(errors[code] || '这次请求未完成，请核对陪听连接'), { code, temporary });
+            }
             return result;
-        } catch (error) { if (error.name === 'AbortError') throw Error('连接超时，已提交的操作不会自动重做，请先同步核对'); throw error; }
+        } catch (error) {
+            if (error.name === 'AbortError' || error.name === 'TypeError') {
+                throw Object.assign(Error('连接暂时未响应，已提交的操作不会自动重做，请先同步核对'), { temporary: true });
+            }
+            throw error;
+        }
         finally { clearTimeout(timer); }
     }
     function identity(value) { return { accountId: value.scope, roleId: String(value.role.id), sessionId: value.cfg.sessionId }; }
@@ -76,8 +85,74 @@ window.WebNeteaseListen = (() => {
         return { accountId: value.scope, roleId: String(c.id), roleName: String(c.name || '角色'), persona, memoryResetAt: value.resetAt,
             historyRounds: rounds, history: NeteaseListenData.history(rows, rounds, lastRounds), modelPlan, roomTriggers: value.cfg.roomTriggers || {}, ...clockSettings() };
     }
+    let starting = null;
+    function sameSession(value) {
+        return current(value) && config(value.scope).sessionId === value.cfg.sessionId;
+    }
+    function validateReceipt(value, result) {
+        if (result.accountId !== value.scope || result.roleId !== String(value.role.id) ||
+            typeof result.sessionId !== 'string' || !result.sessionId.trim() ||
+            !Number.isSafeInteger(result.cursor) || result.cursor < 0 || typeof result.closed !== 'boolean') {
+            throw Error('陪听回执与当前角色不匹配');
+        }
+    }
+    function rememberUnconfirmed(value, error) {
+        if (!sameSession(value)) return;
+        const cfg = config(value.scope);
+        if (error.temporary) {
+            cfg.status = '已保留账号连接，房间状态暂未确认';
+            if (!cfg.retryUntil) cfg.retryUntil = Date.now() + 60000;
+            error.message = cfg.status;
+        } else {
+            delete cfg.retryUntil;
+            cfg.status = error.message;
+        }
+        write(cfg, value.scope);
+        paint();
+    }
+    // 只找回本账号、本角色、同一记忆版本的会话。查询失败不等于后台没有会话。
+    async function recover(value, timeout) {
+        const result = await call(value.cfg, 'recover', {
+            accountId: value.scope, roleId: String(value.role.id), memoryResetAt: value.resetAt, clock: clockSettings()
+        }, timeout);
+        if (!sameSession(value)) throw Error('账号或角色已改变');
+        if (result.found === false) {
+            const cfg = config(value.scope);
+            if (cfg.pendingStartUntil > Date.now()) {
+                throw Object.assign(Error('正在等待后台确认陪听'), { temporary: true });
+            }
+            delete cfg.pendingStartUntil;
+            delete cfg.sessionId;
+            delete cfg.retryUntil;
+            cfg.closed = true;
+            cfg.cursor = cfg.ackCursor = 0;
+            cfg.status = '账号已连接，当前没有陪听会话';
+            write(cfg, value.scope);
+            value.cfg = cfg;
+            paint();
+            return null;
+        }
+        if (result.found !== true) throw Error('后台没有返回有效的陪听状态');
+        validateReceipt(value, result);
+        if (result.closed && value.cfg.pendingStartUntil > Date.now() && value.cfg.sessionId === result.sessionId) {
+            throw Object.assign(Error('正在等待后台确认陪听'), { temporary: true });
+        }
+        return result;
+    }
+    function adopt(value, result) {
+        validateReceipt(value, result);
+        const cfg = config(value.scope);
+        cfg.sessionId = result.sessionId;
+        cfg.cursor = cfg.ackCursor = 0;
+        cfg.closed = result.closed;
+        cfg.resetAt = value.resetAt;
+        delete cfg.revocationPending;
+        write(cfg, value.scope);
+        value.cfg = cfg;
+        activeBinding = value;
+    }
     async function apply(value, result, timeout = 15000) {
-        if (!current(value)) return;
+        if (!sameSession(value)) return;
         if (result.accountId !== value.scope || result.roleId !== String(value.role.id) || result.sessionId !== value.cfg.sessionId || !Number.isSafeInteger(result.cursor)) throw Error('陪听回执与当前角色不匹配');
         const rows = msgsForAccount(value.role.id, value.account);
         const imported = NeteaseListenData.importMessages(rows, result.rows || [], result.sessionId);
@@ -86,37 +161,50 @@ window.WebNeteaseListen = (() => {
         value.role._neteaseListening = next;
         const mustSave = imported > 0 || result.cursor !== (value.cfg.cursor || 0) || stateKey(previous) !== stateKey(next);
         if (mustSave && !await saveNowAsync()) throw Error('手机尚未保存这次对话，后台回执仍保留，请稍后同步');
-        if (!current(value)) return;
+        if (!sameSession(value)) return;
         const cfg = config(value.scope);
+        delete cfg.retryUntil;
+        delete cfg.pendingStartUntil;
         cfg.cursor = result.cursor; cfg.closed = result.closed === true; cfg.status = result.paused ? errors[result.error] || '后台已暂停，请核对结果' : result.error ? errors[result.error] || '连接暂未核实' : '';
         write(cfg, value.scope);
         if (result.cursor > (cfg.ackCursor || 0)) {
             await call(cfg, 'ack', { ...identity(value), cursor: result.cursor }, timeout);
-            if (current(value)) { const acknowledged = config(value.scope); acknowledged.ackCursor = result.cursor; write(acknowledged, value.scope); }
+            if (sameSession(value)) { const acknowledged = config(value.scope); acknowledged.ackCursor = result.cursor; write(acknowledged, value.scope); }
         }
-        if (current(value)) { lastSyncAt = Date.now(); if (cur().p === 'chat' && String(cur().id) === String(value.role.id) && typeof refreshChat === 'function') refreshChat(); paint(); }
+        if (sameSession(value)) { lastSyncAt = Date.now(); if (cur().p === 'chat' && String(cur().id) === String(value.role.id) && typeof refreshChat === 'function') refreshChat(); paint(); }
     }
     async function sync(roleId, { update = false, timeout = 15000, waitForUpload = true } = {}) {
         const value = binding(roleId);
         if (!value) return null;
-        activeBinding = value;
-        if (syncing) {
-            if (syncing.scope !== value.scope || syncing.roleId !== value.role.id) return null;
+        if (starting && current(starting.value)) return waitForUpload ? starting.promise : null;
+        if (syncing && current(syncing.value)) {
             return waitForUpload ? syncing.promise : syncing.localReady;
         }
+        activeBinding = value;
         let finishLocal;
         const localReady = new Promise(resolve => { finishLocal = resolve; });
         const work = (async () => {
             try {
                 let result;
-                if (!value.cfg.sessionId) {
-                    result = await call(value.cfg, 'recover', { accountId: value.scope, roleId: String(value.role.id), memoryResetAt: value.resetAt, clock: clockSettings() }, Math.max(timeout, 45000));
-                    if (!current(value) || !result.found) return null;
-                    const cfg = config(value.scope); cfg.sessionId = result.sessionId; cfg.cursor = 0; cfg.ackCursor = 0; cfg.closed = result.closed === true; cfg.resetAt = value.resetAt;
-                    write(cfg, value.scope); value.cfg = cfg;
-                } else result = await call(value.cfg, 'sync', { ...identity(value), after: value.cfg.cursor || 0, clock: clockSettings() }, timeout);
+                if (needsForegroundSync(value.cfg) && !value.cfg.retryUntil) {
+                    try {
+                        result = await call(value.cfg, 'sync', { ...identity(value), after: value.cfg.cursor || 0, clock: clockSettings() }, timeout);
+                    } catch (error) {
+                        if (!sameSession(value) || timeout <= 3000 ||
+                            (!error.temporary && !['session_changed', 'invalid_cursor'].includes(error.code))) throw error;
+                    }
+                }
+                if (!result) {
+                    result = await recover(value, timeout);
+                    if (!result) return null;
+                    if (!sameSession(value)) throw Error('账号或角色已改变');
+                    adopt(value, result);
+                }
                 if (!current(value)) return null;
+                if (!sameSession(value)) throw Error('陪听场次已改变，请核对当前房间');
                 await apply(value, result, timeout);
+                if (!current(value)) return null;
+                if (!sameSession(value)) throw Error('陪听场次已改变，请核对当前房间');
                 const upload = update && !result.closed && !result.paused && current(value)
                     ? call(value.cfg, 'update', { sessionId: result.sessionId, snapshot: snapshot(value) }, timeout)
                     : null;
@@ -124,11 +212,14 @@ window.WebNeteaseListen = (() => {
                 finishLocal(result);
                 if (upload) await upload;
                 return result;
+            } catch (error) {
+                rememberUnconfirmed(value, error);
+                throw error;
             } finally {
                 finishLocal(null);
             }
         })();
-        syncing = { scope: value.scope, roleId: value.role.id, promise: work, localReady };
+        syncing = { value, promise: work, localReady };
         const clearFlight = () => { if (syncing?.promise === work) syncing = null; };
         void work.then(clearFlight, clearFlight);
         return waitForUpload ? work : localReady;
@@ -136,16 +227,47 @@ window.WebNeteaseListen = (() => {
     async function start(roleId) {
         const value = binding(roleId);
         if (!value) throw Error('先在 MCP 工具里连接网易云陪听，并选择这位角色');
-        { const old = await sync(roleId); if (old && !old.closed) return old; }
+        if (starting && current(starting.value)) return starting.promise;
+        const promise = prepare(value);
+        starting = { value, promise };
+        try { return await promise; }
+        finally { if (starting?.promise === promise) starting = null; }
+    }
+    async function prepare(value) {
+        const old = await sync(value.role.id);
         if (!current(value)) throw Error('账号或角色已改变');
-        const result = await call(value.cfg, 'start', { snapshot: snapshot(value) });
+        if (old && !old.closed) return old;
+        value.cfg = config(value.scope);
+        let result;
+        try {
+            result = await call(value.cfg, 'start', { snapshot: snapshot(value) });
+        } catch (error) {
+            if (!sameSession(value) || (!error.temporary && error.code !== 'session_already_exists')) throw error;
+            // 创建请求可能已在后台成功。只查结果，不再次提交。
+            const pendingCfg = config(value.scope);
+            pendingCfg.pendingStartUntil = Date.now() + 60000;
+            write(pendingCfg, value.scope);
+            try {
+                const found = await recover(value, 10000);
+                if (!found || found.closed) throw error;
+                result = found;
+            } catch (failure) {
+                rememberUnconfirmed(value, failure);
+                throw failure;
+            }
+            if (!sameSession(value)) throw Error('账号或角色已改变');
+            adopt(value, result);
+            await apply(value, result);
+            return result;
+        }
+        validateReceipt(value, result);
         if (!current(value)) {
             // The response still identifies the old submission; stop it without importing into the new account.
             await call(value.cfg, 'stop', { accountId: value.scope, roleId: String(value.role.id), sessionId: result.sessionId }, 3000).catch(() => {});
             throw Error('账号或角色已改变，刚提交的会话需要核对');
         }
-        const cfg = config(value.scope); cfg.sessionId = result.sessionId; cfg.cursor = 0; cfg.ackCursor = 0; cfg.closed = false; cfg.resetAt = value.resetAt; delete cfg.revocationPending; write(cfg, value.scope);
-        value.cfg = cfg; activeBinding = value;
+        if (!sameSession(value)) throw Error('陪听场次已改变，请核对当前房间');
+        adopt(value, result);
         await apply(value, result);
         return result;
     }
@@ -160,6 +282,7 @@ window.WebNeteaseListen = (() => {
         const cfg = config();
         if (cfg.enabled && cfg.roleId === String(c?.id) && cfg.accountReady === false) return '\n\n# 网易云陪听连接\n给你使用的网易云账号尚未完成连接。不能说已经进入房间或已经发送邀请。';
         const state = c?._neteaseListening;
+        if (cfg.roleId === String(c?.id) && (cfg.retryUntil || state?.sessionId !== cfg.sessionId)) return '';
         return state && state.account === String(actId()) && (+state.memoryResetAt || 0) === (+c._memoryResetAt || 0) ? NeteaseListenData.listeningPrompt(state) : '';
     }
     function preserveExternalPlayback() {
@@ -326,6 +449,7 @@ window.WebNeteaseListen = (() => {
         else if (params.name === 'netease_listen_end') result = await end(value.role.id, opt.expectedSessionId);
         else result = await sync(value.role.id);
         opt.guard?.();
+        if (!result) throw Error('当前没有已确认的陪听会话');
         const text = result?.listening?.phase === 'listening' ? '真实状态：正在网易云一起听。' : result?.listening?.phase === 'ended' ? '真实状态：本次一起听已经结束。' : '陪听会话已准备，等待你 在网易云向角色账号发送一起听邀请；尚未确认进房，没有生成邀请链接。';
         return { structuredContent: { phase: result?.listening?.phase || 'waiting', song: result?.listening?.song || null }, content: [{ type: 'text', text }] };
     }
@@ -704,7 +828,7 @@ window.WebNeteaseListen = (() => {
         const node = document.getElementById('netease-status');
         if (!node || !pending || pending.root !== S || pending.scope !== key()) return;
         const cfg = config(), c = getC(cfg.roleId), state = c?._neteaseListening;
-        node.textContent = text || cfg.status || (state?.account === String(actId()) ? state.phase === 'listening' ? '正在陪听' + (state.song ? ' · ' + state.song.name : '') : state.phase === 'ended' ? '本次陪听已结束' : '等待网易云邀请' : cfg.enabled ? '已连接，可在聊天里说“我想听歌”' : '尚未连接');
+        node.textContent = text || cfg.status || (cfg.enabled && cfg.sessionId && state?.sessionId === cfg.sessionId && state.account === String(actId()) ? state.phase === 'listening' ? '正在陪听' + (state.song ? ' · ' + state.song.name : '') : state.phase === 'ended' ? '本次陪听已结束' : '等待网易云邀请' : cfg.enabled ? '已连接，可在聊天里说“我想听歌”' : '尚未连接');
     }
     async function saveForm() {
         const view = pending;
@@ -723,8 +847,14 @@ window.WebNeteaseListen = (() => {
             const result = await call(cfg, 'capabilities', {}, 45000);
             if (result.protocol !== 1 || !result.authenticated) throw Error('服务没有返回有效的陪听协议');
             if (view.root !== S || view.scope !== key()) return;
+            const live = config();
+            if (live.rev !== old.rev) return;
+            if (keepSession) Object.assign(cfg, live, { enabled: true });
+            else if (live.sessionId && !live.closed) throw Error('请先结束原来的陪听，再更换连接或角色');
             cfg.verified = true; cfg.accountReady = result.neteaseReady === true; cfg.status = cfg.accountReady ? '' : '后台已连接，请登录给角色使用的网易云账号'; write(cfg); open();
-        } catch (error) { paint(error.message || '连接未完成'); }
+        } catch (error) {
+            paint(error.temporary && config().verified ? '本次验证暂未完成，原账号连接已保留' : error.message || '连接未完成');
+        }
     }
     /* WEB_NETEASE_MANUAL_START_V1: an explicit button press prepares the same bound role without requesting a model. */
     async function manual(action) {
@@ -832,8 +962,8 @@ window.WebNeteaseListen = (() => {
         if (document.visibilityState !== 'visible' || !available()) return;
         checkRevocation().catch(() => {});
         const cfg = config();
-        if (cfg.enabled && cfg.sessionId && !cfg.closed) sync(cfg.roleId).catch(() => {});
+        if (cfg.enabled && (needsForegroundSync(cfg) || cfg.retryUntil > Date.now())) sync(cfg.roleId).catch(() => {});
     }, 10000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && available()) { const cfg = config(); if (needsForegroundSync(cfg)) sync(cfg.roleId).catch(() => {}); } });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && available()) { const cfg = config(); if (needsForegroundSync(cfg) || cfg.retryUntil > Date.now()) sync(cfg.roleId).catch(() => {}); } });
     return { iconSrc, open, openSetupKeys, generateSetupKeys, openTriggers, saveTriggers, addTrigger, removeTrigger, timerPrimary, timerSecondary, refreshTimer, saveForm, manual, disconnect, accountOpen, accountAction, connection, isConnection, explicitRequest, canHandle, roleReply, rpc, prompt, preserveExternalPlayback, historyContent, beforeChat, settingsEntry };
 })();
