@@ -407,6 +407,8 @@ const PERMANENT_FIXES = [
   {release:"v1760",scope:"web",least:1,file:PRIVATE_DIR+"voice-expressive.js",name:"私人版 Fish 会员登录一律按 Fish 情绪处理",marker:"String(tts.provider||'').trim().toLowerCase()==='fishmcp')k='fish'"},
   {release:"v1758",scope:"web",least:1,file:"sw.js",name:"Fish 授权码页不被缓存外壳顶替",marker:"if(request.mode==='navigate'&&/\\/fish-oauth\\.html$/.test(url.pathname))return;"},
   {release:"v1756",scope:"both",least:1,name:"Fish 会员登录（MCP）不需要 API Key",marker:"(t.key||ttsProviderKind(t)==='fishmcp')"},
+  {release:"web v1973",scope:"both",least:1,file:"fish-mcp.js",name:"Fish 实时通话按阶段限时",marker:"FISH_ORDERED_RECOVERY_V2"},
+  {release:"web v1973",scope:"both",least:1,name:"Fish 实时通话按序预取和缺句重试",marker:"function callFishQueue("},
   {release:"web v1972",scope:"both",least:1,file:"fish-mcp.js",name:"通话按请求编号读取完整 Fish 流式结果",marker:"FISH_CALL_SSE_RESULT_V1"},
   {release:"v1756",scope:"both",least:1,name:"Fish 会员登录（MCP）走 NorthFishMcp.speak",marker:"return await NorthFishMcp.speak({text:t,voiceId:vid,model:tts.model,callVoice:opt&&opt.callVoice,callDownload:opt&&opt.fishCallDownload,timeoutMs:opt&&opt.timeoutMs});"},
   {release:"v1756",scope:"web",least:1,file:"fish-mcp.js",name:"Fish MCP 凭证只存本机、不进 S",marker:"STORE='north_fish_mcp_v1'"},

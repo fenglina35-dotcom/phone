@@ -158,13 +158,19 @@ async function ttsArr(text,o,opt){opt=Object.assign({},opt||{});text=ttsDropOffL
   /* CALL_FISH_LATENCY_V1: keep the same voice, with an explicit call-only attempt budget. */
   if(opt.callVoice&&ttsProviderKind(tts)==='fishmcp'){
     opt.timeoutMs=15000;
-    opt.fishCallDownload={};
+    opt.fishCallDownload=opt.fishRecovery||{};
     opt.tries=Math.min(2,+opt.tries||2);
   }
   if(!(+opt.timeoutMs>0))opt.timeoutMs=60000;
   if(callDiag)callDiag.timeoutMs=opt.timeoutMs;
   let lastErr='',tries=Math.max(1,Math.min(3,+opt.tries||3));
   for(let i=0;i<tries;i++){if(i>0)await new Promise(r=>setTimeout(r,i*600));
+    if(opt.fishRecovery&&opt.fishRecovery.signal.aborted)return null;
+    if(opt.fishRecovery){
+      // 两次均无响应时仍按 20 + 10 秒分配；已开始传输才为重试追加时间。
+      opt.timeoutMs=i?10000:15000;
+      if(!callDiag)opt.fishRecovery.timings={};
+    }
     const startedAt=callDiag?Date.now():0,attempt=callDiag?{at:startedAt,毫秒:null,结果:'等待响应'}:null;
     if(attempt&&opt.fishCallDownload){
       attempt.fish={};
@@ -241,7 +247,7 @@ async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdateP
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
 //@@ web
-  const url='sw.js?v=1972&r=v1972-owner-todo-report-1';
+  const url='sw.js?v=1973&r=v1973-owner-todo-report-1';
 //@@ private
   const url='sw.js?v=1419&r=v1419-private-pf-role-1';
 //@@ end

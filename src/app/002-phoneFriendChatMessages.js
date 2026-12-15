@@ -243,7 +243,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1972 · Fish 通话流式语音优化';
+const APP_VER='v1973 · Fish 通话按序恢复与缺句重试';
 //@@ private
 const APP_VER='v1951 · 手动更新与重生成、拉黑追联修复';
 //@@ end

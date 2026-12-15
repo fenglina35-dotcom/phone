@@ -239,7 +239,7 @@ function callDiagAudio(turn){
 function callDiagAudioError(error){
   const value=String(error||'');
   const phase=/^Fish 下载|^Fish 音频下载/.test(value)?'音频下载':/^Fish 合成/.test(value)?'语音合成':/^Fish 认证/.test(value)?'Fish 认证':'';
-  if(/timeout|timed out|超时|abort/i.test(value))return phase?phase+'超时或中止':'超时或中止';
+  if(/timeout|timed out|超时|中止|abort/i.test(value))return phase?phase+'超时或中止':'超时或中止';
   const http=value.match(/\b(?:HTTP\s*)?([45]\d{2})\b/i);
   if(http)return 'HTTP '+http[1];
   if(/network|load failed|fetch|网络/i.test(value))return phase?phase+'网络错误':'网络错误';
@@ -264,11 +264,11 @@ function callDiagReport(session){
       模型请求:turn.models.flatMap(entry=>entry.requests||callDiagModelRows(entry.operation)),
       播报句数:turn.audioCount,语音合成:turn.audio.map(item=>({
         句次:item.number,平台:item.provider||'',配置模型:item.model||'',音色:item.voice||'',超时毫秒:item.timeoutMs==null?null:item.timeoutMs,
-        合成及解码毫秒:callDiagDelta(item.readyAt,item.startedAt),解码结果:item.decode||'',
+        合成及解码毫秒:callDiagDelta(item.readyAt,item.startedAt),恢复:item.recovery,解码结果:item.decode||'',
         播放等待毫秒:callDiagDelta(item.playAt,item.readyAt),音频已就绪:!!item.readyAt,确认开口:!!item.playAt,尝试:item.attempts.map(attempt=>({
           毫秒:attempt.毫秒,结果:attempt.结果,
           Fish分段:attempt.fish?{
-            HTTP:attempt.fish.status,流式读取:attempt.fish.stream,
+            ...(attempt.fish.limit?{本次上限毫秒:attempt.fish.limit}:{}),HTTP:attempt.fish.status,流式读取:attempt.fish.stream,
             发起合成毫秒:callDiagDelta(attempt.fish.sent,attempt.at),
             等响应头毫秒:callDiagDelta(attempt.fish.headers,attempt.fish.sent),
             收到首块毫秒:callDiagDelta(attempt.fish.firstByte,attempt.fish.sent),
@@ -319,7 +319,7 @@ function callDiagOpen(role,sessionId){
           row.returned?'实际 '+row.returned:'未返回模型名',row.ms==null&&row.waitingMs!=null?'已等 '+duration(row.waitingMs):duration(row.ms),row.http?'HTTP '+row.http:'',row.timeout?'超时':''].filter(Boolean).join(' · ')));
       turn.语音合成.forEach(item=>stage(card,'声音第 '+item.句次+' 句',
         [item.平台||'尚未请求',item.配置模型||'未记录模型',item.音色,duration(item.合成及解码毫秒),
-          item.解码结果,item.尝试.map(attempt=>attempt.结果+' '+duration(attempt.毫秒==null?attempt.当前已等毫秒:attempt.毫秒)).join(' / ')].filter(Boolean).join(' · ')));
+          item.恢复,item.解码结果,item.尝试.map(attempt=>attempt.结果+' '+duration(attempt.毫秒==null?attempt.当前已等毫秒:attempt.毫秒)).join(' / ')].filter(Boolean).join(' · ')));
       output.appendChild(card);
     });
   }

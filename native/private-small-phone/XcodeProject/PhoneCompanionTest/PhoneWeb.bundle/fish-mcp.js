@@ -82,16 +82,38 @@ function fetchLimit(url,init,ms,signal,read){
   return Promise.resolve().then(()=>fetch(url,Object.assign({},init||{},active?{signal:active}:{})))
     .then(response=>read?read(response):response).finally(()=>{if(timer)clearTimeout(timer);});
 }
-/* One speech attempt includes authentication, RPC body, and audio download. */
-function fishSpeechDeadline(ms,work,phase){
+// FISH_ORDERED_RECOVERY_V2 只为实时通话按已到达的阶段延长等待。
+// 从尝试开始计时，同一阶段的心跳不会续期；普通语音沿用原有上限。
+function fishSpeechDeadline(ms,work,phase,download){
   const controller=typeof AbortController==='function'?new AbortController():null;
-  let timer;
-  const expires=new Promise(resolve=>{timer=setTimeout(()=>{
-    resolve({err:'Fish '+phase()+'超时'});
-    if(controller)controller.abort();
-  },Math.max(5000,+ms||60000));});
+  const parent=download&&download.signal,start=Date.now(),base=Math.max(5000,+ms||60000);
+  const timing=download&&download.adaptive&&download.timings;
+  if(timing)timing.limit=base;
+  let timer,cancel;
+  const expires=new Promise(resolve=>{
+    const finish=reason=>{
+      resolve({err:'Fish '+phase()+reason});
+      if(controller)controller.abort();
+    };
+    cancel=()=>finish('中止');
+    if(parent)parent.addEventListener('abort',cancel,{once:true});
+    const check=()=>{
+      if(timing){
+        let limit=base;
+        if(timing.download!=null)limit=Math.max(base,timing.download-start+10000);
+        else if(timing.firstByte!=null)limit=base+12000;
+        else if(timing.headers!=null)limit=base+8000;
+        else if(timing.sent!=null&&base===15000)limit=20000;
+        timing.limit=Math.min(30000,Math.max(timing.limit,limit));
+        const remaining=timing.limit-(Date.now()-start);
+        if(remaining>0){timer=setTimeout(check,remaining);return;}
+      }
+      finish('超时');
+    };
+    timer=setTimeout(check,base);
+  });
   return Promise.race([Promise.resolve().then(()=>work(controller&&controller.signal)),expires])
-    .finally(()=>clearTimeout(timer));
+    .finally(()=>{clearTimeout(timer);if(parent)parent.removeEventListener('abort',cancel);});
 }
 // FISH_CALL_SSE_RESULT_V1 通话只消费本次 RPC 的完整终态事件，不等待长连接关闭。
 async function readFishCallEvent(response,id,timing){
@@ -164,6 +186,7 @@ function argsFor(tool,text,voiceId,model){const props=(tool&&tool.inputSchema&&t
 async function speak(opt){
   opt=opt||{};
   const download=opt.callDownload;
+  if(download&&download.signal&&download.signal.aborted)return {err:'Fish 合成中止'};
   let phase='合成';
   const generate=async signal=>{
     const request={signal,callVoice:opt.callVoice,timings:download&&download.timings,timeoutMs:opt.timeoutMs,setPhase:step=>{phase=step;}};
@@ -188,7 +211,7 @@ async function speak(opt){
     }
     return fetchLimit(url,undefined,opt.timeoutMs,signal,read);
   };
-  try{return opt.callVoice?await fishSpeechDeadline(opt.timeoutMs,generate,()=>phase):await generate();}
+  try{return opt.callVoice?await fishSpeechDeadline(opt.timeoutMs,generate,()=>phase,download):await generate();}
   catch(e){return {err:'Fish '+phase+'：'+String(e&&e.message||e)};}
 }
 

@@ -93,6 +93,11 @@ for (const [bundle, file] of BUNDLES) {
     const report = first.callDiagReport(first.callDiagVisibleSessions('role')[0]);
     const timing=report.各轮[0].语音合成[1].尝试[0].Fish分段;
     assert.deepEqual({...timing},{HTTP:200,流式读取:true,发起合成毫秒:10,等响应头毫秒:50,收到首块毫秒:60,读完结果毫秒:90,开始下载毫秒:110});
+    fish.attempts[0].fish.limit=20000;
+    fish.recovery='重试成功';
+    const recovered=first.callDiagReport(first.callDiagVisibleSessions('role')[0]).各轮[0].语音合成[1];
+    assert.equal(recovered.尝试[0].Fish分段.本次上限毫秒,20000);
+    assert.equal(recovered.恢复,'重试成功');
     assert.equal(report.各轮[0].排队毫秒, 50);
     assert.equal(report.各轮[0].模型总耗时毫秒, 400);
     assert.equal(report.各轮[0].首段音频就绪毫秒, 750);

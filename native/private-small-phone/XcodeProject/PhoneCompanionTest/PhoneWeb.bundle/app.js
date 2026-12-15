@@ -3600,13 +3600,19 @@ async function ttsArr(text,o,opt){opt=Object.assign({},opt||{});text=ttsDropOffL
   /* CALL_FISH_LATENCY_V1: keep the same voice, with an explicit call-only attempt budget. */
   if(opt.callVoice&&ttsProviderKind(tts)==='fishmcp'){
     opt.timeoutMs=15000;
-    opt.fishCallDownload={};
+    opt.fishCallDownload=opt.fishRecovery||{};
     opt.tries=Math.min(2,+opt.tries||2);
   }
   if(!(+opt.timeoutMs>0))opt.timeoutMs=60000;
   if(callDiag)callDiag.timeoutMs=opt.timeoutMs;
   let lastErr='',tries=Math.max(1,Math.min(3,+opt.tries||3));
   for(let i=0;i<tries;i++){if(i>0)await new Promise(r=>setTimeout(r,i*600));
+    if(opt.fishRecovery&&opt.fishRecovery.signal.aborted)return null;
+    if(opt.fishRecovery){
+      // 两次均无响应时仍按 20 + 10 秒分配；已开始传输才为重试追加时间。
+      opt.timeoutMs=i?10000:15000;
+      if(!callDiag)opt.fishRecovery.timings={};
+    }
     const startedAt=callDiag?Date.now():0,attempt=callDiag?{at:startedAt,毫秒:null,结果:'等待响应'}:null;
     if(attempt&&opt.fishCallDownload){
       attempt.fish={};
@@ -13870,7 +13876,7 @@ function callDiagAudio(turn){
 function callDiagAudioError(error){
   const value=String(error||'');
   const phase=/^Fish 下载|^Fish 音频下载/.test(value)?'音频下载':/^Fish 合成/.test(value)?'语音合成':/^Fish 认证/.test(value)?'Fish 认证':'';
-  if(/timeout|timed out|超时|abort/i.test(value))return phase?phase+'超时或中止':'超时或中止';
+  if(/timeout|timed out|超时|中止|abort/i.test(value))return phase?phase+'超时或中止':'超时或中止';
   const http=value.match(/\b(?:HTTP\s*)?([45]\d{2})\b/i);
   if(http)return 'HTTP '+http[1];
   if(/network|load failed|fetch|网络/i.test(value))return phase?phase+'网络错误':'网络错误';
@@ -13895,11 +13901,11 @@ function callDiagReport(session){
       模型请求:turn.models.flatMap(entry=>entry.requests||callDiagModelRows(entry.operation)),
       播报句数:turn.audioCount,语音合成:turn.audio.map(item=>({
         句次:item.number,平台:item.provider||'',配置模型:item.model||'',音色:item.voice||'',超时毫秒:item.timeoutMs==null?null:item.timeoutMs,
-        合成及解码毫秒:callDiagDelta(item.readyAt,item.startedAt),解码结果:item.decode||'',
+        合成及解码毫秒:callDiagDelta(item.readyAt,item.startedAt),恢复:item.recovery,解码结果:item.decode||'',
         播放等待毫秒:callDiagDelta(item.playAt,item.readyAt),音频已就绪:!!item.readyAt,确认开口:!!item.playAt,尝试:item.attempts.map(attempt=>({
           毫秒:attempt.毫秒,结果:attempt.结果,
           Fish分段:attempt.fish?{
-            HTTP:attempt.fish.status,流式读取:attempt.fish.stream,
+            ...(attempt.fish.limit?{本次上限毫秒:attempt.fish.limit}:{}),HTTP:attempt.fish.status,流式读取:attempt.fish.stream,
             发起合成毫秒:callDiagDelta(attempt.fish.sent,attempt.at),
             等响应头毫秒:callDiagDelta(attempt.fish.headers,attempt.fish.sent),
             收到首块毫秒:callDiagDelta(attempt.fish.firstByte,attempt.fish.sent),
@@ -13950,7 +13956,7 @@ function callDiagOpen(role,sessionId){
           row.returned?'实际 '+row.returned:'未返回模型名',row.ms==null&&row.waitingMs!=null?'已等 '+duration(row.waitingMs):duration(row.ms),row.http?'HTTP '+row.http:'',row.timeout?'超时':''].filter(Boolean).join(' · ')));
       turn.语音合成.forEach(item=>stage(card,'声音第 '+item.句次+' 句',
         [item.平台||'尚未请求',item.配置模型||'未记录模型',item.音色,duration(item.合成及解码毫秒),
-          item.解码结果,item.尝试.map(attempt=>attempt.结果+' '+duration(attempt.毫秒==null?attempt.当前已等毫秒:attempt.毫秒)).join(' / ')].filter(Boolean).join(' · ')));
+          item.恢复,item.解码结果,item.尝试.map(attempt=>attempt.结果+' '+duration(attempt.毫秒==null?attempt.当前已等毫秒:attempt.毫秒)).join(' / ')].filter(Boolean).join(' · ')));
       output.appendChild(card);
     });
   }
@@ -23270,12 +23276,105 @@ function callAudioMime(ab){try{const b=new Uint8Array(ab,0,Math.min(12,ab.byteLe
 function playCallFallbackWait(buf,onStart){const maxWait=Math.max(5000,(Number(buf&&buf.duration)||1)*1000+3500);return new Promise(resolve=>{let done=false;const timer=setTimeout(()=>{if(done)return;done=true;stopBufSource('call-fallback-timeout');resolve(false);},maxWait);playBufWait(buf,onStart).then(ok=>{if(done)return;done=true;clearTimeout(timer);resolve(ok);},()=>{if(done)return;done=true;clearTimeout(timer);resolve(false);});});}
 function callArrayBufferBase64(ab){const bytes=new Uint8Array(ab),step=32768,parts=[];for(let i=0;i<bytes.length;i+=step)parts.push(String.fromCharCode(...bytes.subarray(i,i+step)));return btoa(parts.join(''));}
 async function playCallMediaWait(ab,buf,onStart,stillActive){if(stillActive&&!stillActive())return false;if(!ab)return playCallFallbackWait(buf,onStart);stopCallMediaAudio('next-sentence');/* 通话退到后台、B站陪看、系统屏幕共享或原生摄像头视频期间复用当前音频会话，不能切换或停用正在承载外部媒体、摄像头与免提识别的会话。共享媒体场景把完整的 0–300% 设置交给原生人声增强链，不能在网页侧先截成 100%。 */const nativeBackground=privateNativeAppOn()&&typeof document!=='undefined'&&document.hidden,nativeCinema=cinemaNativeMediaAudioOn(),nativeScreenShare=privateNativeAppOn()&&callScreenShareOn(),nativeCamera=privateNativeAppOn()&&callVideoCameraOn(),nativeSharedMedia=nativeCinema||nativeScreenShare||nativeCamera;if(nativeBackground||nativeSharedMedia)try{if(onStart)onStart(Math.max(1,Number(buf&&buf.duration)||1)*1000,'requested');const r=await window.SmallPhoneNative.request('call.audio.play',{base64:callArrayBufferBase64(ab),mime:callAudioMime(ab),volume:Math.max(0,Math.min(3,volMul())),mixMode:nativeCinema?'cinema':nativeScreenShare?'screenShare':nativeCamera?'camera':'call'});if(r&&r.played)return true;}catch(_){}if(stillActive&&!stillActive())return false;const a=callMediaElement();if(!a)return playCallFallbackWait(buf,onStart);const token=_callMediaToken,url=URL.createObjectURL(new Blob([ab],{type:callAudioMime(ab)}));_callMediaUrl=url;return new Promise(resolve=>{let done=false,started=false,startTimer=null,hardTimer=null;const clear=()=>{if(startTimer)clearTimeout(startTimer);if(hardTimer)clearTimeout(hardTimer);a.onplaying=a.onended=a.onerror=a.onstalled=null;if(_callMediaUrl===url){try{URL.revokeObjectURL(url);}catch(_){}_callMediaUrl='';}};const finish=ok=>{if(done)return;done=true;if(ok===false)try{a.pause();}catch(_){}clear();resolve(ok!==false);};const fallback=()=>{if(done)return;if(stillActive&&!stillActive()){finish(false);return;}if(started){finish(false);return;}done=true;clear();try{a.pause();}catch(_){}playCallFallbackWait(buf,onStart).then(resolve,()=>resolve(false));};try{a.loop=false;a.volume=Math.max(0,Math.min(1,volMul()));a.src=url;a.currentTime=0;a.onplaying=()=>{if(done||token!==_callMediaToken)return;if(stillActive&&!stillActive()){finish(false);return;}started=true;if(startTimer){clearTimeout(startTimer);startTimer=null;}if(onStart)try{onStart(Math.max(1,Number(buf&&buf.duration)||1)*1000);}catch(_){}};a.onended=()=>finish(true);a.onerror=fallback;a.onstalled=()=>{if(!started)fallback();};const p=a.play();if(p&&typeof p.catch==='function')p.catch(fallback);startTimer=setTimeout(()=>{if(!started)fallback();},2500);hardTimer=setTimeout(()=>finish(false),Math.max(12000,(Number(buf&&buf.duration)||1)*1000+8000));}catch(_){fallback();}});}
-async function prepareCallSpeech(text,c,opt){opt=opt||{};const attempts=opt.shortRetry===false?1:2;for(let attempt=0;attempt<attempts;attempt++){let ab=null;try{ab=await ttsArr(text,c,Object.assign({},opt,{callVoice:true}));const buf=await decodeBuf(ab);if(buf&&callSpeechDurationPlausible(text,buf.duration)){if(opt.callDiag){opt.callDiag.readyAt=Date.now();callDiagPersist();}return{ab,buf};}if(ab){const reason=buf?'call-tts-too-short':'call-tts-decode-failed';if(opt.callDiag){opt.callDiag.decode=buf?'音频过短':'解码失败';callDiagPersist();}const refunded=await ttsRefundAudio(ab,reason);if(buf&&attempt+1<attempts&&(refunded||!ttsUseRelay(c)))continue;}}catch(e){if(ab)await ttsRefundAudio(ab,'call-tts-prepare-failed');}return null;}return null;}
+async function prepareCallSpeech(text,c,opt){opt=opt||{};const attempts=opt.shortRetry===false?1:2;for(let attempt=0;attempt<attempts;attempt++){let ab=null;try{ab=await ttsArr(text,c,Object.assign({},opt,{callVoice:true}));const buf=await decodeBuf(ab);if(buf&&callSpeechDurationPlausible(text,buf.duration)){if(opt.callDiag){opt.callDiag.readyAt=Date.now();callDiagPersist();}return{ab,buf};}if(ab){if(opt.fishRecovery)delete opt.fishRecovery.url;const reason=buf?'call-tts-too-short':'call-tts-decode-failed';if(opt.callDiag){opt.callDiag.decode=buf?'音频过短':'解码失败';callDiagPersist();}const refunded=await ttsRefundAudio(ab,reason);if(buf&&attempt+1<attempts&&(refunded||!ttsUseRelay(c)))continue;}}catch(e){if(ab)await ttsRefundAudio(ab,'call-tts-prepare-failed');}return null;}return null;}
+// FISH_ORDERED_RECOVERY_V2 只预取当前句及下一句，首句独占起步时间。
+function callFishQueue(rows,c,active,prefetch){
+  const controller=new AbortController(),signal=controller.signal;
+  const slots=new Map();
+  let closed=false,timer;
+  const live=()=>!closed&&active();
+  const watch=setInterval(()=>{if(!live())close();},250);
+  function close(){
+    if(closed)return;
+    closed=true;
+    clearInterval(watch);
+    clearTimeout(timer);
+    controller.abort();
+    slots.clear();
+  }
+  function prepare(i,retry){
+    if(!live()||i>=rows.length)return null;
+    const row=rows[i];
+    let slot=slots.get(i);
+    if(slot&&!retry)return slot.job;
+    if(!slot){
+      slot={recovery:{signal,adaptive:true}};
+      slots.set(i,slot);
+    }
+    slot.job=prepareCallSpeech(row.spoken,c,{
+      cue:row.cue,interjection:row.interjection,perf:row.perf,inlineSound:row.inlineSound,
+      ask:row.ask||'',quiet:true,callDiag:row.diag,fishRecovery:slot.recovery
+    }).catch(()=>null);
+    return slot.job;
+  }
+  async function take(i){
+    if(!live())return null;
+    for(const key of slots.keys())if(key<i)slots.delete(key);
+    const current=prepare(i);
+    let next=i+1;
+    while(next<rows.length&&!rows[next].spoken)next++;
+    const ahead=()=>{if(prefetch&&live())prepare(next);};
+    if(prefetch&&next<rows.length)timer=setTimeout(ahead,5000);
+    let audio=await current;
+    clearTimeout(timer);
+    if(!audio&&live()){
+      const row=rows[i];
+      if(row.diag){row.diag.recovery='等待选择';callDiagPersist();}
+      const retry=await fishRetryPrompt(signal);
+      if(!live())return null;
+      if(retry)audio=await prepare(i,true);
+      if(!live())return null;
+      if(row.diag){
+        row.diag.recovery=audio?'重试成功':retry?'重试失败':'仅字幕';
+        callDiagPersist();
+      }
+      if(retry&&!audio)toast('这句重试仍未取得语音，已保留字幕');
+    }
+    if(!live())return null;
+    ahead();
+    return audio;
+  }
+  return {take,close,live};
+}
+function fishRetryPrompt(signal){
+  return new Promise(resolve=>{
+    const box=document.createElement('div');
+    box.setAttribute('role','alert');
+    box.style.cssText='position:fixed;z-index:2147483646;top:calc(env(safe-area-inset-top,0px) + 54px);left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;padding:10px 14px;background:#242426;color:white;border-radius:14px;text-align:center;font-size:14px';
+    box.textContent='这句语音未就绪，15 秒后显示字幕';
+    const finish=retry=>{
+      clearTimeout(timer);
+      signal.removeEventListener('abort',cancel);
+      box.remove();
+      resolve(retry);
+    };
+    const cancel=()=>finish(false);
+    const timer=setTimeout(cancel,15000);
+    signal.addEventListener('abort',cancel,{once:true});
+    const actions=document.createElement('div');
+    for(const [label,retry] of [['重试这句',true],['只看字幕',false]]){
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=label;
+      button.style.cssText='color:#83c5ff;background:transparent;border:0;font-size:15px;padding:12px 16px 5px';
+      button.onclick=()=>finish(retry);
+      actions.appendChild(button);
+    }
+    box.appendChild(actions);
+    document.body.appendChild(box);
+  });
+}
 function callPrefetchSpeech(rows,c,stillActive){rows=Array.isArray(rows)?rows:[];const slots=rows.map(()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};});let next=0;const worker=async()=>{while(next<rows.length){const i=next++,row=rows[i]||{};if(!row.spoken||stillActive&&!stillActive()){slots[i].resolve(null);continue;}const ready=await prepareCallSpeech(row.spoken,c,{cue:row.cue,interjection:row.interjection,perf:row.perf,inlineSound:row.inlineSound,ask:row.ask||'',quiet:true,callDiag:row.diag});if(stillActive&&!stillActive()){if(ready&&ready.ab)await ttsRefundAudio(ready.ab,'call-prefetch-cancelled');slots[i].resolve(null);}else slots[i].resolve(ready);}};if(rows.length)worker();return slots.map(x=>x.promise);}
 async function speakWait(text,c,opt){opt=opt||{};const v=c?getVoice(c):null;const t=ttsSentencePauseText(ttsSafeProsody(ttsCleanBase(text),c),c);
   if(!t)return new Promise(r=>setTimeout(r,1100));
   let started=false;const start=(durationMs,status)=>{if(opt.onPlaybackEvent)opt.onPlaybackEvent(status||'started');if(started)return;started=true;if(opt.onAudioStart)try{opt.onAudioStart(durationMs);}catch(_){}};
-  if(ttsApiOn(c)){const ready=opt.prepared?await opt.prepared:await prepareCallSpeech(text,c,opt);if(ready&&ready.buf){if(opt.cacheMessage)await callReplayStoreAudio(opt.cacheMessage,ready.ab,ready.buf.duration);await playCallMediaWait(ready.ab,ready.buf,start);}return;}
+  if(ttsApiOn(c)){const ready=opt.prepared?await opt.prepared:await prepareCallSpeech(text,c,opt);if(ready&&ready.buf){if(opt.stillActive&&!opt.stillActive())return;if(opt.cacheMessage)await callReplayStoreAudio(opt.cacheMessage,ready.ab,ready.buf.duration);if(opt.stillActive){
+      const played=await playCallMediaWait(ready.ab,ready.buf,start,opt.stillActive);
+      if(played===false&&opt.stillActive()){
+        if(opt.callDiag){opt.callDiag.recovery='播放失败';callDiagPersist();}
+        toast('这句音频播放失败，已保留字幕');
+      }
+    }else await playCallMediaWait(ready.ab,ready.buf,start);}return;}
   if(opt.callDiag){opt.callDiag.provider='系统语音';opt.callDiag.model='系统提供';}
   return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(t);u.rate=1;if(v){u.rate=voiceRate(v);u.pitch=voicePitch(v);u.volume=1;applySystemVoice(u,v);}const expected=Math.max(900,Math.min(12000,t.length*185/Math.max(.5,u.rate||1)));u.onend=()=>res();u.onerror=()=>res();if(opt.callDiag&&u.voice)opt.callDiag.voice=callDiagLabel(u.voice.name);if(opt.onPlaybackEvent)u.onstart=()=>opt.onPlaybackEvent('started');speechSynthesis.cancel();speechSynthesis.speak(u);start(expected,'requested');setTimeout(res,expected+800);}catch(e){res();}});}
 function callSend(){const inp=$('#callMsg');if(!inp)return;const t=inp.value.trim();if(!t||!_call)return;inp.value='';
@@ -23359,6 +23458,7 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
   _callBusy=true;
   const c=getC(_call.id);const video=_call.kind==='video';const sess=_call.session,_inspectionCompletion=!!opts.inspectionCompletion,_videoVision=!!opts.videoVision,_screenShareEvent=!!opts.screenShareEvent,_screenShareActive=!!opts.screenShareActive,_videoVisionManual=!!opts.videoVisionManual,_videoVisionAutomatic=_videoVision&&!_videoVisionManual,_videoVisionScene=String(opts.videoVisionScene||''),_inspectionStartEpoch=rolePhoneInspectionEpoch(),_callStateEpochAtStart=+opts.callStateEpoch||_callStateEpoch,_callStateStale=()=>!_screenShareEvent&&_callStateEpoch!==_callStateEpochAtStart,_callOpts=Object.assign({},opts);const _cohabInspection=_callOpts.cohabInspection;delete _callOpts.cohabInspection;delete _callOpts.inspectionCompletion;delete _callOpts.videoVision;delete _callOpts.videoVisionScene;delete _callOpts.videoVisionSpoken;delete _callOpts.videoVisionManual;delete _callOpts.realtimeScreenShare;delete _callOpts.screenShareAutonomy;delete _callOpts.screenShareEvent;delete _callOpts.screenShareActive;delete _callOpts.silentContinuation;delete _callOpts.connectionEvent;delete _callOpts.callStateEpoch;let _screenShareResumeDecision='',hfAudioPaused=false;
   const _callDiag=callDiagBegin(_call);
+  let fishQueue=null;
   try{if(!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion&&!_videoVisionAutomatic&&rolePhoneInspectionBlocksOrdinary(_call.id)){if(_call){_call.sub=null;updateCallSub();}return;}let _luc=null;if(!_videoVisionAutomatic&&!_screenShareEvent){const _ms=msgs(c.id);for(let i=_ms.length-1;i>=0;i--){if(_ms[i].role==='user'){_luc=_ms[i];break;}}}const _nativeCallUserInspectionQueued=!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion&&!_videoVisionAutomatic&&!sysNote&&(nativeInspectionPending(_luc,_call.id)||maybeSpyIntent('',c,_call.id,_luc,{nativeOnly:true,immediate:true,suppressInitial:true}));if(_nativeCallUserInspectionQueued){if(_call){_call.sub=null;updateCallSub();}return;}if(_callDiag&&!sysNote&&_luc&&_luc._cs===sess&&_luc.time)_callDiag.inputAt=+_luc.time;const hist=(_videoVisionAutomatic||_screenShareEvent)?[]:(_call.cohab&&typeof CohabVoice!=='undefined')?CohabVoice.history(c,sess):chatHistoryWithDateBoundaries(lastRounds(msgs(c.id),S.settings.hist||12),m=>({role:m.type==='sys'||m._transferReceipt?'system':m.role,content:msgToText(m)})).filter(x=>x.content!=null);
     if(hist.length){const bounded=callPromptHistory(hist);hist.splice(0,hist.length,...bounded);}
     if(sysNote&&!_videoVisionAutomatic)hist.push({role:_screenShareEvent||_silentContinuation||_connectionEvent?'user':'system',content:sysNote});
@@ -23482,7 +23582,11 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     if(_callStateStale()){_call.sub=null;updateCallSub();return;}const units=callResponseUnits(pieces,_vlang,_rawOutput);/* 角色在通话里写的中文小提示（[轻笑][叹气][温柔]…）：字幕和通话记录里不显示，交给语音去真的笑、真的叹气 */if(typeof NorthVoiceExpressive!=='undefined'){const _pend=[];for(let _i=0;_i<units.length;_i++){/* 视频通话：动作描写照常显示，里面的笑、叹气交给下一句说的话 */if(video&&callIsActionLine(units[_i].orig)){if(NorthVoiceExpressive.actionCues)_pend.push(...NorthVoiceExpressive.actionCues(units[_i].orig));units[_i].cues=[];continue;}const _vx=NorthVoiceExpressive.split(units[_i].orig,true),_names=_vx?(_vx.perf.match(/\[([^\]]+)\]/g)||[]).map(x=>x.slice(1,-1)):[];if(_vx&&!_vx.text){_pend.push(..._names);units.splice(_i--,1);continue;}if(_vx)units[_i].orig=_vx.text;units[_i].cues=_pend.splice(0).concat(_names);}}/* 内嵌翻译会拆出；同一句只认第一条翻译，多余、重复或失去原文的翻译行直接丢掉。 *//* 通话台词和翻译里不留任何语气/方位标签（原样输出模式也一样）；旧通话记录里残留的也顺手清掉，免得角色照着历史继续写 */if(typeof NorthVoiceExpressive!=='undefined'&&NorthVoiceExpressive.stripTags){units.forEach(u=>{u.orig=NorthVoiceExpressive.stripTags(u.orig);if(u.trans)u.trans=NorthVoiceExpressive.stripTags(u.trans);});let _old=false;msgs(c.id).forEach(m=>{if(m&&m._call&&typeof m.content==='string'&&/[\[【]/.test(m.content)&&NorthVoiceExpressive.stripTags(m.content)!==m.content){m.content=NorthVoiceExpressive.stripTags(m.content);if(m._callTrans)m._callTrans=NorthVoiceExpressive.stripTags(m._callTrans);_old=true;}});if(_old)save();}
     /* COHAB_VOICE_ASK_V1 共同生活语音：用户这一轮说的话（让TA笑一下…）和语音条一样交给语音，只给这一轮第一句会出声的话 */const _cohabAsk=_call.cohab&&_luc&&_luc._cs===sess?String(_luc.content||''):'';let _cohabAskUsed=false;
     let _prevP='',_prefetchP='',_prefetchInterjectionUsed=false;const _speechRows=units.map(u=>{const duplicate=!_rawOutput&&u.orig===_prefetchP;_prefetchP=u.orig;const isAction=video&&callIsActionLine(u.orig),spoken=(duplicate||isAction)?'':(_rawOutput&&(!_vlang||_vlang==='zh'))?u.orig:pickSpoken(u.orig,_vlang),cues=(u.cues||[]).slice(0,2),sound=cues.find(x=>/^(轻笑|笑|叹气|叹|哽咽|哭腔)$/.test(x)),interjection=!!(spoken&&(sound||!_prefetchInterjectionUsed));if(spoken&&!sound)_prefetchInterjectionUsed=true;const diag=_callDiag&&_call.replyVoice&&!c.muted&&spoken?callDiagAudio(_callDiag):null;return{isAction,spoken,diag,cue:spoken&&cues.length?(sound||cues[0]):_turnVoiceCue,interjection,perf:spoken&&cues.length?cues.map(x=>'['+x+']').join('')+spoken:'',inlineSound:!!(spoken&&sound),ask:spoken&&_cohabAsk&&!_cohabAskUsed?(_cohabAskUsed=true,_cohabAsk):''};});
-    const _speechJobs=(_call.replyVoice&&!c.muted&&ttsApiOn(c)&&!voiceProgressiveOn())?callPrefetchSpeech(_speechRows,c,()=>!!(_call&&_call.session===sess&&_call.state==='active')):[];
+    const speechLive=()=>!!(_call&&_call.session===sess&&_call.state==='active'&&_call.replyVoice&&!c.muted&&!_callStateStale()&&(!_call.accountId||_call.accountId===actId()));
+    if(speechLive()&&ttsApiOn(c)&&ttsProviderKind(ttsCfg(c))==='fishmcp'&&typeof AbortController==='function'){
+      fishQueue=callFishQueue(_speechRows,c,speechLive,!voiceProgressiveOn());
+    }
+    const _speechJobs=(!fishQueue&&_call.replyVoice&&!c.muted&&ttsApiOn(c)&&!voiceProgressiveOn())?callPrefetchSpeech(_speechRows,c,()=>!!(_call&&_call.session===sess&&_call.state==='active')):[];
     for(let _ui=0;_ui<units.length;_ui++){const u=units[_ui];if(!_call||_call.session!==sess||_callStateStale())return;
       if(!_rawOutput&&u.orig===_prevP)continue;/* 跳过和上一句完全相同的（防止发两遍） */
       const isAction=_speechRows[_ui].isAction;_prevP=u.orig;
@@ -23492,13 +23596,13 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
       const spoken=_speechRows[_ui].spoken;
       const subText=u.orig+(u.trans?'\n'+u.trans:'');
       if(isAction){_call.sub={who:'them',text:subText};updateCallSub();await sleep(callPaceMs(Math.max(1150,Array.from(u.orig).length*105),760));continue;}
-      if(_call.replyVoice&&!c.muted&&spoken){/* B站陪看、系统屏幕共享和私人版摄像头取流时保持原生识别持续开启：_callBusy 会丢弃角色回声，暂停识别会 setActive(false) 并让同一 AVAudioSession 上的视频预览短暂停顿。 */if(!callNativeSharedMediaAudioOn()&&!callNativeCameraMediaOn()&&!hfAudioPaused&&_callHF&&_callSR){hfAudioPaused=true;await callHFPauseForRoleAudio();}let shown=false;const show=()=>{if(shown)return;shown=true;if(_call&&_call.session===sess){_call.sub={who:'them',text:subText};updateCallSub();}};const off=phPhoneVoiceOffset();await speakWait(spoken,c,{cue:_speechRows[_ui].cue,interjection:_speechRows[_ui].interjection,perf:_speechRows[_ui].perf,inlineSound:_speechRows[_ui].inlineSound,ask:_speechRows[_ui].ask||'',prepared:_speechJobs[_ui],cacheMessage:callMsg,callDiag:_speechRows[_ui].diag,onPlaybackEvent:status=>{
+      if(_call.replyVoice&&!c.muted&&spoken){/* B站陪看、系统屏幕共享和私人版摄像头取流时保持原生识别持续开启：_callBusy 会丢弃角色回声，暂停识别会 setActive(false) 并让同一 AVAudioSession 上的视频预览短暂停顿。 */if(!callNativeSharedMediaAudioOn()&&!callNativeCameraMediaOn()&&!hfAudioPaused&&_callHF&&_callSR){hfAudioPaused=true;await callHFPauseForRoleAudio();}let shown=false;const show=()=>{if(shown)return;shown=true;if(_call&&_call.session===sess){_call.sub={who:'them',text:subText};updateCallSub();}};const off=phPhoneVoiceOffset();await speakWait(spoken,c,{cue:_speechRows[_ui].cue,interjection:_speechRows[_ui].interjection,perf:_speechRows[_ui].perf,inlineSound:_speechRows[_ui].inlineSound,ask:_speechRows[_ui].ask||'',prepared:fishQueue?fishQueue.take(_ui):_speechJobs[_ui],stillActive:fishQueue&&fishQueue.live,cacheMessage:callMsg,callDiag:_speechRows[_ui].diag,onPlaybackEvent:status=>{
         const item=_speechRows[_ui].diag;if(!item)return;
         const now=Date.now();
         if(status==='requested'){_callDiag.playRequestedAt=_callDiag.playRequestedAt||now;}
         else{item.playAt=item.playAt||now;_callDiag.playAt=_callDiag.playAt||now;}
         callDiagPersist();
-      },onAudioStart:()=>{if(off)setTimeout(show,off);else show();}});if(!shown&&_call&&_call.session===sess){show();await sleep(callPaceMs(620,420));}const hasNextSpoken=_speechRows.slice(_ui+1).some(x=>x&&x.spoken);if(hasNextSpoken&&voicePauseMs(c)>0)await sleep(voicePauseMs(c));}else{_call.sub={who:'them',text:subText};updateCallSub();await sleep(callPaceMs(Math.max(900,u.orig.length*72),620));}}
+      },onAudioStart:()=>{if(off)setTimeout(show,off);else show();}});if(fishQueue&&!fishQueue.live())return;if(!shown&&_call&&_call.session===sess){show();await sleep(callPaceMs(620,420));}const hasNextSpoken=_speechRows.slice(_ui+1).some(x=>x&&x.spoken);if(hasNextSpoken&&voicePauseMs(c)>0)await sleep(voicePauseMs(c));}else{_call.sub={who:'them',text:subText};updateCallSub();await sleep(callPaceMs(Math.max(900,u.orig.length*72),620));}}
     if(_callSongQuery&&_call&&_call.session===sess&&!_callStateStale()){if(_call.replyVoice&&!c.muted){if(!callNativeSharedMediaAudioOn()&&!callNativeCameraMediaOn()&&!hfAudioPaused&&_callHF&&_callSR){hfAudioPaused=true;await callHFPauseForRoleAudio();}if(!_roleSongPlan||roleSongRequestPlanValid(c.id,_roleSongPlan)){if(_roleSongPlan)_call.roleSongRequestMessage=_luc.id;await roleSongPlayCall(c,_callSongQuery,sess,_roleSongPlan);}}else toast('当前通话未开启角色声音');}
     if(_call&&_call.session===sess){_call.sub=null;updateCallSub();}
     if(!_callJailTags.length&&_call&&_call.session===sess&&!_call.cohab&&typeof roleGrudgeJailForgotTag==='function')roleGrudgeJailForgotTag(c,_callJailTags,msgs(c.id).filter(m=>!_callJailBefore.has(m.id)&&m.role==='assistant'&&m.type==='text'&&m._cs===sess).map(m=>m.content||'').join('\n'));
@@ -23506,7 +23610,7 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     if(_screenShareResumeDecision&&_call&&_call.session===sess&&callScreenShareOn())callScreenAutonomyApply(_screenShareResumeDecision);
     if((wantHang||wantWxLogin||wantRemoteControl)&&_call&&_call.session===sess)setTimeout(()=>{const cid=_call&&_call.id;if(_call&&_call.id===c.id)hangupCall(true,wantWxLogin?'wxlogin':wantRemoteControl?'remotecontrol':'');if(wantWxLogin)setTimeout(()=>{if(!wxLoginActive())wxDoLogin(cid||c.id);},1400);else if(wantRemoteControl)setTimeout(()=>{if(!(typeof _call!=='undefined'&&_call))remoteControlRequest(cid||c.id);},1400);},900);
   }catch(e){if(_callDiag)_callDiag.state='失败';try{console.warn('callAI failed',e);}catch(_){}if(!_callStateStale()&&_call){_call.lastError={at:Date.now(),message:String(e&&e.message||e||'unknown').slice(0,160)};const systemText=String(e&&e.callSystemText||'').trim();if(_videoVision&&!systemText){_call.sub=null;updateCallSub();callVideoVisionStatus('failed');}else{if(_videoVision)callVideoVisionStatus('failed');_call.sub={who:systemText?'system':'them',text:systemText||callFailureText(e)};updateCallSub();}}}
-  finally{_hfIgnoreUntil=Math.max(_hfIgnoreUntil,Date.now()+1500);if(_callDiag){if(_callDiag.state==='运行中')_callDiag.state=_call&&_call.session===sess?'已结束':'通话已中断';callDiagPersist();}if(hfAudioPaused)await callHFResumeAfterRoleAudio(sess);_callBusy=false;
+  finally{_hfIgnoreUntil=Math.max(_hfIgnoreUntil,Date.now()+1500);if(fishQueue)fishQueue.close();if(_callDiag){if(_callDiag.state==='运行中')_callDiag.state=_call&&_call.session===sess?'已结束':'通话已中断';callDiagPersist();}if(hfAudioPaused)await callHFResumeAfterRoleAudio(sess);_callBusy=false;
     if(_inspectionCompletion||rolePhoneInspectionEpoch()!==_inspectionStartEpoch)_callPend=null;/* 查看期间排进来的普通通话轮次作废，不能在完成回复后再补播 */
     if(_callStatePend&&_call&&_call.state==='active'){const p=_callStatePend;_callStatePend=null;setTimeout(()=>{if(_call&&_call.state==='active')callAI(p.sysNote,p.opts);},120);}
     else if(_callVisionPend.length&&_call&&_call.state==='active'){const p=_callVisionPend.shift();setTimeout(()=>{if(_call&&_call.state==='active')callAI(p.sysNote,p.opts);},260);}

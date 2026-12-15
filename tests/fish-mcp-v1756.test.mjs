@@ -842,3 +842,126 @@ for(const mode of ['open','closed','error','incomplete','ordinary','json','no-re
   if(!callVoice)assert.equal(timings.sent,undefined);
  });
 }
+
+// FISH_ORDERED_RECOVERY_V2: use controlled responses, never the member service.
+test('Fish call keeps a slow RPC and gives a late download bounded time',async()=>{
+ let now=0,finish,requests=0,signal,downloadDone;
+ const {F,ctx,store}=sandbox(async(url,init)=>{
+  if(url.endsWith('/fish-mcp-audio'))return {ok:true,arrayBuffer:()=>new Promise(resolve=>{downloadDone=resolve;})};
+  const {method,id}=JSON.parse(init.body);
+  if(method!=='tools/call')return res(200,{id,result:method==='tools/list'?{tools:[{name:'text_to_speech'}]}:{}},{'Mcp-Session-Id':'s'});
+  requests++;signal=init.signal;
+  return new Promise(resolve=>{finish=()=>resolve(res(200,{id,result:{structuredContent:{audio_url:'https://cdn.fish.audio/example.mp3'}}}));});
+ });
+ let fire,delay;
+ ctx.Date=class extends Date{static now(){return 1800000000000+now;}};
+ store.set('north_fish_mcp_v1',JSON.stringify({access:'offline',exp:ctx.Date.now()+600000}));
+ ctx.setTimeout=(fn,ms)=>{fire=fn;delay=ms;return 1;};ctx.clearTimeout=()=>{};
+ const opts={text:'第一句',callVoice:true,timeoutMs:15000,callDownload:{adaptive:true,timings:{}}};
+ const result=F.speak(opts);await new Promise(setImmediate);
+ now=15000;fire();assert.equal(signal.aborted,false);assert.equal(delay,5000);
+ now=16000;finish();await new Promise(setImmediate);
+ now=20000;fire();assert.equal(signal.aborted,false);assert.equal(delay,6000);
+ now=24000;downloadDone(new ArrayBuffer(3));assert.equal((await result).buf.byteLength,3);assert.equal(requests,1);
+ const stopped=new AbortController();
+ const pending=F.speak({...opts,callDownload:{adaptive:true,timings:{},signal:stopped.signal}});
+ await new Promise(setImmediate);stopped.abort();await new Promise(setImmediate);
+ assert.equal(signal.aborted,true);assert.match((await pending).err,/中止/);
+});
+
+for(const [bundle,file] of BUNDLES){
+ test(bundle+' Fish call holds later sentences, retries only the gap and cancels stale work',async()=>{
+  const calls=[],resolve={},heard=[];
+  let active=true,delay,startNext,watch,asks=0;
+  const ctx=vm.createContext({AbortController,
+   setTimeout(fn,ms){delay=ms;startNext=fn;return 1;},clearTimeout(){},
+   setInterval(fn){watch=fn;return 2;},clearInterval(){},
+   async fishRetryPrompt(){asks++;return true;},
+   prepareCallSpeech(text,c,opt){
+    calls.push(text);
+    return new Promise(done=>{resolve[text]=done;opt.fishRecovery.signal.addEventListener('abort',()=>done(null));});
+   }});
+  vm.runInContext(fnSource(readProject(file),'callFishQueue'),ctx);
+  const rows=['一','','二','三','四'].map(spoken=>({spoken}));
+  const queue=ctx.callFishQueue(rows,{},()=>active,true);
+  const play=i=>queue.take(i).then(r=>{if(r)heard.push(r.buf);});
+  const first=play(0);
+  assert.deepEqual(calls,['一']);assert.equal(delay,5000);startNext();
+  assert.deepEqual(calls,['一','二']);
+  resolve['二']({buf:2});await new Promise(setImmediate);
+  assert.deepEqual(calls,['一','二']);assert.deepEqual(heard,[]);
+  resolve['一'](null);await new Promise(setImmediate);
+  assert.equal(asks,1);assert.deepEqual(calls,['一','二','一']);
+  resolve['一']({buf:1});await first;await play(2);
+  assert.deepEqual(heard,[1,2]);assert.deepEqual(calls,['一','二','一','三']);
+  const third=play(3);active=false;watch();await third;
+  assert.deepEqual(heard,[1,2]);assert.equal(asks,1);queue.close();
+ });
+}
+
+for(const [bundle,file] of BUNDLES){
+ test(bundle+' cohabitation Fish recovery plays missing opening lines in order',async()=>{
+  const {fileURLToPath}=await import('node:url');
+  const {createRequire}=await import('node:module');
+  const {chromium}=createRequire(import.meta.url)('playwright');
+  const browser=await chromium.launch({headless:true,args:['--mute-audio']});
+  try{
+   const page=await browser.newPage({viewport:{width:360,height:780},serviceWorkers:'block'});
+   const errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',r=>{
+    const url=new URL(r.request().url()),path=decodeURIComponent(url.pathname);
+    if(url.origin!=='https://voice.fixture.invalid'||path.includes('..'))return r.abort();
+    if(path==='/'+file)return r.fulfill({contentType:'application/javascript',body:readProject(file)});
+    const local=new URL('..'+path,import.meta.url);
+    return fs.existsSync(local)&&fs.statSync(local).isFile()?r.fulfill({path:fileURLToPath(local)}):r.abort();
+   });
+   const entry=file==='app.js'?'小手机.html':PRIVATE+'index.html';
+   await page.goto('https://voice.fixture.invalid/'+entry+'?northPreview=1');
+   await page.waitForFunction(()=>window.__northBootReady);
+   await page.evaluate(async()=>{
+    S.me.locked=false;S.me.active='main';document.getElementById('gate')?.remove();
+    const c=S.contacts[0];S.couple={cid:c.id};c.muted=false;c.proactive={enabled:false};
+    S.settings.chat={base:'https://fake.invalid/v1',key:'fixture',model:'fixture'};
+    S.settings.tts={provider:'fishmcp',enabled:true,voice:'fixture',base:'https://fish.audio'};
+    S.settings.voiceProgressive=false;
+    const r=cohabRoot();r.cid=c.id;r.enabled=true;r.paused=false;
+    const d=cohabData(c.id);d.phase='home';d.place='客厅';d.nextAt=0;d.nextPhase='';
+    cohabEnter(c.id);await sleep(100);CohabVoice.start();
+    const lines=['我在这里。','听得到吗？','我还在呢。','慢慢说吧。'];
+    window.audioFixture={heard:[],requests:[0,0,0,0],models:0};
+    chatAPI=async()=>{audioFixture.models++;return lines.join('\n');};
+    _ttsOnce=async(text,vid,tts,opt)=>{
+     const i=lines.findIndex(line=>text.includes(line.slice(0,3)));
+     if(i<0)throw Error('unexpected line');
+     const n=++audioFixture.requests[i];
+     if(i<2&&n<=2)return {err:'Fish 合成超时'};
+     return {buf:Uint8Array.of(i+1).buffer};
+    };
+    decodeBuf=async ab=>ab?{duration:2}:null;
+    playCallMediaWait=async(ab,buf,start)=>{audioFixture.heard.push(new Uint8Array(ab)[0]);start(2000);return true;};
+    msgs(c.id).push({role:'user',type:'text',content:'你在吗',time:Date.now(),id:uid(),_call:true,_ck:'video',_cs:_call.session});
+    window.doneFixture=callAI().then(()=>{audioFixture.busy=_callBusy;});
+   });
+   const retry=page.getByRole('button',{name:'重试这句'});
+   for(let i=0;i<2;i++){
+    await retry.waitFor({timeout:9000});
+    assert.deepEqual(await page.evaluate(()=>audioFixture.heard),i?[1]:[]);
+    await retry.click();
+   }
+   const result=await page.evaluate(async()=>{await doneFixture;return audioFixture;});
+   assert.deepEqual(result,{heard:[1,2,3,4],requests:[3,3,1,1],models:1,busy:false});
+   const fallback=await page.evaluate(async()=>{
+    const ctrl=new AbortController();
+    const prompt=fishRetryPrompt(ctrl.signal);
+    document.querySelector('[role=alert] button:last-child').click();
+    const skipped=await prompt;
+    const interrupted=fishRetryPrompt(ctrl.signal);
+    ctrl.abort();
+    return [skipped,await interrupted,!!document.querySelector('[role=alert] button')];
+   });
+   assert.deepEqual(fallback,[false,false,false]);
+   assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+ });
+}
