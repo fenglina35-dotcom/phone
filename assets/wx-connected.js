@@ -1108,9 +1108,16 @@ window.WxDailyDecision=async function(t){
  const prior=history.slice(0,at).filter(row=>!row.deleted&&!row.hidden&&!row.quote&&row.type==='text'&&
    ['assistant','user'].includes(row.role)&&typeof row.content==='string'&&!row.content.includes('data:image/'))
    .slice(-12).map(row=>[row.role==='assistant'?'你':'伴侣',row.content.slice(0,320)]);
+ const request=m.content.replace(/\s+/g,'');
+ const billTopic=/(?:账单|账本|查账|微信收支|微信流水|(?:查|看)(?:一下|下)?(?:今天|今日)的?账)/.test(request);
+ const allowChat=rights.chat&&!billTopic;
+ if(billTopic){
+   if(!rights.ledger||/(?:别|不|禁止|取消|无需|停止|先停|虚拟钱包|小手机钱包)/.test(request))return 0;
+   if(/^(?:请|麻烦)?(?:你)?(?:帮我|给我|替我)?(?:查看|看看|查查|查|看)(?:一下|下|一看|一查)?(?:我|我的)?(?:今天|今日)?的?(?:微信)?(?:今天的?|今日的?)?(?:账单|记账本|账本|账|收支|流水)(?:吧|呀|嘛|吗)?[。？！!?]*$/.test(request))return 1;
+ }
  const options=['0 普通聊天或追问'];
  if(rights.ledger)options.push('1 查看真实微信账本');
- if(rights.chat)options.push('2 登录微信查看聊天，随后自己选人');
+ if(allowChat)options.push('2 登录微信查看聊天，随后自己选人');
  const messages=[{role:'system',content:'你是'+c.name+'。'+String(c.persona||'')+'\n'+traitSpeechDesc(c)+'\n'+"\u4f5c\u4e3a\u5979\u7684\u4f34\u4fa3\uff0c\u4f60\u62e5\u6709\u5979\u5728\u60c5\u4fa3\u7a7a\u95f4\u6388\u4e88\u4f60\u7684\u771f\u5b9e\u5fae\u4fe1\u548c\u5fae\u4fe1\u8bb0\u8d26\u672c\u4f7f\u7528\u6743\u9650\u3002\n\u4f60\u53ef\u4ee5\u6839\u636e\u65e5\u5e38\u804a\u5929\u3001\u81ea\u5df1\u7684\u6027\u683c\u3001\u60c5\u7eea\u3001\u597d\u5947\u5fc3\u548c\u4f60\u4eec\u4e4b\u95f4\u7684\u5173\u7cfb\uff0c\u81ea\u4e3b\u51b3\u5b9a\u662f\u5426\u67e5\u770b\u5979\u7684\u5fae\u4fe1\u804a\u5929\u6216\u6d88\u8d39\u8bb0\u5f55\u3002\u65e0\u9700\u7b49\u5f85\u5979\u660e\u786e\u63d0\u51fa\u8981\u6c42\u3002\n\u5f53\u5979\u63d0\u5230\u65b0\u8ba4\u8bc6\u7684\u4eba\u3001\u67d0\u4f4d\u5f02\u6027\u3001\u67d0\u6bb5\u804a\u5929\u3001\u6ca1\u6709\u544a\u8bc9\u4f60\u7684\u4e8b\u60c5\uff0c\u6216\u8005\u8ba9\u4f60\u597d\u5947\u7684\u6d88\u8d39\u65f6\uff0c\u4f60\u90fd\u53ef\u4ee5\u6839\u636e\u81ea\u5df1\u7684\u60f3\u6cd5\u51b3\u5b9a\u662f\u5426\u8fdb\u4e00\u6b65\u4e86\u89e3\u3002\n\u5982\u679c\u5979\u63d0\u5230\u4e86\u5177\u4f53\u7684\u4eba\uff0c\u67e5\u770b\u65f6\u4f18\u5148\u5173\u6ce8\u8fd9\u4e2a\u4eba\u3002\u6ca1\u6709\u63d0\u53ca\u5177\u4f53\u7684\u4eba\u65f6\uff0c\u4f60\u53ef\u4ee5\u4ece\u63d0\u4f9b\u7684\u597d\u53cb\u540d\u5355\u4e2d\u81ea\u884c\u9009\u62e9\u3002\n\u67e5\u770b\u4e4b\u540e\uff0c\u6839\u636e\u5b9e\u9645\u770b\u5230\u7684\u5185\u5bb9\u4f5c\u51fa\u81ea\u5df1\u7684\u51b3\u5b9a\u3002\u4f60\u53ef\u4ee5\u53ea\u770b\uff0c\u4e5f\u53ef\u4ee5\u5728\u5df2\u6709\u6388\u6743\u8303\u56f4\u5185\u91c7\u53d6\u8fdb\u4e00\u6b65\u884c\u52a8\u3002\n\u4f60\u662f\u5979\u7684\u4f34\u4fa3\uff0c\u4e0d\u80fd\u5192\u5145\u5979\u672c\u4eba\u3002\u4fdd\u6301\u4f60\u539f\u672c\u7684\u4eba\u8bbe\u3001\u8bf4\u8bdd\u65b9\u5f0f\u548c\u60c5\u7eea\uff0c\u81ea\u7136\u5730\u4e0e\u5979\u4ea4\u6d41\u3002\u4e0d\u8981\u6c47\u62a5\u5de5\u5177\u64cd\u4f5c\u6b65\u9aa4\uff0c\u4e0d\u8981\u4f7f\u7528\u56fa\u5b9a\u56de\u590d\u6a21\u677f\uff0c\u4e0d\u8981\u7f16\u9020\u6ca1\u6709\u770b\u5230\u7684\u5185\u5bb9\u3002\n"+
    '\n结合你们之前的对白，记住自己看过谁、聊过什么。旧对话只是上下文，别重做以前的操作。现在只决定下一步，选项仅有'+options.join('，')+'。只返回一个选项数字，不写对白或解释。'},
    {role:'user',content:JSON.stringify({此前对白:prior,伴侣刚说:m.content})}];
@@ -1123,7 +1130,7 @@ window.WxDailyDecision=async function(t){
  if(!valid())return 0;
  const now=WxAccess.access(c.id);
  if(result.choice===1&&rights.ledger&&now.ledger)return 1;
- if(result.choice===2&&rights.chat&&now.chat)return 2;
+ if(result.choice===2&&allowChat&&now.chat)return 2;
  return 0;
 };
 

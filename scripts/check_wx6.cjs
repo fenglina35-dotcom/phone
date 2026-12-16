@@ -73,15 +73,29 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     seen.push('model');
     return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
    };
+   const decision=window.WxDailyDecision;
+   const allowed=WxRoleConnection.ledger;
+   for(const [content,on,expected] of [['查看账单',true,1],['查看微信账单',true,1],['微信账单',true,0],['别看微信账单',true,0],['查看微信账单',false,0],['虚拟钱包的账单',true,0]]){
+    WxRoleConnection.ledger=()=>on;
+    S.messages[accountMessageKey(testId,actId())]=[];
+    const msg={role:'user',type:'text',content,time:Date.now(),id:uid()};
+    pushMsg(testId,msg);openChat(testId);
+    choices.length=0;choices.push('2');
+    const got=await decision({root:S,pair:S.couple,id:testId,c:role,msg,auto:false,request:content,account:actId(),scope:'fixture'});
+    if(got!==expected)throw Error('bill route '+content+' '+got);
+   }
+   WxRoleConnection.ledger=allowed;
    const out=[];
    for(const action of ['A','B','C','B+C','ledger']){
     choices.length=0;seen.length=0;
-    if(action==='ledger')choices.push('1','账本查看完成啦。');
+    if(action==='ledger')choices.push('账本查看完成啦。\n今天的收支都在这里。');
     else choices.push('2','P01',JSON.stringify([action,action.includes('B')?'我是她的伴侣。':'','这次查看完成啦。']));
     S.messages[accountMessageKey(testId,actId())]=[];
-    pushMsg(testId,{role:'user',type:'text',content:action==='ledger'?'查一下今天的账':'手机给你，你自己看吧',time:Date.now(),id:uid()});
+    pushMsg(testId,{role:'user',type:'text',content:action==='ledger'?'帮我查看微信账单':'手机给你，你自己看吧',time:Date.now(),id:uid()});
     openChat(testId);await new Promise(r=>setTimeout(r,200));await aiReply(testId);
     if(action==='ledger'){
+      const replies=msgs(testId).filter(m=>m.role==='assistant');
+      if(replies.length!==2||replies[1].time-replies[0].time<1050)throw Error('wrong bubble pace '+JSON.stringify(replies.map(m=>m.time)));
       const lines=Array.from(document.querySelectorAll('#chatbg .wx-inline-status'));
       if(lines.map(x=>x.textContent.trim()).join('|')!=='TA 已连接微信|TA 已读取微信账本'||!lines[0].querySelector('img')||lines[1].querySelector('img'))throw Error('ledger notices '+lines.map(x=>x.textContent).join('|'));
     }
@@ -92,7 +106,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
   console.log(JSON.stringify({privateApp,result,errors}));
   assert(!errors.length);
   for(const r of result){
-   const expected=r.action==='ledger'?['model','ledger_today','model']:['model','menu','model','pick','model',...(r.action.includes('B')?['send']:[]),...(r.action.includes('C')?['delete','delete_saved']:[r.action==='A'?'read_saved':'saved'])];
+   const expected=r.action==='ledger'?['ledger_today','model']:['model','menu','model','pick','model',...(r.action.includes('B')?['send']:[]),...(r.action.includes('C')?['delete','delete_saved']:[r.action==='A'?'read_saved':'saved'])];
    assert.deepEqual(r.seen.filter(x=>x!=='ledger_due'),expected);
    assert.ok(r.result.includes('查看完成'));
   }

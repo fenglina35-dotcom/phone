@@ -535,7 +535,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
            if(!_current()||!content)return false;
            const _parts=_ledgerHandled?WxReturn.parts(content):window.WxDay.parts(content,_wxLocalTurn),_rows=[];
            for(const _part of _parts){
-             if(_rows.length)await new Promise(resolve=>setTimeout(resolve,320));
+             if(_rows.length)await sleep(roleMessageGap(_part,id));
              if(!_current())break;
              const _row={role:'assistant',type:'text',content:_part,time:Date.now(),id:uid()};
              if(!_rows.length&&!_ledgerHandled)WxReturn.annotate(_wxLocalTurn,_row);
