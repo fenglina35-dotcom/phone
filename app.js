@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1978'){
+if(window.__NORTH_SHELL_BUILD__!=='1979'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -627,7 +627,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1978 · 微信回复格式兼容';
+const APP_VER='v1979 · 网易云听歌请求直接准备陪听';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -3505,7 +3505,7 @@ async function northUpdateManualCheck(){if(_northUpdateManualBusy||privateNative
 async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdatePending)return;_northUpdateManualBusy=true;const button=document.getElementById('north-update-install');if(button)button.disabled=true;try{if(!await saveNowAsync())throw Error('当前数据未确认保存，请稍后重试');northUpdateReload();}catch(e){northUpdateManualStatus(String(e&&e.message||'保存未完成，请稍后重试'),true);if(button)button.disabled=false;}finally{_northUpdateManualBusy=false;}}
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
-  const url='sw.js?v=1978&r=v1978-owner-todo-report-1';
+  const url='sw.js?v=1979&r=v1979-owner-todo-report-1';
   if(!_swEventsBound){_swEventsBound=true;navigator.serviceWorker.addEventListener('message',appServiceWorkerMessage);}
   _swReady=navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(()=>navigator.serviceWorker.register(url)).then(reg=>{const ask=()=>northUpdateCheck(reg);ask();setTimeout(ask,800);const watch=()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='activated')ask();});};reg.addEventListener('updatefound',watch);watch();navigator.serviceWorker.addEventListener('controllerchange',ask);window.addEventListener('pageshow',ask);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask();});setInterval(()=>reg.update().catch(()=>{}),15*60*1000);return reg;}).catch(()=>null);
   return _swReady;}
@@ -21966,7 +21966,9 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     const _userText=(_lu&&msgToText(_lu))||'',_naturalOn=wechatNaturalOn(),_autonomyNote=wechatNaturalAutonomyNoteActive(note),_manualUnlockNote=manualUnlockReplyActive(note),_altFirstContact=altFriendFirstContact(c,replyAccount),_altReportInfo=replyAccount==='main'?altAccountReportInfo(c,note):null,_foodReceiptInfo=replyAccount==='main'?foodReceiptEventInfo(note):null,_offEndInfo=replyAccount==='main'?offEndReplyEventInfo(note):null,_hlPlan=null;
     let _initiativeNoImage=initiativeBlocksImage(note),_initiativeNoLocation=initiativeBlocksLocation(note);
     const _nativeUserInspectionQueued=!note&&(nativeInspectionPending(_lu,id)||companionChargingConfirmationSchedule(c,_lu)||maybeSpyIntent('',c,id,_lu,{nativeOnly:true,immediate:true,suppressInitial:true}));if(_nativeUserInspectionQueued){if(typingEl&&typingEl.isConnected)typingEl.remove();return true;}
-    const _roleSongPlan=!note?roleSongRequestPlan(c,_userText):null;
+    const _neteaseListenTurn=!note&&['text','voice'].includes(_lu?.type)&&typeof window!=='undefined'&&
+      !!window.WebNeteaseListen?.explicitRequest(String(_lu.content||''),id);
+    const _roleSongPlan=!note&&!_neteaseListenTurn?roleSongRequestPlan(c,_userText):null;
     const _memQuery=[note||_userText,...msgs(id).slice(-4).map(msgToText).filter(Boolean)].join('\n'),_memLimits=onlineMemoryRecallLimits(),_memCtx=selectRelevantMemory(c,_memQuery,_memLimits.total,_memLimits);
     const _appFoodRequest=replyAccount==='main'&&(!note||replyOptions&&replyOptions.reopenCompleted)&&typeof NorthMarketBusiness!=='undefined'&&typeof NorthMarketBusiness.orderRequest==='function'?NorthMarketBusiness.orderRequest(c,_userText):null;let _appShopLookup=null;const _webAutoQuery='',_webAutoResult='';
     if(replyAccountChanged(id,note,replyToken,replyAccount,typingEl))return;
@@ -21989,7 +21991,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     },20000);
     const _routeIndex=roleChatRouteIndex(c),_md={allowWechatThought:true,roleReplyLanguageGuard:true,routeIndex:_routeIndex,aux:c.model==='aux',complete:true,unfilteredOutput:_rawOutput,roleInterceptAudit:_replyAudit,roleInterceptStage:'微信回复候选',roleVoiceFormatRepair:true,roleVoiceRequested:_voiceRequired},_repairMd=Object.assign({},_md,{aux:c.model==='aux'||wechatAuxConfigured(_routeIndex),roleInterceptStage:'微信纠正候选'}),_routeState={fallback:false};// 正常回复走当前角色自己的路线；主模型失败/跳出角色时才用同一路线的副模型重试一次
     _md.diagnosticFeatureKey='wechat';_repairMd.diagnosticFeatureKey='wechat';_md.reasoningCapture=_reasoningCapture;_repairMd.reasoningCapture=_reasoningCapture;
-    const _wx=!note&&!_roleSongPlan&&window.WxRoleConnection&&window.WxRoleConnection.pairedHere(id)?await window.wxPairedTurn(c,_lu,replyToken):null;
+    const _wx=!note&&!_neteaseListenTurn&&!_roleSongPlan&&window.WxRoleConnection&&window.WxRoleConnection.pairedHere(id)?await window.wxPairedTurn(c,_lu,replyToken):null;
     if(_wx){
            if(!await replyHandoffClaimLocal(_handoffTurn)||!_wx.current())return false;
            const _wxLocalTurn=_wx.t,_ledgerHandled=_wx.choice===1;

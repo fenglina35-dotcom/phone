@@ -328,9 +328,23 @@ window.WebNeteaseListen = (() => {
         const prefix = /^(?:(?:我|我们|咱们|你|现在|今天|请|帮我|陪我|想|想要|要|能不能|可以|一起|去|在|网易云)[，,\s]*)*/;
         return String(text).trim().replace(prefix, '');
     }
+    function directStart(text, value) {
+        if (!value) return false;
+        let request = String(text).trim();
+        const names = [value.role.name, value.role.remark, '先生', '宝宝', '宝贝', '亲爱的']
+            .filter(Boolean).sort((a, b) => b.length - a.length);
+        const name = names.find(candidate => request.startsWith(candidate));
+        if (name) request = request.slice(name.length).replace(/^[，,：:\s]+/, '');
+        // 只接受完整请求，避免把转述、否定或使用教程当成开始陪听。
+        const spoken = request.replace(/[，,\s]/g, '').replace(/[。！？!?]+$/, '');
+        const intent = spoken.replace(/^(?:(?:我们|咱们|我|你|现在|今天|今晚|请|麻烦|帮我|给我|陪我|跟我|和我|想要|想|要|能不能|可以|去|来|一起|先|再))+/, '');
+        if (/^(?:(?:打开|启动|开启|进入|听|听听|听一下|听会儿?|一起听)网易云(?:音乐)?(?:一起听|听歌|听音乐)?|(?:用|在|打开)?网易云(?:音乐)?(?:一起听(?:歌|音乐)?|听歌|听音乐|陪听)|听(?:听|会儿?|一会儿?|一下)?(?:音乐|歌))(?:一会儿?|一下)?(?:好不好|好吗|吧|呀|啦|了|嘛|啊|吗)?$/.test(intent)) return true;
+        request = request.replace(/^(?:(?:我想你陪我|我想和你|我想要|我想|我们|咱们|我|想要|想|今天|今晚|现在|先|去|在|请你|请|能不能|可以|帮我|陪我|和我|跟我|打开|开始|网易云音乐|网易云)[，,\s]*)*/, '');
+        return /^(?:听(?:一会儿?|一下)?(?:歌|音乐)|一起听(?:歌|音乐)?|陪听|听一首歌|听《[^《》\n]{1,80}》)(?:一会儿|一会|一下)?(?:好不好|好吗|吧|呀|啦|了)?[，。！？!?\s]*$/.test(request);
+    }
     function explicitRequest(text, roleId) {
         const value = binding(roleId);
-        if (directStop(text, value) || conversationalStop(text, value)) return true;
+        if (directStart(text, value) || directStop(text, value) || conversationalStop(text, value)) return true;
         if (!value || /不要|不用|不想|不听|别|怎么|如何|为什么|是什么|教程/.test(text)) return false;
         return /^(?:听歌|听音乐|陪.*听歌|结束.*(?:陪听|一起听)|停止.*(?:陪听|一起听)|查看.*陪听|查.*听歌状态)/.test(listeningRequest(text));
     }
@@ -391,6 +405,14 @@ window.WebNeteaseListen = (() => {
             recheckEnd();
             return answer(result, recheckEnd);
         }
+        if (directStart(task, bound)) {
+            const item = items.find(row => row.t.name === 'netease_listen_start');
+            if (!item) throw invalid('当前角色没有可用的陪听开始工具');
+            api.readTask();
+            const result = await api.execute(item, {});
+            guard();
+            return answer(result, guard);
+        }
         const others = [...new Set(ctx.catalog.filter(item => !isConnection(item.c)).map(item => item.c.name))];
         const instruction = '# 网易云陪听，本轮只决策一次\n你仍是前文的同一位角色，完整人设和聊天上下文照常保留。' +
             '根据用户 本轮原话自主决定是否使用下方已授权工具；开始只准备等待邀请，不代表已进房或已发邀请链接。' +
@@ -432,7 +454,14 @@ window.WebNeteaseListen = (() => {
                 '本轮工具阶段到此结束，不再输出调用、查询、分页或JSON协议，不要为了等房间继续请求工具。' }), '网易云陪听回执回复');
             recheck();
             if (typeof reply !== 'string' || !reply.trim() || /["']?mcp_(?:call|read|skip|ask|delegate)["']?\s*:/.test(reply)) throw invalid('工具流程已有回执，但角色回复未通过检查');
-            return { handled: true, text: await api.finish(reply) };
+            let visible = directStart(task, bound) ? reply.replace(/[\[【]\s*(?:一起听|唱歌)\s*[|｜:：][^\]】\n]*[\]】]/g, '').trim() : reply;
+            if (directStart(task, bound)) {
+                const phase = result?.structuredContent?.phase;
+                if (result?.isError && !/没有准备好|未能|失败|无法|没能|未确认|超时/.test(visible)) visible = '这次网易云没有准备好或暂时无法确认状态，请在陪听设置里点“同步对话”核对。';
+                else if (phase === 'waiting' && !/邀请|拉我/.test(visible)) visible += ' 我这边准备好了，去网易云邀请我一起听吧。';
+                else if (phase === 'listening' && /^(好[呀的啊]?|嗯嗯?|行|可以)[。！!]*$/.test(visible)) visible = '我已经在网易云一起听房间里了。';
+            }
+            return { handled: true, text: await api.finish(visible) };
         }
     }
     async function rpc(c, method, params = {}, opt = {}) {

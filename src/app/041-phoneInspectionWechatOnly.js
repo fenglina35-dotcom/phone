@@ -486,7 +486,13 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     const _userText=(_lu&&msgToText(_lu))||'',_naturalOn=wechatNaturalOn(),_autonomyNote=wechatNaturalAutonomyNoteActive(note),_manualUnlockNote=manualUnlockReplyActive(note),_altFirstContact=altFriendFirstContact(c,replyAccount),_altReportInfo=replyAccount==='main'?altAccountReportInfo(c,note):null,_foodReceiptInfo=replyAccount==='main'?foodReceiptEventInfo(note):null,_offEndInfo=replyAccount==='main'?offEndReplyEventInfo(note):null,_hlPlan=null;
     let _initiativeNoImage=initiativeBlocksImage(note),_initiativeNoLocation=initiativeBlocksLocation(note);
     const _nativeUserInspectionQueued=!note&&(nativeInspectionPending(_lu,id)||companionChargingConfirmationSchedule(c,_lu)||maybeSpyIntent('',c,id,_lu,{nativeOnly:true,immediate:true,suppressInitial:true}));if(_nativeUserInspectionQueued){if(typingEl&&typingEl.isConnected)typingEl.remove();return true;}
+//@@ web
+    const _neteaseListenTurn=!note&&['text','voice'].includes(_lu?.type)&&typeof window!=='undefined'&&
+      !!window.WebNeteaseListen?.explicitRequest(String(_lu.content||''),id);
+    const _roleSongPlan=!note&&!_neteaseListenTurn?roleSongRequestPlan(c,_userText):null;
+//@@ private
     const _roleSongPlan=!note?roleSongRequestPlan(c,_userText):null;
+//@@ end
     const _memQuery=[note||_userText,...msgs(id).slice(-4).map(msgToText).filter(Boolean)].join('\n'),_memLimits=onlineMemoryRecallLimits(),_memCtx=selectRelevantMemory(c,_memQuery,_memLimits.total,_memLimits);
     const _appFoodRequest=replyAccount==='main'&&(!note||replyOptions&&replyOptions.reopenCompleted)&&typeof NorthMarketBusiness!=='undefined'&&typeof NorthMarketBusiness.orderRequest==='function'?NorthMarketBusiness.orderRequest(c,_userText):null;let _appShopLookup=null;const _webAutoQuery='',_webAutoResult='';
     if(replyAccountChanged(id,note,replyToken,replyAccount,typingEl))return;
@@ -526,7 +532,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
 //@@ end
     _md.diagnosticFeatureKey='wechat';_repairMd.diagnosticFeatureKey='wechat';_md.reasoningCapture=_reasoningCapture;_repairMd.reasoningCapture=_reasoningCapture;
 //@@ web
-    const _wx=!note&&!_roleSongPlan&&window.WxRoleConnection&&window.WxRoleConnection.pairedHere(id)?await window.wxPairedTurn(c,_lu,replyToken):null;
+    const _wx=!note&&!_neteaseListenTurn&&!_roleSongPlan&&window.WxRoleConnection&&window.WxRoleConnection.pairedHere(id)?await window.wxPairedTurn(c,_lu,replyToken):null;
     if(_wx){
            if(!await replyHandoffClaimLocal(_handoffTurn)||!_wx.current())return false;
            const _wxLocalTurn=_wx.t,_ledgerHandled=_wx.choice===1;

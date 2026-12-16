@@ -148,3 +148,31 @@ test('重复验证同一连接后保留原会话，前台检查不误发退出',
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(calls.includes('stop'), false);
 });
+
+test('明确听歌请求绕过配对微信，先准备真实房间再回答，口头答应也补上邀请提示', async () => {
+    for (const [type,content] of [['text','一起听网易云'],['voice','想要听网易云'],['text','打开网易云'],['voice','想听音乐'],['text','先生，陪我一起听网易云吧！']]) {
+        const session = new ListenSession({ upstream: {}, save() {} });
+        const p = phone({ session, now: Date.now });
+        const roleId = p.role.id, key = 'owner:main', source = { type, content, role:'user', id:'u1' };
+        p.rows.push(source);
+        const c = p.app.connection(key,roleId);
+        const ctx = { roleId, key, root:p.sandbox.S, source, catalog:c.tools.map(t=>({c,t})) };
+        assert.ok(p.app.canHandle(ctx),content);
+        const js = read('app.js');
+        const route = js.match(/const _neteaseListenTurn=[\s\S]*?;\s*const _roleSongPlan=.*?;/)[0];
+        const wx = js.match(/const _wx=!note.*?wxPairedTurn.*?;/)[0];
+        p.sandbox.WxRoleConnection={pairedHere:()=>true};
+        p.sandbox.input=source;
+        assert.equal(await vm.runInContext("(async()=>{const note=null,id='role-a',_lu=input;"+route+wx+"return _wx})()",p.sandbox),null);
+        let calls=0;
+        const reply=await p.app.roleReply([],ctx,{
+            assert(){},readTask(){},finish:text=>text,
+            execute(item,args){calls++;assert.equal(item.t.name,'netease_listen_start');return p.app.rpc(c,'tools/call',{name:item.t.name,arguments:args},{key,roleId});},
+            request(){assert.equal(session.session?.listening.phase,'waiting');return '好。';}
+        });
+        assert.equal(calls,1);
+        assert.match(reply.text,/邀请/);
+        for (const no of ['别打开网易云','他说想听网易云','打开网易云怎么操作','我不想听音乐','想听网易云吗还是算了']) assert.equal(p.app.explicitRequest(no,roleId),false,no);
+        assert.equal(p.app.explicitRequest(content,'other'),false);
+    }
+});
