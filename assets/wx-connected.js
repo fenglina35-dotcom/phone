@@ -1032,8 +1032,13 @@ function initiativeChoice(data){
    try{
      const c=t.c,valid=guard(c,t);
      check(valid());WxRoute.settle(t);
+     window.WxInline?.show(c.id,t.msg?.id,'start','TA 已连接微信');
      const r=await rpc(c,'ledger_today');
-     check(valid()&&r.status==='BOOK');
+     check(valid());
+     if(r.status==='OFF')return '这次配对的微信记账还没开通。';
+     if(r.status==='BUSY')return '电脑微信还在忙，这次没查到账本。';
+     if(r.status==='UNAVAILABLE')return '这次没能从电脑微信读到账本。';
+     check(r.status==='BOOK');
      window.WxInline?.show(c.id,t.msg?.id,'ledger','TA 已读取微信账本');
      const line=await reply(c,r.book,t,valid);
      await window.WxReturn?.queue(t,WxReturn.parts(line),'ledger');
@@ -1059,7 +1064,8 @@ function initiativeChoice(data){
        const m={id:uid(),type:'text',role:'assistant',content:line,wxLedgerDay:day};
        pushMsg(c.id,m);
        wechatTailJournalWrite(c.id,actId());
-       try{window.WxInline?.show(c.id,m.id,'ledger-auto','TA 已读取微信账本')}catch{}
+       try{window.WxInline?.show(c.id,m.id,'start','TA 已连接微信');
+           window.WxInline?.show(c.id,m.id,'ledger-auto','TA 已读取微信账本')}catch{}
      }
      check(await persistWechatMessagesNow()===true&&valid());
      localStorage.setItem(key,'1');

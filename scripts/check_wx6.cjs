@@ -81,6 +81,10 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     S.messages[accountMessageKey(testId,actId())]=[];
     pushMsg(testId,{role:'user',type:'text',content:action==='ledger'?'查一下今天的账':'手机给你，你自己看吧',time:Date.now(),id:uid()});
     openChat(testId);await new Promise(r=>setTimeout(r,200));await aiReply(testId);
+    if(action==='ledger'){
+      const lines=Array.from(document.querySelectorAll('#chatbg .wx-inline-status'));
+      if(lines.map(x=>x.textContent.trim()).join('|')!=='TA 已连接微信|TA 已读取微信账本'||!lines[0].querySelector('img')||lines[1].querySelector('img'))throw Error('ledger notices '+lines.map(x=>x.textContent).join('|'));
+    }
     out.push({action,seen:[...seen],result:msgs(testId).filter(m=>m.role==='assistant').map(m=>m.content).join('').slice(0,55)});
    }
    return out
