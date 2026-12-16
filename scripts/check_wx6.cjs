@@ -70,6 +70,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    window.fetch=async(u,o)=>{
     if(!String(u).startsWith('https://fake.invalid'))return oldFetch(u,o);
     const content=choices.shift();
+    if(o.body.includes('仅整理输出格式')&&/image_url|data:image|测试乙/.test(o.body))throw Error('repair included image or roster');
     seen.push('model');
     return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
    };
@@ -86,10 +87,21 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
    }
    WxRoleConnection.ledger=allowed;
    const out=[];
-   for(const action of ['A','B','C','B+C','ledger']){
+   for(const [action,format] of [['A'],['B'],['C'],['B+C'],['ledger'],['A','object'],['B','labels'],['C','short'],['B+C','wide'],['A','repair'],['B','repair'],['stop','changed'],['stop','invalid'],['stop','ambiguous']]){
     choices.length=0;seen.length=0;
     if(action==='ledger')choices.push('账本查看完成啦。\n今天的收支都在这里。');
-    else choices.push('2','P01',JSON.stringify([action,action.includes('B')?'我是她的伴侣。':'','这次查看完成啦。']));
+    else if(format){
+      const line='这次查看完成啦。',draft='我是她的伴侣。';
+      choices.push('2','P01');
+      if(format==='object')choices.push(JSON.stringify({选择:'a',回复:line}));
+      if(format==='labels')choices.push('选择：B\n代发：'+draft+'\n回复：'+line);
+      if(format==='short')choices.push('结果：\n```json\n["C","'+line+'"]\n```');
+      if(format==='wide')choices.push('【“B＋C”，“'+draft+'”，“'+line+'”，】');
+      if(format==='repair')choices.push(action==='A'?'A：'+line:'["B","'+draft+'",'+line+']',JSON.stringify([action,action==='A'?'':draft,line]));
+      if(format==='changed')choices.push('A：'+line,JSON.stringify(['C','',line]));
+      if(format==='invalid')choices.push('A：'+line,'A：'+line);
+      if(format==='ambiguous')choices.push('["A","","只看"] ["C","","删除"]');
+    }else choices.push('2','P01',JSON.stringify([action,action.includes('B')?'我是她的伴侣。':'','这次查看完成啦。']));
     S.messages[accountMessageKey(testId,actId())]=[];
     pushMsg(testId,{role:'user',type:'text',content:action==='ledger'?'帮我查看微信账单':'手机给你，你自己看吧',time:Date.now(),id:uid()});
     openChat(testId);await new Promise(r=>setTimeout(r,200));await aiReply(testId);
@@ -99,14 +111,18 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
       const lines=Array.from(document.querySelectorAll('#chatbg .wx-inline-status'));
       if(lines.map(x=>x.textContent.trim()).join('|')!=='TA 已连接微信|TA 已读取微信账本'||!lines[0].querySelector('img')||lines[1].querySelector('img'))throw Error('ledger notices '+lines.map(x=>x.textContent).join('|'));
     }
-    out.push({action,seen:[...seen],result:msgs(testId).filter(m=>m.role==='assistant').map(m=>m.content).join('').slice(0,55)});
+    out.push({action,format,seen:[...seen],result:msgs(testId).filter(m=>m.role==='assistant').map(m=>m.content).join('').slice(0,55)});
    }
    return out
   });
   console.log(JSON.stringify({privateApp,result,errors}));
   assert(!errors.length);
   for(const r of result){
-   const expected=r.action==='ledger'?['ledger_today','model']:['model','menu','model','pick','model',...(r.action.includes('B')?['send']:[]),...(r.action.includes('C')?['delete','delete_saved']:[r.action==='A'?'read_saved':'saved'])];
+   if(r.action==='stop'){
+     assert.deepEqual(r.seen.filter(x=>x!=='ledger_due'),['model','menu','model','pick','model',...(r.format==='ambiguous'?[]:['model']),'fail']);
+     continue;
+   }
+   const expected=r.action==='ledger'?['ledger_today','model']:['model','menu','model','pick','model',...(r.format==='repair'?['model']:[]),...(r.action.includes('B')?['send']:[]),...(r.action.includes('C')?['delete','delete_saved']:[r.action==='A'?'read_saved':'saved'])];
    assert.deepEqual(r.seen.filter(x=>x!=='ledger_due'),expected);
    assert.ok(r.result.includes('查看完成'));
   }
