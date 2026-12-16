@@ -525,6 +525,44 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     _md.deviceSyncManual=typeof window!=='undefined'&&window.NorthPrivateDeviceSyncClient?NorthPrivateDeviceSyncClient.replyPermit(id,replyAccount,replyToken,!note||!!(replyOptions&&replyOptions.reopenCompleted)):'';_repairMd.deviceSyncManual=_md.deviceSyncManual;
 //@@ end
     _md.diagnosticFeatureKey='wechat';_repairMd.diagnosticFeatureKey='wechat';_md.reasoningCapture=_reasoningCapture;_repairMd.reasoningCapture=_reasoningCapture;
+//@@ web
+    const _wx=!note&&!_roleSongPlan&&window.WxRoleConnection&&window.WxRoleConnection.pairedHere(id)?await window.wxPairedTurn(c,_lu,replyToken):null;
+    if(_wx){
+           if(!await replyHandoffClaimLocal(_handoffTurn)||!_wx.current())return false;
+           const _wxLocalTurn=_wx.t,_ledgerHandled=_wx.choice===1;
+           const content=_ledgerHandled?await WxLedger.answer(_wxLocalTurn):await WxDay.run(_wxLocalTurn,hist,_md);
+           const _current=()=>_wx.current()&&cur()&&cur().p==='chat'&&cur().id===id&&!S.me.locked;
+           if(!_current()||!content)return false;
+           const _parts=_ledgerHandled?WxReturn.parts(content):window.WxDay.parts(content,_wxLocalTurn),_rows=[];
+           for(const _part of _parts){
+             if(_rows.length)await new Promise(resolve=>setTimeout(resolve,320));
+             if(!_current())break;
+             const _row={role:'assistant',type:'text',content:_part,time:Date.now(),id:uid()};
+             if(!_rows.length&&!_ledgerHandled)WxReturn.annotate(_wxLocalTurn,_row);
+             replyHandoffPush(_handoffTurn,msgs(id),_row);
+             _rows.push(_row);
+             wechatTailJournalWrite(id,replyAccount);
+             save();notifyIncoming(c,_row);
+             appendChatMessageHTML(id,c,_row,{replaceTyping:true});typingEl=null;
+             await new Promise(resolve=>document.hidden?resolve():requestAnimationFrame(()=>resolve()));
+             const _chat=document.getElementById('chatbg');
+             if(_current()&&_chat)_chat.scrollTop=_chat.scrollHeight;
+           }
+           if(!_rows.length)return false;
+           delivered=true;replyHandoffMarkLocal(_handoffTurn);
+           let _relaySaved=false;
+           try{_relaySaved=await persistWechatMessagesNow()}catch(_){saveNow()}
+           await new Promise(resolve=>document.hidden?resolve():requestAnimationFrame(()=>resolve()));
+           const _box=document.getElementById('chatbg');
+           const _bubbles=_box?[..._box.querySelectorAll('.msg.them[data-message-id]')]:[];
+           const _shown=_relaySaved===true&&_current()&&_rows.length===_parts.length&&_rows.every(row=>{
+             const matches=_bubbles.filter(n=>n.dataset.messageId===String(row.id)&&n.getClientRects().length);
+             return matches.length===1&&!!matches[0].innerText.trim();
+           });
+           if(_ledgerHandled)window.WxReturn.finish(_wxLocalTurn,_relaySaved===true);else await window.WxDay.rendered(_wxLocalTurn,_rows,_shown);
+           return true;
+        }
+//@@ end
     if(!note)_md.mcpContext=MCPTools.chatContext(id,()=>!replyStale(id,replyToken,replyAccount)&&actId()===replyAccount,_lu);
 //@@ web
     let content;try{content=await wechatPrimaryReply([{role:'system',content:_sys},...hist,_pin],_md,_routeState,c);}catch(e){if(e&&e.mcpNoRetry)throw e;if(_roleSongPlan){content=roleSongAttachPlan('',id,_roleSongPlan);toast('开场回复暂不可用，先发送已完成演唱');}else{if(!_naturalOn||_routeState.fallback)throw e;_routeState.fallback=true;wechatModelRouteNotice(c,_repairMd.aux);content=await chatAPI([{role:'system',content:_stableSys},...hist,_pin],_repairMd);}}const _rawPrimaryCandidate=String(content==null?'':content);content=_rawOutput?modelUnfilteredText(content):roleVisibleEnvelopeText(content);if(!await replyHandoffClaimLocal(_handoffTurn)){if(typingEl&&typingEl.isConnected)typingEl.remove();return false;}if((replyStale(id,replyToken,replyAccount)||(typeof rolePreciseTimeNoteValid==='function'&&!rolePreciseTimeNoteValid(note,id)))||actId()!==replyAccount)return false;
