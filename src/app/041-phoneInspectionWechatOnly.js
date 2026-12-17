@@ -487,8 +487,8 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     let _initiativeNoImage=initiativeBlocksImage(note),_initiativeNoLocation=initiativeBlocksLocation(note);
     const _nativeUserInspectionQueued=!note&&(nativeInspectionPending(_lu,id)||companionChargingConfirmationSchedule(c,_lu)||maybeSpyIntent('',c,id,_lu,{nativeOnly:true,immediate:true,suppressInitial:true}));if(_nativeUserInspectionQueued){if(typingEl&&typingEl.isConnected)typingEl.remove();return true;}
 //@@ web
-    const _neteaseListenTurn=!note&&['text','voice'].includes(_lu?.type)&&typeof window!=='undefined'&&
-      !!window.WebNeteaseListen?.explicitRequest(String(_lu.content||''),id);
+    const _neteaseListenTurn=!note&&['text','voice'].includes(_lu&&_lu.type)&&typeof window!=='undefined'&&
+      !!window.WebNeteaseListen&&window.WebNeteaseListen.explicitRequest(String(_lu.content||''),id);
     const _roleSongPlan=!note&&!_neteaseListenTurn?roleSongRequestPlan(c,_userText):null;
 //@@ private
     const _roleSongPlan=!note?roleSongRequestPlan(c,_userText):null;
