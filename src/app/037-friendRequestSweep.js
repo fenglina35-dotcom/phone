@@ -489,6 +489,7 @@ function bubbleRow(c,m){if(m&&m.type==='shopquery')return '';
 
   const me=m.role==='user';
   if(m._silent||m.type==='tcollect'||m.type==='treject')return '';
+  if(m.type==='sys'&&m.wxCallEnd)return '<div class="tstamp wx-call-end" data-message-id="'+esc(m.id)+'"><span>'+esc(m.content)+'</span></div>';
   if(m.type==='sys')return rpSysIs(m)?rpSysHTML(m.content):`<div class="tstamp"><span>${esc(m.content)}</span></div>`;
   if(!m.id)m.id=uid();
   let inner=buildPart(c,m,me);

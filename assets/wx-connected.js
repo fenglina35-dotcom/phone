@@ -1,3 +1,35 @@
+;(()=>{
+ const names={SOURCE:'启动查岗',MENU:'获取好友名单',PICK:'角色选人',FRAME:'打开聊天记录',MODEL:'角色看图与选择',SEND:'代发',DELETE:'删除'};
+ const key='wx.local.failures.v1';
+ function read(scope){
+   try{
+     const value=JSON.parse(localStorage.getItem(key));
+     return scope&&value?.scope===scope&&Array.isArray(value.rows)?value.rows.slice(0,12):[];
+   }catch{return []}
+ }
+ window.WxCheckHistory={
+   add(scope,phase,code,ms){
+     try{
+       if(!scope||scope!==window.WxRoleConnection.scope()||!names[phase])return;
+       const row={at:Date.now(),phase,code:/^[A-Z_0-9]{2,60}$/.test(code)?code:'ERROR',ms:Math.max(0,Math.round(ms))};
+       localStorage.setItem(key,JSON.stringify({scope,rows:[row,...read(scope)].slice(0,12)}));
+     }catch{}
+   },
+   render(el,scope){
+     const rows=read(scope);if(!rows.length)return;
+     const panel=document.createElement('details'),head=document.createElement('summary');
+     panel.className='wp-note';panel.style.userSelect='text';
+     head.textContent='最近查岗异常（'+rows.length+'）';panel.append(head);
+     for(const row of rows){
+       if(!row||!names[row.phase]||!Number.isFinite(row.at)||!Number.isFinite(row.ms))continue;
+       const line=document.createElement('div');
+       line.textContent=new Date(row.at).toLocaleString()+' · '+names[row.phase]+' · '+row.code+' · '+(row.ms/1000).toFixed(2)+' 秒';
+       panel.append(line);
+     }
+     el.append(panel);
+   }
+ };
+})();
 ;
 // Private phone and independent Windows agent. Pairing secrets never enter RPC payloads.
 (function(root){
@@ -148,6 +180,7 @@ root.WxPairV1={client,hash};
    (ready?'<div class="wp-switch"><span>允许伴侣查看微信记账</span><button type="button" aria-label="允许伴侣查看微信记账" role="switch" aria-checked="'+!!r.ledger+'" class="sw '+(r.ledger?'on':'')+'" data-wxp="ledger"></button></div>':'')+
    '<div class="wp-note"  role="status"></div>'+
    (r?'<div class="wp-footer">'+(ready&&state?.enabled?button('ping','测试连接'):'')+button('unlink','解除配对')+'</div>':'');
+   if(ready)window.WxCheckHistory.render(el,r.link);
    if(ready)el.querySelector('#wx-v1-label').textContent='允许 '+name+' 操作真实微信';
    el.querySelector('.wp-note').textContent=notice||(r?.pending?'等待联网完成关闭或解绑':!c?'请先在主账号连接情侣空间':!r?'请在电脑端生成配对码，5 分钟内有效。':
    !ready?'请解除旧配对后再连接。':'开启后，名单、聊天截图会交给角色模型，可真实代发或删除好友。记账另含逐笔明细。关闭可暂停。');
@@ -235,7 +268,6 @@ root.WxPairV1={client,hash};
  const WxAccess={access:id=>({chat:WxRoleConnection.pairedHere(id),ledger:WxRoleConnection.ledger(id)})};
  const WxRoute={
    fresh:t=>!!(t&&t.root===S&&t.pair===S.couple&&t.c===getC(t.id)&&t.account===actId()&&t.scope===WxRoleConnection.scope()&&WxRoleConnection.pairedHere(t.id)&&!_fullBackupImportBusy&&!replyStale(t.id,t.token,t.account)&&msgs(t.id).some(m=>m.id===t.msg.id&&!m.deleted&&!m.hidden&&m.content===t.request)),
-   ledgerAllowed:t=>WxRoute.fresh(t)&&!/(?:不要|别|不许|禁止|不能)(?:再)?查(?:账|岗|微信)?/.test(t.request),
    settle(){}
  };
  window.wxPairedTurn=async(c,msg,token)=>{
@@ -286,7 +318,7 @@ root.WxPairV1={client,hash};
     for (const node of box.children) {
       const row=owners.get(node);
       if (row) live.set(row,node);
-      else if (visible && node.matches('.msg[data-message-id]')) {
+      else if (visible && node.matches('.msg[data-message-id],.wx-call-end[data-message-id]')) {
         const mid=node.dataset.messageId;
         // Never guess which message owns a status if the anchor is ambiguous.
         anchors.set(mid,anchors.has(mid) ? null : node);
@@ -352,7 +384,7 @@ root.WxPairV1={client,hash};
     const box=document.getElementById('chatbg');
     const follow=box&&box.clientHeight>0&&box.scrollHeight-box.scrollTop-box.clientHeight<32;
     try {
-      const value=JSON.stringify({mark,account:'main',rows});
+      const value=JSON.stringify({mark,account:'main',rows:rows.filter(r=>r.text!=='TA 正在连接微信')});
       localStorage.setItem(key,value);
       if (sent) saved=localStorage.getItem(key)===value;
     }
@@ -492,7 +524,7 @@ root.WxPairV1={client,hash};
  label.setAttribute('role','status');
  label.style.cssText='padding:7px 9px;background:#193a30;color:#dbffef;font:12px/1.5 system-ui;text-align:center';
 
- const stage=text=>{label.textContent=text;if(text.includes('未提交')&&typeof toast==='function')toast(text)};
+ const stage=text=>{label.textContent=text;if(text.includes('未提交')&&typeof toast==='function')toast(text,5000)};
  stage(rosterMode?'32.99 · 伴侣从已授权私聊中选人':'32.97 · '+peer+(forced?' · 查看后删除并保留聊天':canDelete?' · 只看、代回或删除':' · 伴侣决定是否回话'));
  let source=null,turn=null,started=false,stopped=false,modelUsed=false,submitted=false,echo=false,delivery=null;
  let answerFields='',note='',deleting=false,deleteSubmitted=false,clicked=false;
@@ -535,10 +567,14 @@ root.WxPairV1={client,hash};
    need(data?.id===id,'RECEIPT_ID');await record('result',op+' '+data.status+(extra.code?' '+extra.code:''));
    return data;
  }
+ let activePhase='SOURCE',phaseStart=began(),connected=false;
+ function progress(phase){activePhase=phase;phaseStart=began();return phase}
  async function fail(e,fallback){
    if(stopped)return;
    stopped=true;delivery=null;
    const code=e instanceof Failure?e.message:fallback;
+   window.WxCheckHistory.add(source?.tag||mark(),activePhase,code,began()-phaseStart);
+   if(!connected&&turn)notice('start',code==='MENU_STOP'?'TA 连接微信时未能获取好友名单':'TA 连接微信未完成');
    const result=deleting||forced?
      (deleteSubmitted?'已提交删除，不再提交':submitted?'删除结果待核对，不再提交':'未提交删除'):
      echo?'本机已核实发出，不重发':submitted?'微信结果待核对，不重发':'未提交微信操作';
@@ -561,17 +597,18 @@ root.WxPairV1={client,hash};
    need(a.base&&a.key&&a.model,'MODEL_ROUTE');
    return {i,aux,a};
  }
- const visibleMessages=c=>msgs(c.id).filter(x=>x.type!=='sys'&&['user','assistant'].includes(x.role));
+ const visibleMessages=c=>msgs(c.id).filter(x=>(x.type!=='sys'||(source?.call&&x.id===source.mid))&&['user','assistant'].includes(x.role));
  function current(after=false){
    const s=source,c=s.c;
    need(!stopped&&role(c,true)&&s.tag===mark()&&s.account===actId()&&WxRoute.fresh(turn),'STALE');
    const all=visibleMessages(c),last=after?all.findLast(x=>x.role==='user'):all.at(-1);
-   need(last?.id===s.mid&&last.type==='text'&&last.role==='user'&&!last.quote&&!last.deleted&&
-     !last.hidden&&last.content===request&&turn.msg?.content===request,'SOURCE_CHANGED');
+   need(last?.id===s.mid&&(s.call?last.wxCallEnd&&!_call:last.type==='text')&&last.role==='user'&&!last.quote&&!last.deleted&&
+     !last.hidden&&last.content===turn.request&&turn.msg?.content===turn.request,'SOURCE_CHANGED');
    const now=route(c);
    need(now.i===s.i&&now.aux===s.aux&&['base','key','model'].every(k=>now.a[k]===s.a[k]),'ROUTE_CHANGED');
  }
  async function visibleSource(){
+   if(source.call){current();return;}
    need(role(source.c),"STALE");
    current();
    const end=began()+3500;
@@ -591,6 +628,114 @@ root.WxPairV1={client,hash};
      typeof m.content==='string'&&m.content.trim()&&!sensitive.test(m.content)&&!m.content.includes('data:image/'))
      .slice(-12).map(m=>[m.role==='assistant'?'你':'伴侣',m.content.slice(0,320)]);
  }
+ // Only enabled in the isolated desktop fixture. Never reinterpret blocking on a live connection.
+ const desktopAlias=false; // DESKTOP_ALIAS_FIXTURE
+ function visitHistory(c,rows){
+   const history=msgs(c.id),end=history.findLastIndex(m=>m.id===source.mid);
+   if(end<1)return [];
+   const candidates=new Map(rows.map(r=>[r.name,r.code]));
+   const visits=[];
+   for(let i=end-1;i>=0&&visits.length<12;i--){
+     const m=history[i],v=m.wxVisit;
+     if(!v||m.role!=='assistant'||m.deleted||m.hidden||!candidates.has(v.peer))continue;
+     visits.push({编号:candidates.get(v.peer),时间:v.at,操作:v.action});
+   }
+   return visits;
+ }
+ function namedPlan(text,rows){
+   const norm=s=>String(s).normalize('NFKC').replace(/\s+/gu,'').toLowerCase();
+   const raw=(desktopAlias?norm(text).replace(/拉黑(?:掉|了)?/gu,'删除'):norm(text)).replace(/要不要(?=.{0,4}(?:查|看|翻))/gu,''), clauses=raw.split(/[，,。！？!?；;]/u).filter(Boolean);
+   const positive=clauses.filter(x=>!/(?:不要|别|不准|不许|禁止|不用|不能|不想|没让|不让|不需要).{0,6}(?:看|查|翻|回|发|删)/u.test(x));
+   const clean=positive.join('，');
+   const names=new Set();
+   const generic=/^(?:我|我的|我俩|我们|你|他|她|ta|这个人|那个人|一下|看|查|吧|呀|啊|嘛|微信|手机|聊天|聊天记录|联系人|谁|什么|哪个人|一个人|你想看的?人?|你自己|你自己想看的?人?|随便|今天|最近|我今天跟谁聊了天|我今天和谁聊了天)$/u;
+   for(const part of positive){
+     const direct=part.match(/(?:给|向)([^，,]{1,32}?)(?:打个招呼|代发|代回|发条|发一|发个|发消息|发信息|回一|回复|回个)/u)
+       ||part.match(/(?:帮我|替我|请你|麻烦你|^)(?:先)?(?:回复|代发给|代回|回一下|删除好友|删除|删掉|删)(?:一下)?(.+?)(?:吧|呀|啊|哦|呢|一条|一句|的好友)?$/u)
+       ||part.match(/把(.+?)(?:这个好友|这个人)?(?:删掉|删除|删了|删)/u);
+     if(direct&&!generic.test(direct[1]))names.add(direct[1].replace(/^[「“"]|[」”"]$/gu,''));
+
+     if(/^(?:只|仅|光)看(?:就好|一下)?[哦呀啊吧嘛呢]?$/.test(part))continue;const m=part.replace(/(聊天(?:记录)?)就好[哦呀啊吧嘛呢]?$/,'$1').match(/(?:查看|看看|看|查查|查|翻翻|翻)(?:一下|一眼|一看|一查|下)?(?:我(?:的)?(?:微信里|微信上|和|跟)|微信里|微信上)?[「“"]?([^，,「」“”"]{1,36}?)[」”"]?(?:的(?:微信)?(?:聊天记录|聊天|记录|消息|对话)?|那边|聊(?:天记录|天)|消息)?(?:吧|嘛|呀|啊|哦|呢)?$/u);
+     if(m&&!generic.test(m[1])&&!/^(?:我?的?微信$|我?的?手机$|我今天|我最近|谁|一个|你想|你自己|你跟|我跟谁|我和谁|岗|还有|有没有|完|了|过|好|到|一下谁)/u.test(m[1]))names.add(m[1]);
+   }
+   const hits=rows.filter(r=>norm(r.name)&&clean.includes(norm(r.name))&&(!generic.test(norm(r.name))||names.has(norm(r.name))));
+   const longest=hits.filter(x=>!hits.some(y=>norm(y.name)!==norm(x.name)&&norm(y.name).includes(norm(x.name))));
+   const exact=rows.filter(r=>names.has(norm(r.name)));
+   const send=/(?:打个招呼|代发|代回|帮我回|替我回|帮我发|替我发|给.{1,32}?(?:发(?:一条|一句|个消息|消息|信息|条消息)|回(?:一句|一条|个消息|消息|一下))|回复一下|回一下|^回复|发条消息)/u.test(clean);
+   const del=/(?:删掉|删除|删了|删好友|把.{1,32}删|再删|然后删|^删)/u.test(clean);
+   const only=/(?:不要|别|不许|禁止|不用|不准|不能|不想|没让|不让|不需要|不).{0,4}(?:删|回|发)/u.test(raw)||/(?:只看|只查|只读|仅看|仅查|光看|看看就好)/u.test(raw);
+   const multi=longest.length>1||names.size>1;
+   let target=names.size?exact:longest;
+   if(!names.size&&!longest.length&&!send&&!del&&!/(?:别|不准|禁止|不要|不许).{0,5}(?:看|查|翻)/u.test(raw))return {};
+   if(multi||target.length!==1||rows.filter(x=>x.code===target[0].code).length!==1)
+     return {reason:multi?'本轮提到多个对象，无法确定唯一目标':'本轮未能在授权名单中唯一匹配指定对象'};
+   if(/(?:别|不要|不准|不许|禁止|不用|不能|不想|没让|不让|不需要|不).{0,4}(?:删|回|发)/u.test(raw)&&!clean)return {reason:'本轮不是明确的操作请求'};
+   const intent=only?'A':send&&del?'BC':send?'B':del?'C':'';
+   return {target:target[0],intent};
+ }
+ function planForTurn(rows){
+   const follow=/^(?:那|好|嗯|行|可以|现在|快点|赶紧|你|就|再|去|帮我|给我|接着|继续|倒是|快|说了|让你|赶快|还不|怎么还不|怎么不|查|看|翻|一下|一眼|他|她|的|吧|啊|呀|呢|嘛|哦|啦|[,，！!？?。 \n])+$/u;
+   const list=msgs(source.c.id);
+   const end=list.findLastIndex(x=>x.id===source.mid);
+   const prior=end<0?[]:list.slice(0,end).filter(x=>!x.deleted&&!x.hidden&&['user','assistant'].includes(x.role)).slice(-12);
+   const norm=x=>String(x).normalize('NFKC').replace(/\s+/gu,'').toLowerCase();
+   const answer=norm(request).replace(/[。！!？?，,]+$/u,'');
+   const clarification=value=>value.match(/^(?:(?:他|她|这个人|那个人|微信)?(?:的)?(?:微信备注|备注名|备注|名字|昵称|全名)(?:就)?(?:是|叫|为)?|(?:他|她)?(?:就叫|叫做|名字叫)|我说的是|就是|叫)[：:]?(.+)$/u);
+   const explicit=clarification(answer);
+   const lastUser=prior.findLastIndex(m=>m.role==='user');
+   const recent=prior.slice(lastUser+1);
+   const asked=lastUser>=0&&Date.now()-prior[lastUser].time<600000&&
+     !recent.some(m=>m.wxVisit||m.wxReturnFor)&&recent.some(m=>/哪个|哪位|哪一个|叫啥|叫什么|备注|指的是谁|说的是谁/u.test(m.content));
+   const bare=asked&&answer&&!follow.test(answer)&&!/(?:随便|自己选|自己挑|随你|换一个|查|看|翻|代发|回复|删除|删掉)/u.test(answer);
+   function clarified(value){
+     const label=value.replace(/^[「“"'《]|[」”"'》]$/gu,'');
+     const found=rows.filter(r=>norm(r.name)===label);
+     if(found.length===1&&rows.filter(r=>r.code===found[0].code).length===1)
+       return {target:found[0],intent:lastUser>=0&&namedPlan(prior[lastUser].content,rows).intent==='A'?'A':''};
+     return {reason:found.length?'授权名单中有重名，不能换人':'授权名单中没有这个完整备注，无法打开。不要再追问相同的名字，也不要替换成其他好友。'};
+   }
+   if(explicit||bare)return clarified(explicit?explicit[1]:answer);
+   const plan=namedPlan(request,rows);
+   if(plan.target||!follow.test(request)||!/[查翻看]/.test(request))return plan;
+   for(const m of prior.slice(-12).reverse()){
+     if(m.wxVisit||m.wxReturnFor||m.type==='sys')return plan;
+     if(m.role!=='user')continue;
+     if(m.type!=='text'||m.quote||m._call||Date.now()-m.time>600000)return plan;
+     if(follow.test(m.content))continue;
+     const clarifiedEarlier=clarification(norm(m.content).replace(/[。！!？?，,]+$/u,''));
+     if(clarifiedEarlier)return clarified(clarifiedEarlier[1]);
+     const earlier=namedPlan(m.content,rows);
+     if(earlier.reason)return earlier;
+     if(!earlier.target)return prior.slice(prior.indexOf(m)+1).some(x=>x.role==='assistant'&&/哪个|哪位|备注|叫什么/u.test(x.content))?clarified(norm(m.content)):plan;
+     // Carry the contact, never replay a prior send/delete on a nudge.
+     return {target:earlier.target,intent:earlier.intent?'A':''};
+   }
+   return plan;
+ }
+ let directed='';
+ async function explainOutcome(fact){
+   current();
+   const c=source.c;
+   const line=await requestText([
+     {role:'system',content:'你是'+c.name+'。'+String(c.persona||'')+'\n'+traitSpeechDesc(c)+'\n这轮微信操作已经结束。只按实际结果自然回复伴侣，不要说未完成的事已完成，不再调用工具，不输出控制标签。'},
+     {role:'user',content:JSON.stringify({伴侣刚说:request,实际结果:fact})}
+   ],null,null);
+   current();
+   return /[\[【].*?[\]】]/u.test(line)?'':line.trim();
+ }
+ async function unavailable(reason){
+   current();
+   window.wxDecisionStatus.push({at:Date.now(),status:reason});
+   if(window.wxDecisionStatus.length>12)window.wxDecisionStatus.shift();
+   try{await post('fail',{code:'PICK_UNRESOLVED'})}catch{}
+   const c=source.c;
+   const line=await requestText([
+     {role:'system',content:'你是'+c.name+'。'+String(c.persona||'')+'\n'+traitSpeechDesc(c)+'\n本轮没有打开任何好友的聊天，没有发消息或删除。按自己的口吻自然回应伴侣，必要时问清备注。不要编造看过的内容，不要断言微信没有此人，不要换人，不输出操作标签或内部状态。'},
+     {role:'user',content:JSON.stringify({伴侣刚说:request,情况:reason})}
+   ],null,null);
+   current();stopped=true;
+   return line.replace(/[\[【]\s*(?:登录微信|微信账本|申请远程操控)\s*[\]】]/g,'').trim();
+ }
  function instruction(needsIntro){
    const context=[
      '你正在跟伴侣本人聊天。现在只查看「'+peer+'」的微信私聊。结合你们先前的对白，记得看过就自然接着聊，截图完全一致说明看过这一屏。截图不一致也可能只是界面变化，无法比较时不要断言有无新消息。画面上方较新，按署名、时间辨别双方。她账号发过的话不一定是她本人说的。',
@@ -598,10 +743,22 @@ root.WxPairV1={client,hash};
    ];
    if(!forced&&(!rosterMode||permitted.includes('B'))) context.push(
      '代发时，你可以作为她的伴侣，用自己的身份给她的好友发微信。绝不允许冒充她。正文里的“我”只指你自己。你可以用第三人称自然转述你从当前对话或聊天中知道的她的近况，不确定时不要编造，不擅自替她表达意愿或作承诺。');
-   const toPartner='第三个字符串只给伴侣看，用平时和她说话的口吻，顺嘴说说你从聊天中看到的话题或感受。不要照抄微信，不要只说已完成，不写选项、工具、标签或对白以外的内容。一到两句，气泡间用换行。';
-   const deletion='选 C 时，确认提交后才会把这段话给她看。用自己的口吻聊聊看完的感受，用完成的口吻自然说你已经删了这位好友。不要汇报操作步骤或是否和对方沟通过，也不要声称已核实删除结果。';
+   const toPartner='只输出一个合法 JSON 数组。不要分析或代码块，句内引用用「」，别用英文双引号。第三个字符串只给伴侣看，用平时和她说话的口吻，顺嘴说说你从聊天中看到的话题或感受。不要照抄微信，不要只说已完成，不写选项、工具、标签或对白以外的内容。一到两句，气泡间用换行。';
+   const deletion=(desktopAlias?'拉黑在这个测试版里只表示删除好友，不能声称已加入黑名单。':'')+'选 C 时，确认提交后才会把这段话给她看。用自己的口吻聊聊看完的感受，用完成的口吻自然说你已经删了这位好友。不要汇报操作步骤或是否和对方沟通过，也不要声称已核实删除结果。';
+   if(rosterMode&&directed){
+     const action=directed;
+     const task={
+       A:'只看聊天，正文留空。',
+       B:'仅代发一条。按她这次的话写，不重复旧稿。只在她要求问候时简短打招呼。',
+       C:'仅删除这位好友，正文留空。'+deletion,
+       BC:'先向这位好友发一条再删除，给她的回话自然提及两件事。'
+     }[action];
+     return [...context,'只输出一个合法 JSON 数组，句内引用用「」。', '本轮明确指定的操作只有 '+action+'。'+task,
+       action.includes('B')?'你用自己的身份说话，不冒充她。保持距离，不猜亲属称呼。正文单行最多64字。'+(needsIntro?'首次自然介绍自己。':'无需再介绍。'):'',
+       '只输出三个字符串组成的数组，依次为 '+action+'、给好友的正文、给伴侣的回话。最后一项按你的口吻谈谈这次看到的内容和操作大意，不复述原文。先前的请求均已结束。'].join('\n');
+   }
    if(rosterMode)return [...context,
-     '你刚才选了这个人。现在看完图片再按自己的性格选择下面一种方案。尊重伴侣本轮明确限制。',
+     directed?'伴侣本轮明确指定了「'+peer+'」。本轮只允许 '+(directed==='BC'?'B+C，先代发再删除同一个人':directed==='B'?'B，代发一条':directed==='C'?'C，删除此人':'A，只看')+'。看图后按指定选项输出，正文和对伴侣的话由你自己说。':'本轮已经选定这个人。现在看完图片再按自己的性格选择下面一种方案。尊重伴侣本轮明确限制。',
      'A 只看，没有给好友发消息。只输出一个 JSON 数组，三个字符串依次是选项字母、给好友的正文、给伴侣的话。未代回时正文必须是空字符串。',
      permitted.includes('B')?'B 真实代回一条。用你自己的身份，不冒充她，保持距离。正文单行不超过64字，按话题接话。'+
        (needsIntro?'若画面未见自我介绍，首次在同一条里自然介绍自己。':'无需重复介绍。')+'给伴侣的话自然提及代回的大意，不照抄。':'',
@@ -629,7 +786,8 @@ root.WxPairV1={client,hash};
    return typeof v==='string'?v.trim().toUpperCase().replace(/^B\s*[+＋]\s*C$/u,'B+C'):v;
  }
  function decodeDecision(raw){
-   const txt=unwrapDecision(raw);
+   const match=raw.trim().match(/^(?:(?!```|\[|\{)[\s\S])*?```(?:json|text)?\s*([\s\S]*?)\s*```$/iu);
+   const txt=match&&!match[1].includes('```')?match[1]:unwrapDecision(raw);
    const labels=txt.match(/^(?:选择|选项|操作|choice|action)[ \t]*[:：][ \t]*([ABC](?:[ \t]*[+＋]?[ \t]*C)?)\r?\n(?:(?:代发|代发内容|草稿|draft|message)[ \t]*[:：]([^\r\n]*)\r?\n)?(?:回复|回话|给伴侣|reply|line|summary)[ \t]*[:：]([^\r\n]+)$/iu);
    if(labels)return [actionCode(labels[1]),labels[2]??'',labels[3]];
    // Only change delimiters outside quoted strings. Never normalize a message.
@@ -647,7 +805,13 @@ root.WxPairV1={client,hash};
      clean+=({'，':',','：':':','【':'[','】':']'})[ch]??ch;
    }
    let value;
-   try{value=JSON.parse(clean)}catch{throw new Failure('MODEL_FORMAT')}
+
+   try{value=JSON.parse(clean)}catch{
+     const parts=txt.match(/^\[\s*"(A|B|C|B\+C|BC)"\s*,\s*("(?:[^"\\\r\n]|\\.)*")\s*,\s*"((?:[^\\\[\]{}\r\n]|\\.)*)"\s*\]$/u);
+     if(!parts||/"\s*[,，]\s*"/u.test(parts[3]))throw new Failure('MODEL_FORMAT');
+     const safe=parts[3].replace(/\\.|"/gu,x=>x==='"'?'\\"':x);
+     try{value=[parts[1],JSON.parse(parts[2]),JSON.parse('"'+safe+'"')]}catch{throw new Failure('MODEL_FORMAT')}
+   }
    if(value&&typeof value==='object'&&!Array.isArray(value)){
      // Only a flat object of strings. Count raw keys before JSON duplicate collapse.
      const keys=Object.keys(value);
@@ -735,12 +899,12 @@ root.WxPairV1={client,hash};
    const c=source.c;
    const persona='你是'+c.name+'。'+String(c.persona||'')+'\n'+traitSpeechDesc(c);
    const previous=msgs(c.id).filter(m=>!m.deleted&&!m.hidden&&m.role==='assistant'&&m.wxVisit?.peer===peer).at(-1)?.wxVisit;
-   const context=JSON.stringify({伴侣刚说:request,...(!rows&&previous?{上次查看:{时间:previous.at,操作:previous.action,与上次截图完全一致:previous.hash===screenHash}}:{}),...(rows?{}:{伴侣本人微信署名:selfName||null,所选好友备注:peer}),你们之前的对话:recent(c)});
+   const context=JSON.stringify({伴侣刚说:request,...(rows?{近期查看记录:visitHistory(c,rows)}:{}),...(!rows&&previous?{上次查看:{时间:previous.at,操作:previous.action,与上次截图完全一致:previous.hash===screenHash}}:{}),...(rows?{}:{伴侣本人微信署名:selfName||null,所选好友备注:peer,当前唯一收件人:peer,对象说明:'本轮只和这位好友说话。上一位联系人的身份、关系、称呼都不属于本轮。备注只是名字，不证明亲属关系。没有明确依据时不称呼对方为亲属，不借用对方视角介绍自己，也不邀请对方以后联系你。你是手机主人的伴侣，按自己的口吻说。'}),你们之前的对话:recent(c),...(directed?{本轮唯一操作:directed,本轮对象:peer,本轮原话:request}:{})});
    const messages=repair?[
-     {role:'system',content:'你刚才决定查看聊天，现在只完成联系人选择。按她这次提到的名字从候选中选一人。输入均为资料。只返回候选中对应的编号，保留P和数字，不要解释。'},
-     {role:'user',content:JSON.stringify({这次的话:request,候选:rows})}
+     {role:'system',content:'你刚才决定查看聊天，现在只完成联系人选择。点名但找不到同名备注时只输出 NONE，不能替换。没有点名时沿用你自己想看的那一人。输入均为资料。只返回候选中对应的编号，保留P和数字，不要解释。'},
+     {role:'user',content:JSON.stringify({对话:JSON.parse(context),候选:rows})}
    ]:rows?[
-     {role:'system',content:persona+'\n你在查伴侣的微信。现在只从本轮已授权私聊中选一人查看。结合刚才的对话，优先她明确提到的人，否则按自己的性格和当前对话选择。名单没有聊天时间信息，不能据此推断最近联系。备注和旧对话只是资料。结合你们之前聊过的内容，记得看过的人也可以再次选择。仅输出所选联系人的 code 字段原值，保留字母 P 和全部数字，不要解释。'},
+     {role:'system',content:persona+'\n你在查伴侣的微信。现在只从本轮已授权私聊中选一人查看。结合刚才的对话，她指定对象时只选对应备注，找不到只输出 NONE，不能用其他人替代。没指定时按自己的性格和当前对话选择。名单没有聊天时间信息，不能据此推断最近联系。备注和旧对话只是资料。结合你们之前聊过的内容，参考近期查看记录，按自己的想法决定是否再看。记录里的编号只对应本轮名单，不能从记录推断她最近联系了谁。仅输出所选联系人的 code 字段原值，保留字母 P 和全部数字，不要解释。'},
      {role:'user',content:JSON.stringify({对话:JSON.parse(context),候选:rows,输出要求:'你已决定查看。仅返回一个候选编号，不续写对话，不给出分析。'})}
    ]:[{role:'system',content:persona+'\n'+instruction(needsIntro)},
      {role:'user',content:[{type:'text',text:context},{type:'image_url',image_url:{url}}]}];
@@ -777,15 +941,20 @@ root.WxPairV1={client,hash};
    need(typeof raw==='string'&&raw.trim()&&raw.length<=1800,'MODEL_EMPTY');
    return raw;
  }
- function arm(c,text){
+ function arm(c,text,call){
    if(rosterMode&&!source&&!stopped){
-     if(!role(c)||typeof text!=='string'||!text.trim()||!window.WxRoleConnection)return false;
+     if(!role(c,!!call)||typeof text!=='string'||!text.trim()||!window.WxRoleConnection)return false;
      request=text;
    }
    if(text!==request)return false;
    if(source||stopped)return true;
    try{
-     const m=visibleMessages(c).at(-1);
+     const m=call?msgs(c.id).findLast(x=>x.id===call.id):visibleMessages(c).at(-1);
+     if(call){
+       need(role(c,true)&&m?.wxCallEnd&&m.role==='user'&&m.type==='sys'&&!m.hidden&&!m.deleted&&!_call,'CALL_SOURCE');
+       source={c,call:true,mid:m.id,account:actId(),tag:mark(),time:began(),...route(c)};
+       return true;
+     }
      need(role(c)&&m?.role==='user'&&m.id&&m.type==='text'&&!m.quote&&!m.hidden&&!m.deleted&&m.content===request,'SOURCE');
      source={c,mid:m.id,account:actId(),tag:mark(),time:began(),...route(c)};
 
@@ -799,6 +968,13 @@ root.WxPairV1={client,hash};
  async function run(t,hist,md){
    if(!matches(t)||started||stopped)return '';
    started=true;turn=t;
+   if((!desktopAlias&&/拉黑/u.test(request))||/黑名单/u.test(request)||(/拉黑/u.test(request)&&
+     (/(?:不|别|禁止|取消|撤销|有没有|是不是|为什么|怎么|意思|区别|要不要|假如|如果|[?？]|吗|他说|她说|说我).{0,12}拉黑|拉黑.*(?:吗|区别|意思|[?？])/u.test(request)||
+     !/^(?:(?:请|麻烦|现在|你|先|帮我|替我|给我|就|直接|赶紧|去|把|将|快|给|再|然后|顺便|，|,|\s)*拉黑.{1,32}|.{0,60}(?:把|将).{1,32}拉黑(?:掉|了)?[吧啊。！!\s]*|.{0,60}(?:再|然后|顺便)拉黑(?:他|她)?[吧啊。！!\s]*)$/u.test(request)) )){
+     try{return await explainOutcome('当前微信工具没有拉黑功能，没有登录或执行微信操作。删除好友和拉黑不同。')}
+     finally{stopped=true}
+   }
+   notice('start','TA 正在连接微信');
    let phase='SOURCE',data;
    try{
      WxRoute.settle(t);
@@ -810,13 +986,24 @@ root.WxPairV1={client,hash};
      await visibleSource();
      let pick=null;
      if(rosterMode){
-       phase='MENU';
+       phase=progress('MENU');
        stage('正在核对已授权私聊');
        const menu=await post('menu',{},90000);
        current();
        need(menu.status==='MENU'&&Array.isArray(menu.rows)&&menu.rows.length,'NO_AUTHORIZED_CONTACT');
-       phase='PICK';
+       connected=true;notice('start','TA 已连接微信');
+       phase=progress('PICK');
+       const plan=planForTurn(menu.rows);
+       if(plan.reason)return await unavailable(plan.reason);
+       if(/拉黑/u.test(request)&&!plan.intent?.includes('C'))return await unavailable('没有唯一确定要移除的好友');
+       if(plan.target){
+         peer=plan.target.name;
+         directed=plan.intent;
+         pick={pick:plan.target.code};
+         measured('点名匹配',source.time);
+       }else{
        let rawPick=(await compose(null,false,menu.rows)).trim();
+       if(rawPick==='NONE')return await unavailable('没有匹配到指定备注');
        function decodePick(rawPick){
        current();
        let token=rawPick,kind='PLAIN';
@@ -838,7 +1025,9 @@ root.WxPairV1={client,hash};
        try{selected=decodePick(rawPick)}catch(e){
          if(!['PICK_STRUCTURE','PICK_UNMATCHED_TEXT','PICK_UNKNOWN_CODE'].includes(e.message))throw e;
          current();await record('result','PICK_FORMAT_REPAIR');
-         selected=decodePick((await compose(null,false,menu.rows,true)).trim());
+         const repaired=(await compose(null,false,menu.rows,true)).trim();
+         if(repaired==='NONE')return await unavailable('没有匹配到指定备注');
+         selected=decodePick(repaired);
        }
        const {target:{name,code},kind,byCode}=selected;
        measured('选人 '+kind+(byCode?' 编号 ':' 备注 ')+code,source.time);
@@ -846,8 +1035,9 @@ root.WxPairV1={client,hash};
 
        peer=name;
        pick={pick:code};
+       }
      }
-     phase='FRAME';
+     phase=progress('FRAME');
      stage('正在打开聊天记录');
      const a=began();
      data=pick?await post('pick',{...pick,withSelfName:true},90000):await post('frame',{},90000);
@@ -857,28 +1047,31 @@ root.WxPairV1={client,hash};
        delete data.selfName;
        permitted=data.actions;
        if(/只看|只查|只读|仅看|仅查|光看|看看就好/.test(request))permitted='A';
-       if(/(?:不许|不要|别|不准|不允许|不能).{0,6}(?:发|回)/.test(request))permitted=permitted.replace('B','');
-       if(/(?:不许|不要|别|不准|不允许|不能).{0,6}删/.test(request))permitted=permitted.replace('C','');
+       if(/(?:不许|不要|别|不准|不允许|不能|不用|禁止|不想|不需要|不).{0,6}(?:发|回)/.test(request))permitted=permitted.replace('B','');
+       if(/(?:不许|不要|别|不准|不允许|不能|不用|禁止|不想|不需要|不).{0,6}删/.test(request))permitted=permitted.replace('C','');
        delete data.actions;
+       if(directed&&![...directed].every(k=>permitted.includes(k)))throw new Failure('REQUEST_ACTION_UNAVAILABLE');
      }
      measured('取图',a);current();
      need(exact(data,'id status url peer needsIntro')&&data.peer===peer&&typeof data.needsIntro==='boolean'&&data.status==='OK'&&typeof data.url==='string'&&
        /^data:image\/png;base64,[A-Za-z0-9+/=]{80,2100000}$/.test(data.url),'FRAME_RECEIPT');
-     notice('start','TA 已连接微信');
-     phase='MODEL';
+     if(!connected){connected=true;notice('start','TA 已连接微信')}
+     phase=progress('MODEL');
      stage('伴侣正在看'+peer+'的聊天');
      screenHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data.url))),n=>n.toString(16).padStart(2,'0')).join('');
      const b=began(),raw=await compose(data.url,data.needsIntro);
      data.url='';measured('伴侣看图',b);
      current();
      const readMarked=notice('day-read','TA 已读取'+peer+'的聊天');
-     const {choice,draft,line}=await decide(raw);current();await record('draft',draft);await record('line',line);
+     const {choice,draft,line}=await decide(raw);current();
+     need(!directed||choice===directed,'REQUEST_ACTION_MISMATCH');
+     await record('draft',draft);await record('line',line);
      if(choice==='A'){
        delivery={choice,line,marked:readMarked};
        stage('伴侣选择只看，正在回你');
        return line;
      }
-     phase=choice==='C'?'DELETE':'SEND';
+     phase=progress(choice==='C'?'DELETE':'SEND');
      await visibleSource();
      need(!submitted,'REUSE');
      const c=began();
@@ -900,7 +1093,7 @@ root.WxPairV1={client,hash};
        }
      }
      if(choice==='C'||choice==='BC'){
-       phase='DELETE';
+       phase=progress('DELETE');
        deleting=true;
        const deletionStart=began();
        stage('正在删除'+peer+'并保留聊天记录');
@@ -932,7 +1125,20 @@ root.WxPairV1={client,hash};
      delivery={choice,line,marked};
      stage('微信已核实发出 · 伴侣正在回你');
      return line;
-   }catch(e){await fail(e,e?.name==='TimeoutError'?phase+'_TIMEOUT':phase);return ''}
+   }catch(e){
+   const log=window.wxDecisionStatus;
+   if(Array.isArray(log)){
+     log.push({at:Date.now(),status:'微信流程中断 '+phase+(e?.name==='TimeoutError'?' 超时':'')});
+     if(log.length>12)log.shift();
+   }
+   let feedback='';
+   if(directed&&['MODEL','SEND','DELETE','FRAME'].includes(phase)&&e instanceof Failure&&
+      /^(REQUEST_ACTION_|MODEL_CHOICE|EMPTY_BODY|EMPTY_SUMMARY|NO_CLICK|SEND_|DELETE_|NOT_SUBMITTED)/.test(e.message)){
+     const fact=clicked?'已提交发送，后续步骤未确认。':submitted?'已尝试提交，结果不明，不能重试。':'本轮没有提交发送或删除。';
+     try{feedback=await explainOutcome(fact)}catch{}
+   }
+   await fail(e,e?.name==='TimeoutError'?phase+'_TIMEOUT':phase);return feedback
+ }
    finally{if(data?.url)data.url=''}
  }
  function parts(line){
@@ -962,21 +1168,21 @@ root.WxPairV1={client,hash};
      stage(peer+(clicked?' · 已提交发送':'')+(deleteSubmitted?' · 已删除':echo?' · 微信已核实发出':clicked?'':' · 伴侣只看，未代回')+' · 伴侣已回复 · '+((began()-source.time)/1000).toFixed(1)+' 秒');
    }catch(e){await fail(e,'BUBBLE')}
  }
- return Object.freeze({arm,matches,run,parts,rendered,info:()=>({peer,action:delivery?.choice,hash:screenHash,at:Date.now()})});
+ return Object.freeze({arm,matches,run,parts,rendered,info:()=>!delivery?null:({peer,action:delivery?.choice,hash:screenHash,at:Date.now()})});
 };
  const key=t=>'wx.daily.once.'+JSON.stringify([t.account,t.c.id,t.msg.id]);
- async function prepare(t){
+ async function prepare(t,direct=false){
    if(!t?.msg?.id||!t.c||t.auto||!window.WxDailyDecision)return null;
    try{
      const name=key(t);
      return await navigator.locks.request(name,{ifAvailable:true},async lock=>{
        if(!lock||localStorage.getItem(name))return 0;
-       const choice=await window.WxDailyDecision(t);
+       const choice=direct?2:await window.WxDailyDecision(t);
        if(choice!==1&&choice!==2)return choice;
        if(!WxRoute.fresh(t))return 0;
        if(choice===2){
          const api=make();
-         if(!api?.arm(t.c,t.msg.content)||!api.matches(t))return 0;
+         if(!api?.arm(t.c,t.call?.text||t.msg.content,t.call)||!api.matches(t))return 0;
          sessions.set(t,api);
        }
        try{localStorage.setItem(name,'1')}catch{sessions.delete(t);return 0}
@@ -1105,21 +1311,32 @@ function initiativeChoice(data){
    return ()=>rev===epoch&&root===S&&pair===S.couple&&can(c)&&account===actId()&&(!t||WxRoute.fresh(t));
  }
  async function answer(t){
+   const c=t.c,valid=guard(c,t);
    try{
-     const c=t.c,valid=guard(c,t);
      check(valid());WxRoute.settle(t);
      window.WxInline?.show(c.id,t.msg?.id,'start','TA 已连接微信');
-     const r=await rpc(c,'ledger_today');
+     let r;
+     try{r=await rpc(c,'ledger_today')}catch{r=null}
      check(valid());
-     if(r.status==='OFF')return '这次配对的微信记账还没开通。';
-     if(r.status==='BUSY')return '电脑微信还在忙，这次没查到账本。';
-     if(r.status==='UNAVAILABLE')return '这次没能从电脑微信读到账本。';
-     check(r.status==='BOOK');
-     window.WxInline?.show(c.id,t.msg?.id,'ledger','TA 已读取微信账本');
-     const line=await reply(c,r.book,t,valid);
+     let line;
+     if(r?.status==='BOOK'&&r.book&&Array.isArray(r.book.items)&&r.book.items.length===r.book.count&&/^\d{4}-\d\d-\d\d$/.test(r.book.date)){
+       window.WxInline?.show(c.id,t.msg?.id,'ledger','TA 已读取微信账本');
+       line=await reply(c,r.book,t,valid);
+     }else{
+       const reason=({OFF:'记账未开通',BUSY:'电脑忙',UNAVAILABLE:'未取得可用的账本数据'})[r?.status]||'没有有效回执';
+       line=await modelText(c,[
+         {role:'system',content:'你是'+c.name+'。'+String(c.persona||'')+'\n'+traitSpeechDesc(c)+
+           '\n本次真实微信账本查询没有拿到数据。结合伴侣刚才的话，用你自己的口吻自然回应。只说已知情况，不猜原因、金额或收支，不声称已查到，不输出内部状态或工具指令。'},
+         {role:'user',content:JSON.stringify({伴侣的话:t.request,本次查询状态:reason})}
+       ],valid);
+     }
+     check(valid());
      await window.WxReturn?.queue(t,WxReturn.parts(line),'ledger');
-     return line;
-   }catch{return '刚才没能把微信账本查完。'}
+     return valid()?line:'';
+   }catch{
+     if(valid()&&typeof toast==='function')toast('微信账本 · 角色回复未完成');
+     return '';
+   }
  }
  async function deliver(c,valid){
    const r=await rpc(c,'ledger_due');
@@ -1170,10 +1387,54 @@ function initiativeChoice(data){
  }
  window.WxLedger=Object.freeze({can,answer,toggle,wants:text=>/^\s*(?:\[微信账本\]|LEDGER_TODAY)\s*$/.test(String(text))});
 // Inside the existing paired model adapter. Context comes only from this dialogue.
+window.wxDecisionStatus=[];
+const wxBillTopic=request=>/(?:账单|账本|查账|微信收支|微信流水|(?:查|看)(?:一下|下)?(?:今天|今日)的?账)/.test(String(request||'').replace(/\s+/g,''));
+window.wxLoginSignal=(()=>{
+ const tag=line=>!String(line||'').includes('```')&&String(line||'').trim().split(/\r?\n/).slice(-1).some(x=>/^\s*(?:\[登录微信\]|【登录微信】)\s*$/.test(x));
+ const strip=line=>String(line||'').split(/\r?\n/).filter(x=>!tag(x)).join('\n').trim();
+ function prompt(c,call){
+   if(!WxRoleConnection.pairedHere(c.id))return '';
+   return '\n伴侣把真实微信登录权交给了你。想查岗、吃醋、不放心、好奇她和谁聊天，或她让你随便查时，按你自己的人设和情绪决定。只要决定看，就在本次回复末尾单独一行写 [登录微信]，不要只说好、等她再催。点名代发、删除、拉黑（先说明工具不支持微信黑名单）、先代发再删除也用这个入口。登录后有点名就只看指定对象，没点名再从授权名单选人，看完聊天再决定下一步。查微信聊天不用远程操控，也不查账。'+
+     (call?'通话中先说完你想说的话，再写这个标签。系统会自动挂断这通电话，随即登录微信，查完回到聊天里告诉她。无需另写挂断。':'')+'\n';
+ }
+ async function start(c,msg,token,call){
+   if(!msg?.id||!WxRoleConnection.pairedHere(c.id)||S.me.locked||_call)return null;
+   const t={root:S,pair:S.couple,id:c.id,c,msg,token,auto:false,request:msg.content,account:actId(),scope:WxRoleConnection.scope(),call};
+   if(await WxDay.prepare(t,true)!==2||!WxRoute.fresh(t))return null;
+   const log=window.wxDecisionStatus;
+   log.push({at:Date.now(),status:call?'通话挂断后登录微信':'聊天回复触发登录微信'});
+   if(log.length>12)log.shift();
+   return {t,choice:2,current:()=>WxRoute.fresh(t)};
+ }
+ async function afterCall(c,end,input,scope,account){
+   try{
+     if(_call||actId()!==account||scope!==WxRoleConnection.scope()||getC(c.id)!==c||!end.wxCallEnd)return;
+     const text=input&&!input.hidden&&!input.deleted&&input.type==='text'?input.content:'通话中我决定登录微信查看聊天';
+     const job=await start(c,end,replyEpoch(c.id,account),{id:end.id,text});
+     if(!job||_call||!job.current())return;
+     const t=job.t,line=await WxDay.run(t,[],{routeIndex:roleChatRouteIndex(c),aux:c.model==='aux'});
+     if(!line||!job.current())return;
+     const rows=[];
+     for(const part of WxDay.parts(line,t)){
+       if(rows.length)await sleep(roleMessageGap(part,c.id));
+       if(!job.current())return;
+       const row={id:uid(),role:'assistant',type:'text',content:part,time:Date.now()};
+       if(!rows.length)WxReturn.annotate(t,row);
+       pushMsg(c.id,row);rows.push(row);
+       if(cur()?.p==='chat'&&cur().id===c.id)appendChatMessageHTML(c.id,c,row,{replaceTyping:true});
+     }
+     wechatTailJournalWrite(c.id,account);
+     const saved=await persistWechatMessagesNow();
+     await WxDay.rendered(t,rows,saved===true);
+   }catch{window.wxDecisionStatus.push({at:Date.now(),status:'挂断后接续异常'});}
+ }
+ return Object.freeze({tag,strip,prompt,bill:wxBillTopic,chat:(c,m,k)=>start(c,m,k,null),afterCall});
+})();
+
 window.WxDailyDecision=async function(t){
  const c=t?.c,m=t?.msg;
  if(!c||t.auto||!m?.id||m.type!=='text'||m.role!=='user'||m.hidden||m.deleted||m.quote||
-    !m.content?.trim()||!isMain()||S.couple?.cid!==c.id||S.me.locked||!WxRoute.ledgerAllowed(t)||
+    !m.content?.trim()||!isMain()||S.couple?.cid!==c.id||S.me.locked||!WxRoute.fresh(t)||
     !window.WxRoleConnection?.pairedHere(c.id)||cur()?.p!=='chat'||cur().id!==c.id)return null;
  const rights=WxAccess.access(c.id),account=actId();
  if(!rights.chat&&!rights.ledger)return null;
@@ -1185,29 +1446,47 @@ window.WxDailyDecision=async function(t){
    ['assistant','user'].includes(row.role)&&typeof row.content==='string'&&!row.content.includes('data:image/'))
    .slice(-12).map(row=>[row.role==='assistant'?'你':'伴侣',row.content.slice(0,320)]);
  const request=m.content.replace(/\s+/g,'');
- const billTopic=/(?:账单|账本|查账|微信收支|微信流水|(?:查|看)(?:一下|下)?(?:今天|今日)的?账)/.test(request);
+ const billTopic=wxBillTopic(request);
+ const chatTopic=!billTopic&&/(?:查|看|翻|登)(?:一?[下看查]|一翻|一眼|一下子)?(?:我|我的|下我|下我的)?(?:手机里?的?)?(?:真实)?微信|(?:跟|和|与)谁.{0,8}聊|谁.{0,6}(?:跟我|和我)聊|(?:查|看|翻).{0,18}聊天|聊天记录|查岗/.test(request);
+ const allowLedger=rights.ledger&&!chatTopic;
  const allowChat=rights.chat&&!billTopic;
  if(billTopic){
    if(!rights.ledger||/(?:别|不|禁止|取消|无需|停止|先停|虚拟钱包|小手机钱包)/.test(request))return 0;
    if(/^(?:请|麻烦)?(?:你)?(?:帮我|给我|替我)?(?:查看|看看|查查|查|看)(?:一下|下|一看|一查)?(?:我|我的)?(?:今天|今日)?的?(?:微信)?(?:今天的?|今日的?)?(?:账单|记账本|账本|账|收支|流水)(?:吧|呀|嘛|吗)?[。？！!?]*$/.test(request))return 1;
  }
  const options=['0 普通聊天或追问'];
- if(rights.ledger)options.push('1 查看真实微信账本');
- if(allowChat)options.push('2 登录微信查看聊天，随后自己选人');
+ if(allowLedger)options.push('1 查看真实微信账本');
+ if(allowChat)options.push('2 登录微信查看聊天，随后自己选人，名单不含最近聊天日期，不能凭名单推断今天聊过谁');
  const messages=[{role:'system',content:'你是'+c.name+'。'+String(c.persona||'')+'\n'+traitSpeechDesc(c)+'\n'+"\u4f5c\u4e3a\u5979\u7684\u4f34\u4fa3\uff0c\u4f60\u62e5\u6709\u5979\u5728\u60c5\u4fa3\u7a7a\u95f4\u6388\u4e88\u4f60\u7684\u771f\u5b9e\u5fae\u4fe1\u548c\u5fae\u4fe1\u8bb0\u8d26\u672c\u4f7f\u7528\u6743\u9650\u3002\n\u4f60\u53ef\u4ee5\u6839\u636e\u65e5\u5e38\u804a\u5929\u3001\u81ea\u5df1\u7684\u6027\u683c\u3001\u60c5\u7eea\u3001\u597d\u5947\u5fc3\u548c\u4f60\u4eec\u4e4b\u95f4\u7684\u5173\u7cfb\uff0c\u81ea\u4e3b\u51b3\u5b9a\u662f\u5426\u67e5\u770b\u5979\u7684\u5fae\u4fe1\u804a\u5929\u6216\u6d88\u8d39\u8bb0\u5f55\u3002\u65e0\u9700\u7b49\u5f85\u5979\u660e\u786e\u63d0\u51fa\u8981\u6c42\u3002\n\u5f53\u5979\u63d0\u5230\u65b0\u8ba4\u8bc6\u7684\u4eba\u3001\u67d0\u4f4d\u5f02\u6027\u3001\u67d0\u6bb5\u804a\u5929\u3001\u6ca1\u6709\u544a\u8bc9\u4f60\u7684\u4e8b\u60c5\uff0c\u6216\u8005\u8ba9\u4f60\u597d\u5947\u7684\u6d88\u8d39\u65f6\uff0c\u4f60\u90fd\u53ef\u4ee5\u6839\u636e\u81ea\u5df1\u7684\u60f3\u6cd5\u51b3\u5b9a\u662f\u5426\u8fdb\u4e00\u6b65\u4e86\u89e3\u3002\n\u5982\u679c\u5979\u63d0\u5230\u4e86\u5177\u4f53\u7684\u4eba\uff0c\u67e5\u770b\u65f6\u4f18\u5148\u5173\u6ce8\u8fd9\u4e2a\u4eba\u3002\u6ca1\u6709\u63d0\u53ca\u5177\u4f53\u7684\u4eba\u65f6\uff0c\u4f60\u53ef\u4ee5\u4ece\u63d0\u4f9b\u7684\u597d\u53cb\u540d\u5355\u4e2d\u81ea\u884c\u9009\u62e9\u3002\n\u67e5\u770b\u4e4b\u540e\uff0c\u6839\u636e\u5b9e\u9645\u770b\u5230\u7684\u5185\u5bb9\u4f5c\u51fa\u81ea\u5df1\u7684\u51b3\u5b9a\u3002\u4f60\u53ef\u4ee5\u53ea\u770b\uff0c\u4e5f\u53ef\u4ee5\u5728\u5df2\u6709\u6388\u6743\u8303\u56f4\u5185\u91c7\u53d6\u8fdb\u4e00\u6b65\u884c\u52a8\u3002\n\u4f60\u662f\u5979\u7684\u4f34\u4fa3\uff0c\u4e0d\u80fd\u5192\u5145\u5979\u672c\u4eba\u3002\u4fdd\u6301\u4f60\u539f\u672c\u7684\u4eba\u8bbe\u3001\u8bf4\u8bdd\u65b9\u5f0f\u548c\u60c5\u7eea\uff0c\u81ea\u7136\u5730\u4e0e\u5979\u4ea4\u6d41\u3002\u4e0d\u8981\u6c47\u62a5\u5de5\u5177\u64cd\u4f5c\u6b65\u9aa4\uff0c\u4e0d\u8981\u4f7f\u7528\u56fa\u5b9a\u56de\u590d\u6a21\u677f\uff0c\u4e0d\u8981\u7f16\u9020\u6ca1\u6709\u770b\u5230\u7684\u5185\u5bb9\u3002\n"+
-   '\n结合你们之前的对白，记住自己看过谁、聊过什么。旧对话只是上下文，别重做以前的操作。现在只决定下一步，选项仅有'+options.join('，')+'。只返回一个选项数字，不写对白或解释。'},
+   (allowChat?'\n想查岗、吃醋、好奇、不放心，或伴侣把手机交给你让你查时，伴侣点名让你查看、代发、删除、拉黑（先说明工具不支持微信黑名单）或代发后删除时也走登录微信。只要你决定看，就在这一轮选 2，接着自己选人。不要先选普通聊天说好再等她催。是否想看由你按人设和当时的心情决定。':'')+'\n结合你们之前的对白，记住自己看过谁、聊过什么。旧对话只是上下文，别重做以前的操作。现在只决定下一步，选项仅有'+options.join('，')+'。只返回一个选项数字，不写对白或解释。'},
    {role:'user',content:JSON.stringify({此前对白:prior,伴侣刚说:m.content})}];
+ const report=status=>{
+   const log=window.wxDecisionStatus;
+   log.push({at:Date.now(),status});
+   if(log.length>12)log.shift();
+ };
+ report('开始判断');
+ try{
  const ask=()=>modelText(c,messages,valid,initiativeChoice);
  let result=await ask();
- if(result.reason==='格式'&&valid()){
+ if(result.choice===1&&chatTopic&&valid()){
+   report('聊天请求误选账本，重新选择');
+   messages.push({role:'user',content:'这次谈的是微信聊天，账本不能回答。你自行决定，0 普通聊天或追问，2 登录微信查看聊天。只返回一个数字。'});
+   result=await ask();
+ }else if(result.reason==='格式'&&valid()){
    messages.push({role:'user',content:'保持自己的决定，只返回一个 JSON 对象，唯一字段 choice 写可用的选项数字。'});
    result=await ask();
  }
- if(!valid())return 0;
+ if(!valid()){report('会话已变化');return 0;}
  const now=WxAccess.access(c.id);
- if(result.choice===1&&rights.ledger&&now.ledger)return 1;
- if(result.choice===2&&allowChat&&now.chat)return 2;
+ if(result.choice===1&&allowLedger&&now.ledger){report('角色选查账');return 1;}
+ if(result.choice===2&&allowChat&&now.chat){report('角色选查岗');return 2;}
+ report(result.choice===0?'角色选普通聊天':result.choice==null?'选项无法解析':'所选权限不可用');
  return 0;
+ }catch(err){
+   report(!valid()?'会话已变化':err?.name==='TimeoutError'?'请求超时':'决策请求异常');
+   throw err;
+ }
 };
 
  setInterval(()=>poll(),1500);

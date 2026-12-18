@@ -74,6 +74,48 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     seen.push('model');
     return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
    };
+   const auth=S.couple.wxLoginAuth,paired=WxRoleConnection.pairedHere;
+   S.couple.wxLoginAuth=true;
+   const queuedLogin=()=>{
+    const old=window.setTimeout;let queued=false;
+    try{
+     window.setTimeout=(fn,ms,...args)=>{if(String(fn).includes('wxDoLogin')){queued=true;return 0}return old(fn,ms,...args)};
+     const clean=applyControlTags('好呀。\n[登录微信]',role,testId,'','要不要查查我的微信');
+     if(clean.includes('登录微信'))throw Error('tag leaked');
+     return queued;
+    }finally{window.setTimeout=old}
+   };
+   const virtualQueued=queuedLogin();
+   WxRoleConnection.pairedHere=()=>false;
+   if(!queuedLogin())throw Error('virtual login unavailable after unlink');
+   WxRoleConnection.pairedHere=paired;
+   const offer='要不要查查我的微信？';
+   const ask=async (content,choice=2)=>{
+    S.messages[accountMessageKey(testId,actId())]=[];
+    const msg={role:'user',type:'text',content,time:Date.now(),id:uid()};
+    pushMsg(testId,msg);openChat(testId);choices.length=0;choices.push(...[choice].flat().map(String));
+    return window.WxDailyDecision({root:S,pair:S.couple,id:testId,c:role,msg,auto:false,request:content,account:actId(),scope:'fixture'});
+   };
+   const picked=await ask(offer);
+   if(await ask('给你查我的微信')!==2)throw Error('second offer missed');
+   if(virtualQueued||picked!==2)throw Error('virtualQueued='+virtualQueued+' realChoice='+picked);
+   for(const text of [offer,'给你查我的微信','查一下妹妹的聊天','别查微信','你要不要查查我的微信？算了，别查','不许查微信']){
+     for(const choice of [0,2]){
+       seen.length=0;
+       if(await ask(text,choice)!==choice||seen.filter(x=>x==='model').length!==1)throw Error('role choice overridden '+text);
+      if(window.wxDecisionStatus.at(-1).status!==(choice?'角色选查岗':'角色选普通聊天'))throw Error('incorrect status');
+     }
+   }
+   for(const text of ['查我的微信','查我今天跟谁聊了天','你看看我今天和谁聊过','给你查我的微信','查一下妹妹的聊天']){
+     if(await ask(text,[1,1])!==0)throw Error('wrong ledger '+text);
+     if(await ask(text,[1,2])!==2)throw Error('wrong correction '+text);
+     if(await ask(text,[1,0])!==0)throw Error('forced chat '+text);
+     if(await ask(text,2)!==2)throw Error('missed chat '+text);
+   }
+   if(await ask('今天买了个好东西',1)!==1)throw Error('proactive ledger disabled');
+   wxDoLogin(testId);
+   if(wxLoginActive())throw Error('stale virtual login');
+   S.couple.wxLoginAuth=auth;
    const decision=window.WxDailyDecision;
    const allowed=WxRoleConnection.ledger;
    for(const [content,on,expected] of [['查看账单',true,1],['查看微信账单',true,1],['微信账单',true,0],['别看微信账单',true,0],['查看微信账单',false,0],['虚拟钱包的账单',true,0]]){
@@ -92,7 +134,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
     if(action==='ledger')choices.push('账本查看完成啦。\n今天的收支都在这里。');
     else if(format){
       const line='这次查看完成啦。',draft='我是她的伴侣。';
-      choices.push('2','P01');
+      choices.push('2');if(format!=='object')choices.push('P01');
       if(format==='object')choices.push(JSON.stringify({选择:'a',回复:line}));
       if(format==='labels')choices.push('选择：B\n代发：'+draft+'\n回复：'+line);
       if(format==='short')choices.push('结果：\n```json\n["C","'+line+'"]\n```');
@@ -103,16 +145,65 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
       if(format==='ambiguous')choices.push('["A","","只看"] ["C","","删除"]');
     }else choices.push('2','P01',JSON.stringify([action,action.includes('B')?'我是她的伴侣。':'','这次查看完成啦。']));
     S.messages[accountMessageKey(testId,actId())]=[];
-    pushMsg(testId,{role:'user',type:'text',content:action==='ledger'?'帮我查看微信账单':'手机给你，你自己看吧',time:Date.now(),id:uid()});
+    pushMsg(testId,{role:'user',type:'text',content:action==='ledger'?'帮我查看微信账单':action==='A'?(format==='object'?'查一下测试乙的聊天':format?'给你查我的微信':offer):'手机给你，你自己看吧',time:Date.now(),id:uid()});
     openChat(testId);await new Promise(r=>setTimeout(r,200));await aiReply(testId);
+    if(document.querySelector('#chatbg #typing')||document.querySelector('.wx-title-typing')?.getClientRects().length)throw Error('typing stuck '+(typeof action==='string'?action+' '+format:mode));
     if(action==='ledger'){
       const replies=msgs(testId).filter(m=>m.role==='assistant');
       if(replies.length!==2||replies[1].time-replies[0].time<1050)throw Error('wrong bubble pace '+JSON.stringify(replies.map(m=>m.time)));
       const lines=Array.from(document.querySelectorAll('#chatbg .wx-inline-status'));
       if(lines.map(x=>x.textContent.trim()).join('|')!=='TA 已连接微信|TA 已读取微信账本'||!lines[0].querySelector('img')||lines[1].querySelector('img'))throw Error('ledger notices '+lines.map(x=>x.textContent).join('|'));
     }
+    if(action==='stop'&&format==='ambiguous'){
+      const banner=document.querySelector('#toast'),errorText=banner.textContent;
+      if(!errorText.includes('未提交')||!banner.classList.contains('show'))throw Error('missing WeChat error');
+      await new Promise(resolve=>setTimeout(resolve,4600));
+      if(banner.textContent!==errorText||!banner.classList.contains('show'))throw Error('WeChat error disappeared early');
+      await new Promise(resolve=>setTimeout(resolve,800));
+      if(banner.textContent===errorText&&banner.classList.contains('show'))throw Error('WeChat error did not close');
+    }
     out.push({action,format,seen:[...seen],result:msgs(testId).filter(m=>m.role==='assistant').map(m=>m.content).join('').slice(0,55)});
    }
+   for(const mode of ['OFF','BUSY','UNAVAILABLE','transport','modelDown','stale']){
+    seen.length=0;choices.length=0;
+    const unique='role-'+crypto.randomUUID();
+    const originalRequest=WxRoleConnection.request;
+    WxRoleConnection.request=async(cid,task)=>{
+     if(task.op!=='ledger_today')return originalRequest(cid,task);
+     seen.push(task.op);
+     if(mode==='transport')throw Error('fixture');
+     if(mode==='stale')WxLedger.toggle(false);
+     return {id:task.id,status:mode==='modelDown'?'UNAVAILABLE':mode};
+    };
+    choices.push(mode==='modelDown'?'':unique);
+    S.messages[accountMessageKey(testId,actId())]=[];
+    pushMsg(testId,{role:'user',type:'text',content:'帮我查看微信账单',time:Date.now(),id:uid()});
+    openChat(testId);await new Promise(r=>setTimeout(r,200));await aiReply(testId);
+    if(document.querySelector('#chatbg #typing')||document.querySelector('.wx-title-typing')?.getClientRects().length)throw Error('typing stuck '+(typeof action==='string'?action+' '+format:mode));
+    const got=msgs(testId).filter(m=>m.role==='assistant').map(m=>m.content);
+    const silent=mode==='stale'||mode==='modelDown';
+    if(JSON.stringify(got)!==JSON.stringify(silent?[]:[unique]))throw Error('non-model ledger bubble '+mode);
+    const calls=seen.filter(x=>x!=='ledger_due'&&x!=='ledger_pause').join(',');
+    if(calls!==(mode==='stale'?'ledger_today':'ledger_today,model'))throw Error('unexpected requests '+mode+' '+calls);
+    if(document.querySelector('#chatbg .wx-inline-status')?.parentElement?.textContent.includes('TA 已读取微信账本'))throw Error('false ledger success');
+    WxRoleConnection.request=originalRequest;
+   }
+   const savedReq=WxRoleConnection.request;
+   let beforeMenu=false;
+   WxRoleConnection.request=async(cid,task)=>{
+     if(task.op==='menu'){
+       beforeMenu=document.querySelector('#chatbg .wx-inline-status')?.textContent==='TA 正在连接微信';
+       return {id:task.id,status:'STOP'};
+     }
+     return savedReq(cid,task);
+   };
+   S.messages[accountMessageKey(testId,actId())]=[];
+   pushMsg(testId,{role:'user',type:'text',content:'查我的微信',time:Date.now(),id:uid()});
+   choices.length=0;choices.push('2');openChat(testId);await new Promise(r=>setTimeout(r,200));await aiReply(testId);
+   const panel=document.createElement('div');WxCheckHistory.render(panel,'fixture');
+   const marks=[...document.querySelectorAll('#chatbg .wx-inline-status')].map(x=>x.textContent);
+   if(!beforeMenu||marks.length!==1||!marks[0].includes('未能获取好友名单')||!panel.textContent.includes('MENU_STOP'))throw Error('missing early status/history '+JSON.stringify([beforeMenu,marks,panel.textContent]));
+   WxRoleConnection.request=savedReq;
    return out
   });
   console.log(JSON.stringify({privateApp,result,errors}));
@@ -122,7 +213,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
      assert.deepEqual(r.seen.filter(x=>x!=='ledger_due'),['model','menu','model','pick','model',...(r.format==='ambiguous'?[]:['model']),'fail']);
      continue;
    }
-   const expected=r.action==='ledger'?['ledger_today','model']:['model','menu','model','pick','model',...(r.format==='repair'?['model']:[]),...(r.action.includes('B')?['send']:[]),...(r.action.includes('C')?['delete','delete_saved']:[r.action==='A'?'read_saved':'saved'])];
+   const expected=r.action==='ledger'?['ledger_today','model']:['model','menu',...(r.format==='object'?[]:['model']),'pick','model',...(r.format==='repair'?['model']:[]),...(r.action.includes('B')?['send']:[]),...(r.action.includes('C')?['delete','delete_saved']:[r.action==='A'?'read_saved':'saved'])];
    assert.deepEqual(r.seen.filter(x=>x!=='ledger_due'),expected);
    assert.ok(r.result.includes('查看完成'));
   }

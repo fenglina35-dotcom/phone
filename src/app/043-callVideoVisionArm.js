@@ -155,13 +155,14 @@ function callEndedReactionContext(c,id,sess,dir,endedBy,kindTxt,dur){const rows=
 function hangupCall(byAI,reason){if(!_call)return;roleSongStopCall('call-ended');endCallTimers();audioRouteReset(false);blip(300,.3);hideCallBanner();const id=_call.id;const kindTxt=_call.kind==='video'?'视频通话':'语音通话';const _sess=_call.session;const _aid=_call.accountId||actId();const _kind=_call.kind;const _dir=_call.dir||(_call.state==='incoming'?'incoming':'outgoing');const _susEvent=_call._suspicionEvent||'';
   const dur=_call.start?Math.floor((Date.now()-_call.start)/1000):0;
   /* HANGUP_REMARK_NAME_V1（2026-11-02 她要求）：通话结束提示里写她给角色的备注名，例如「先生主动挂断」，不写「角色」 */const _endWho=(getC(id)&&(getC(id).remark||getC(id).name))||'角色',endText=byAI?(reason==='wxlogin'?_endWho+'为了登录你的微信主动挂断':reason==='remotecontrol'?_endWho+'为了申请远程操控主动挂断':_endWho+'主动挂断'):'你主动挂断';
-  msgs(id).push({role:'user',type:'sys',content:'通话结束 · '+endText+' · '+kindTxt+'时长 '+Math.floor(dur/60)+':'+(dur%60).toString().padStart(2,'0'),time:Date.now(),id:uid()});save();
+  const wxEnd={role:'user',type:'sys',content:'通话结束 · '+endText+' · '+kindTxt+'时长 '+Math.floor(dur/60)+':'+(dur%60).toString().padStart(2,'0'),time:Date.now(),id:uid()};if(reason==='wxlogin')wxEnd.wxCallEnd=true;msgs(id).push(wxEnd);save();
   _call=null;_callBusy=false;_callPend=null;_callVisionPend=[];_callStatePend=null;_callStateEpoch++;callClearPersist(_sess);renderCall();if(cur().p==='chat')render();
   roleServerPushCallEnded(id);
   summarizeCall(id,kindTxt,_sess,_aid);
   const c=getC(id);const durTxt=Math.floor(dur/60)+'分'+(dur%60)+'秒';const dirTxt=_dir==='incoming'?'这通电话最初是你主动打给'+S.me.name+'的。':'这通电话最初是'+S.me.name+'主动打给你的。';const eventContext=callEndedReactionContext(c,id,_sess,_dir,byAI?'role':'user',kindTxt,dur);
   if(c)phAddRecent(phRoleNumber(c),_dir==='incoming'?'in':'out','ok',_kind,dur);
   if(c){c._lastCallEnded={ts:Date.now(),kind:_kind,dir:_dir,byAI:!!byAI,endedBy:byAI?'role':'user',reason:reason||'',dur};save();}
+  if(reason==='wxlogin')return wxEnd;
   if(c&&!c.blocked&&reason!=='wxlogin'&&reason!=='remotecontrol'){
     c._cbTries=0;save();
     scheduleFeatureReply(id,wechatNaturalCallEventNote(eventContext),byAI?2500:1800,null,_aid);
@@ -526,7 +527,8 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     cf+=callSpyRecentPrompt(c.id)+lifeNoteModelPrompt(c);
     /* 共同生活语音模式：生成提示时这一段先不算进微信/电话跨渠道记录（会被标成“视频通话”），它已经在共同生活历史里 */const _cvRestore=(_call.cohab&&typeof CohabVoice!=='undefined'&&CohabVoice.hideSession)?CohabVoice.hideSession(c,sess):null;
     cf+=roleSongPrompt(c,_luc&&msgToText(_luc),'call',_roleSongPlan);
-    const _callQuery=(sysNote||'')+'\n'+hist.slice(-6).map(x=>x.content||'').join('\n'),_callMemory=selectRelevantMemory(c,_callQuery,5),sys=(_call.cohab&&typeof CohabVoice!=='undefined')?CohabVoice.system(c,_callQuery)+cf:buildSystem(c,{natural:wechatNaturalOn(),query:_callQuery,selectiveMemory:true,memoryItems:_callMemory.items})+memoryRetrievalPrompt(c,_callMemory)+cf;
+    const _callQuery=(sysNote||'')+'\n'+hist.slice(-6).map(x=>x.content||'').join('\n'),_callMemory=selectRelevantMemory(c,_callQuery,5),sys=((_call.cohab&&typeof CohabVoice!=='undefined')?CohabVoice.system(c,_callQuery)+cf:buildSystem(c,{natural:wechatNaturalOn(),query:_callQuery,selectiveMemory:true,memoryItems:_callMemory.items})+memoryRetrievalPrompt(c,_callMemory)+cf)+(!_videoVision&&!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion&&!_call.cohab?window.wxLoginSignal?.prompt(c,true)||'':'');
+    const _wxCallScope=window.WxRoleConnection?.pairedHere(c.id)?WxRoleConnection.scope():null;
     const _md=Object.assign({diagnosticRoleId:c.id,diagnosticChannel:'call',callDiagnosticTurn:_callDiag,roleReplyLanguageGuard:true,...(_call&&_call.cohab&&typeof cohabVoiceModelOpt==='function'?cohabVoiceModelOpt(c):{routeIndex:roleChatRouteIndex(c),aux:c.model==='aux'}),complete:true,max:callReplyBudget(c),unfilteredOutput:_rawOutput},_callOpts),_videoVisionTurn=sysNote||('[视频通话当前画面]\n'+_videoVisionScene);let _activeCallMd=_md;const _callChat=(messages,routeMd)=>{const rows=messages.slice();if(_videoVisionAutomatic){const last=rows[rows.length-1];if(last&&last.role==='user')rows[rows.length-1]={role:'user',content:String(last.content||'')+'\n\n'+_videoVisionTurn};else rows.push({role:'user',content:_videoVisionTurn});}return Promise.resolve(callChatWithRetry(rows,routeMd||_activeCallMd,c)).then(t=>typeof t==='string'&&typeof roleStripReasoningBlocks==='function'?roleStripReasoningBlocks(t):t);};/* REASONING_TAGS_V2：通话（语音、视频）模型回的思考块不当台词 */
     const _ordinaryCallContinuity=!_videoVision&&!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion?roleReplyContinuityPin(c,Date.now(),_call.cohab?{channel:'cohab'}:undefined):'';
     const _initialCallMessages=_videoVisionAutomatic?[{role:'system',content:sys},{role:'system',content:personaPin(c)}]:[{role:'system',content:sys},...hist,{role:'system',content:personaPin(c)+_ordinaryCallContinuity+(_call.cohab||_videoVision||_screenShareEvent||_connectionEvent||_inspectionCompletion?'':roleGrudgeJailPin(c))}];if(_cvRestore)_cvRestore();
@@ -569,7 +571,10 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     content=(_videoVision||_screenShareEvent)?content:routePhoneInspectionTags(content,c,_luc&&msgToText(_luc));
     const _callSmartHomeDraft=content,_callSmartHomeFinal=await smartHomeRoleFinalize(content,c,(_luc&&msgToText(_luc))||'',prompt=>_rawOutput?Promise.resolve(content):_callChat([{role:'system',content:sys},...hist,{role:'assistant',content:_callSmartHomeDraft},{role:'user',content:prompt},{role:'system',content:personaPin(c)}]));if(!_call||_call.session!==sess)return;content=_rawOutput?smartHomeRoleStripTags(content):_callSmartHomeFinal.content;
     // 通话里他想登录微信或申请远控：先说完并挂断，确认电话结束后才继续（在标签被抹掉前先记下来）
-    const wantWxLogin=!!(S.couple&&S.couple.cid===_call.id&&S.couple.wxLoginAuth&&!wxLoginActive()&&/[\[【]\s*登录微信\s*[\]】]/.test(content));
+    const wantRealWx=!!(_wxCallScope&&!_videoVision&&!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion&&!_call.cohab&&
+      _call.session===sess&&!window.wxLoginSignal?.bill(_luc?._cs===sess?_luc.content:'')&&_wxCallScope===WxRoleConnection.scope()&&window.wxLoginSignal?.tag(content)&&WxRoleConnection.pairedHere(c.id));
+    if(wantRealWx)content=wxLoginSignal.strip(content);
+    const wantWxLogin=!!(S.couple&&S.couple.cid===_call.id&&S.couple.wxLoginAuth&&!wxRealLoginEnabled(_call.id)&&!wxLoginActive()&&/[\[【]\s*登录微信\s*[\]】]/.test(content));
     const wantRemoteControl=!!(remoteControlAllowed(_call.id)&&!remoteControlActive()&&/[\[【]\s*(?:申请)?远程操控(?:手机)?\s*[\]】]/.test(content));
     let screenShareReason='';content=content.replace(/[\[【]\s*请求屏幕共享\s*(?:[|｜:：]\s*([^\]】]*))?[\]】]/g,(mm,why)=>{if(screenShareAvailable()&&!screenShareReason)screenShareReason=String(why||'想看看你现在的屏幕').trim();return '';});
     content=content.replace(/[\[【]\s*(?:申请)?远程操控(?:手机)?\s*[\]】]/g,'');
@@ -657,7 +662,16 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     if(_callJailTags.length&&_call&&_call.session===sess&&!_callStateStale()){const spoken=msgs(c.id).filter(m=>!_callJailBefore.has(m.id)&&m.role==='assistant'&&m.type==='text'&&m._cs===sess).map(m=>m.content||'').join('\n');if(roleJailAnnounced(spoken,c)&&await persistWechatMessagesNow()){if(!_call||_call.session!==sess||_callStateStale())return;applyControlTags(_callJailTags.join('\n'),c,c.id,_statedPwd,'',spoken,true);}}
 //@@ end
     if(_screenShareResumeDecision&&_call&&_call.session===sess&&callScreenShareOn())callScreenAutonomyApply(_screenShareResumeDecision);
-    if((wantHang||wantWxLogin||wantRemoteControl)&&_call&&_call.session===sess)setTimeout(()=>{const cid=_call&&_call.id;if(_call&&_call.id===c.id)hangupCall(true,wantWxLogin?'wxlogin':wantRemoteControl?'remotecontrol':'');if(wantWxLogin)setTimeout(()=>{if(!wxLoginActive())wxDoLogin(cid||c.id);},1400);else if(wantRemoteControl)setTimeout(()=>{if(!(typeof _call!=='undefined'&&_call))remoteControlRequest(cid||c.id);},1400);},900);
+    if(wantRealWx){
+      const activeCall=_call,account=actId(),input=_luc?._cs===sess?_luc:null;
+      setTimeout(()=>{
+        if(!_call||_call!==activeCall||_call.session!==sess||_call.id!==c.id||actId()!==account||
+          _wxCallScope!==WxRoleConnection.scope()||!WxRoleConnection.pairedHere(c.id)||getC(c.id)!==c)return;
+        if(input&&msgs(c.id).findLast(x=>x.role==='user'&&x._cs===sess)?.id!==input.id)return;
+        const end=hangupCall(true,'wxlogin');
+        if(end&&!_call)void wxLoginSignal.afterCall(c,end,input,_wxCallScope,account);
+      },900);
+    }else if((wantHang||wantWxLogin||wantRemoteControl)&&_call&&_call.session===sess)setTimeout(()=>{const cid=_call&&_call.id;if(_call&&_call.id===c.id)hangupCall(true,wantWxLogin?'wxlogin':wantRemoteControl?'remotecontrol':'');if(wantWxLogin)setTimeout(()=>{if(!wxLoginActive())wxDoLogin(cid||c.id);},1400);else if(wantRemoteControl)setTimeout(()=>{if(!(typeof _call!=='undefined'&&_call))remoteControlRequest(cid||c.id);},1400);},900);
   }catch(e){if(_callDiag)_callDiag.state='失败';try{console.warn('callAI failed',e);}catch(_){}if(!_callStateStale()&&_call){_call.lastError={at:Date.now(),message:String(e&&e.message||e||'unknown').slice(0,160)};const systemText=String(e&&e.callSystemText||'').trim();if(_videoVision&&!systemText){_call.sub=null;updateCallSub();callVideoVisionStatus('failed');}else{if(_videoVision)callVideoVisionStatus('failed');_call.sub={who:systemText?'system':'them',text:systemText||callFailureText(e)};updateCallSub();}}}
   finally{_hfIgnoreUntil=Math.max(_hfIgnoreUntil,Date.now()+1500);if(fishQueue)fishQueue.close();if(_callDiag){if(_callDiag.state==='运行中')_callDiag.state=_call&&_call.session===sess?'已结束':'通话已中断';callDiagPersist();}if(hfAudioPaused)await callHFResumeAfterRoleAudio(sess);_callBusy=false;
     if(_inspectionCompletion||rolePhoneInspectionEpoch()!==_inspectionStartEpoch)_callPend=null;/* 查看期间排进来的普通通话轮次作废，不能在完成回复后再补播 */

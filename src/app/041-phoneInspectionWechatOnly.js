@@ -75,13 +75,13 @@ function applyControlTags(content,c,id,statedPwd,requestText,decisionText,announ
 //@@ web
   let diaryPwdChanged=false;content=content.replace(/[\[【]\s*改日记密码\s*(?:[\|｜:：]\s*([^\]】]{1,24}))?\s*[\]】]/g,(mm,nn)=>{const ok=roleDiaryPasswordApply(c,rolePhonePasswordDigits(nn||'')||'random');diaryPwdChanged=ok||diaryPwdChanged;roleInterceptDiagnosticAction(outcome,ok);return '';});const naturalDiaryPwd=roleDiaryPasswordIntent(content);if(naturalDiaryPwd)diaryPwdChanged=roleDiaryPasswordApply(c,naturalDiaryPwd)||diaryPwdChanged;
   let phonePwdChanged=false;content=content.replace(/[\[【]\s*改密码\s*(?:[\|｜:：]\s*([^\]】]{1,24}))?\s*[\]】]/g,(mm,nn)=>{const ok=rolePhonePasswordApply(c,rolePhonePasswordDigits(nn||'')||'random');phonePwdChanged=ok||phonePwdChanged;roleInterceptDiagnosticAction(outcome,ok);return '';});const naturalPhonePwd=rolePhonePasswordIntent(content);if(naturalPhonePwd)phonePwdChanged=rolePhonePasswordApply(c,naturalPhonePwd)||phonePwdChanged;
-  content=content.replace(/[\[【]\s*登录微信\s*[\]】]/g,()=>{const ok=!!(S.couple.wxLoginAuth&&!wxLoginActive()&&!rolePhoneInspectionLaneActive()&&!(typeof _call!=='undefined'&&_call));if(ok)setTimeout(()=>wxDoLogin(c.id),300);roleInterceptDiagnosticAction(outcome,ok);return '';});
+  content=content.replace(/[\[【]\s*登录微信\s*[\]】]/g,()=>{const ok=!!(S.couple.wxLoginAuth&&!wxRealLoginEnabled(c.id)&&!wxLoginActive()&&!rolePhoneInspectionLaneActive()&&!(typeof _call!=='undefined'&&_call));if(ok)setTimeout(()=>wxDoLogin(c.id),300);roleInterceptDiagnosticAction(outcome,ok);return '';});
   content=content.replace(/[\[【]\s*(?:申请)?远程操控(?:手机)?\s*[\]】]/g,()=>{const ok=!wxLoginActive()&&!remoteControlActive()&&!rolePhoneInspectionLaneActive()&&!(typeof _call!=='undefined'&&_call);if(ok)setTimeout(()=>remoteControlRequest(c.id),320);roleInterceptDiagnosticAction(outcome,ok);return '';});
   const _lockPlan=typeof lockUntilPrepare==='function'?lockUntilPrepare(content):null,_lockBefore=_lockPlan?lockUntilSnapshot():null;if(_lockPlan)content=_lockPlan.content;let allControlAction=companionRequestedAllControlAction(content,requestText);if(allControlAction==='unlock'&&unlockVeto('全部应用'))allControlAction='';const allLockAllowed=announcementSaved===true&&roleAllLockAnnounced(decisionText||content);if(allControlAction==='lock'&&!allLockAllowed){content=companionStripSupersededAllControlTags(content,'lock');allControlAction='';}let allControlChanged=false;if(allControlAction){allControlChanged=!!companionDispatchRoleAll(allControlAction,{actor:c.remark||c.name,announcementSaved,decisionText:decisionText||content});if(allControlChanged)content=companionStripSupersededAllControlTags(content,allControlAction);if(outcome)roleInterceptDiagnosticAction(outcome,allControlChanged);}
 //@@ private
   let diaryPwdChanged=false;content=content.replace(/[\[【]\s*改日记密码\s*(?:[\|｜:：]\s*([^\]】]{1,24}))?\s*[\]】]/g,(mm,nn)=>{diaryPwdChanged=roleDiaryPasswordApply(c,rolePhonePasswordDigits(nn||'')||'random')||diaryPwdChanged;return '';});const naturalDiaryPwd=roleDiaryPasswordIntent(content);if(naturalDiaryPwd)diaryPwdChanged=roleDiaryPasswordApply(c,naturalDiaryPwd)||diaryPwdChanged;
   let phonePwdChanged=false;content=content.replace(/[\[【]\s*改密码\s*(?:[\|｜:：]\s*([^\]】]{1,24}))?\s*[\]】]/g,(mm,nn)=>{phonePwdChanged=rolePhonePasswordApply(c,rolePhonePasswordDigits(nn||'')||'random')||phonePwdChanged;return '';});const naturalPhonePwd=rolePhonePasswordIntent(content);if(naturalPhonePwd)phonePwdChanged=rolePhonePasswordApply(c,naturalPhonePwd)||phonePwdChanged;
-  content=content.replace(/[\[【]\s*登录微信\s*[\]】]/g,()=>{if(S.couple.wxLoginAuth&&!wxLoginActive()&&!(typeof _call!=='undefined'&&_call))setTimeout(()=>wxDoLogin(c.id),300);return '';});
+  content=content.replace(/[\[【]\s*登录微信\s*[\]】]/g,()=>{if(S.couple.wxLoginAuth&&!wxRealLoginEnabled(c.id)&&!wxLoginActive()&&!(typeof _call!=='undefined'&&_call))setTimeout(()=>wxDoLogin(c.id),300);return '';});
   content=content.replace(/[\[【]\s*(?:申请)?远程操控(?:手机)?\s*[\]】]/g,()=>{if(!wxLoginActive()&&!remoteControlActive()&&!(typeof _call!=='undefined'&&_call))setTimeout(()=>remoteControlRequest(c.id),320);return '';});
   content=content.replace(/[\[【]\s*请求屏幕共享\s*(?:[|｜:：]\s*([^\]】]*))?[\]】]/g,(mm,why)=>{if(typeof ChatScreen!=='undefined'&&!(typeof _call!=='undefined'&&_call))setTimeout(()=>ChatScreen.ask(c.id,why),320);return '';});
   const _lockPlan=typeof lockUntilPrepare==='function'?lockUntilPrepare(content):null,_lockBefore=_lockPlan?lockUntilSnapshot():null;if(_lockPlan)content=_lockPlan.content;let allControlAction=companionRequestedAllControlAction(content,requestText);if(allControlAction==='unlock'&&unlockVeto('全部应用'))allControlAction='';const allLockAllowed=announcementSaved===true&&roleAllLockAnnounced(decisionText||content);if(allControlAction==='lock'&&!allLockAllowed){content=companionStripSupersededAllControlTags(content,'lock');allControlAction='';}let allControlChanged=false;if(allControlAction){allControlChanged=!!companionDispatchRoleAll(allControlAction,{actor:c.remark||c.name,announcementSaved,decisionText:decisionText||content});if(allControlChanged)content=companionStripSupersededAllControlTags(content,allControlAction);}
@@ -537,9 +537,12 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
 //@@ end
     _md.diagnosticFeatureKey='wechat';_repairMd.diagnosticFeatureKey='wechat';_md.reasoningCapture=_reasoningCapture;_repairMd.reasoningCapture=_reasoningCapture;
 //@@ web
-    const _wx=!note&&!_neteaseListenTurn&&!_roleSongPlan&&window.WxRoleConnection&&window.WxRoleConnection.pairedHere(id)?await window.wxPairedTurn(c,_lu,replyToken):null;
-    if(_wx){
-           if(!await replyHandoffClaimLocal(_handoffTurn)||!_wx.current())return false;
+    const _wxChat=!note&&!_neteaseListenTurn&&!_roleSongPlan&&window.WxRoleConnection?.pairedHere(id)&&_lu?.type==='text'&&!_lu.quote&&!_lu._call;
+    const _wxScope=_wxChat?WxRoleConnection.scope():null;
+    if(_wxChat&&!window.wxLoginSignal?.bill(_lu.content))_pin.content+=window.wxLoginSignal?.prompt(c,false)||'';
+    const _wxDeliver=async(_wx,claimed=false)=>{
+         try{
+           if((!claimed&&!await replyHandoffClaimLocal(_handoffTurn))||!_wx.current())return false;
            const _wxLocalTurn=_wx.t,_ledgerHandled=_wx.choice===1;
            const content=_ledgerHandled?await WxLedger.answer(_wxLocalTurn):await WxDay.run(_wxLocalTurn,hist,_md);
            const _current=()=>_wx.current()&&cur()&&cur().p==='chat'&&cur().id===id&&!S.me.locked;
@@ -572,11 +575,23 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
            });
            if(_ledgerHandled)window.WxReturn.finish(_wxLocalTurn,_relaySaved===true);else await window.WxDay.rendered(_wxLocalTurn,_rows,_shown);
            return true;
-        }
+         }finally{
+           if(typingEl?.isConnected)typingEl.remove();
+         }
+    };
+    const _wx=!note&&!_roleSongPlan&&window.WxRoleConnection&&window.WxRoleConnection.pairedHere(id)?await window.wxPairedTurn(c,_lu,replyToken):null;
+    if(_wx)return await _wxDeliver(_wx);
 //@@ end
     if(!note)_md.mcpContext=MCPTools.chatContext(id,()=>!replyStale(id,replyToken,replyAccount)&&actId()===replyAccount,_lu);
 //@@ web
     let content;try{content=await wechatPrimaryReply([{role:'system',content:_sys},...hist,_pin],_md,_routeState,c);}catch(e){if(e&&e.mcpNoRetry)throw e;if(_roleSongPlan){content=roleSongAttachPlan('',id,_roleSongPlan);toast('开场回复暂不可用，先发送已完成演唱');}else{if(!_naturalOn||_routeState.fallback)throw e;_routeState.fallback=true;wechatModelRouteNotice(c,_repairMd.aux);content=await chatAPI([{role:'system',content:_stableSys},...hist,_pin],_repairMd);}}const _rawPrimaryCandidate=String(content==null?'':content);content=_rawOutput?modelUnfilteredText(content):roleVisibleEnvelopeText(content);if(!await replyHandoffClaimLocal(_handoffTurn)){if(typingEl&&typingEl.isConnected)typingEl.remove();return false;}if((replyStale(id,replyToken,replyAccount)||(typeof rolePreciseTimeNoteValid==='function'&&!rolePreciseTimeNoteValid(note,id)))||actId()!==replyAccount)return false;
+    if(_wxChat&&window.wxLoginSignal?.tag(content)){
+      content=wxLoginSignal.strip(content);
+      if(wxLoginSignal.bill(_lu.content))return false;
+      if(_wxScope!==WxRoleConnection.scope()||!WxRoleConnection.pairedHere(id))return false;
+      const direct=await wxLoginSignal.chat(c,_lu,replyToken);
+      if(direct)return await _wxDeliver(direct,true);
+    }
 //@@ private
     let content;try{content=await wechatPrimaryReply([{role:'system',content:_sys},...hist,_pin],_md,_routeState,c);}catch(e){if(e&&e.mcpNoRetry)throw e;if(_roleSongPlan){content=roleSongAttachPlan('',id,_roleSongPlan);toast('开场回复暂不可用，先发送已完成演唱');}else{if(!_naturalOn||_routeState.fallback)throw e;_routeState.fallback=true;wechatModelRouteNotice(c,_repairMd.aux);content=await chatAPI([{role:'system',content:_stableSys},...hist,_pin],_repairMd);}}content=_rawOutput?modelUnfilteredText(content):roleVisibleEnvelopeText(content);if(!await replyHandoffClaimLocal(_handoffTurn)){if(typingEl&&typingEl.isConnected)typingEl.remove();return false;}if((replyStale(id,replyToken,replyAccount)||(typeof rolePreciseTimeNoteValid==='function'&&!rolePreciseTimeNoteValid(note,id)))||actId()!==replyAccount)return false;
 //@@ end
