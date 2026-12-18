@@ -236,6 +236,7 @@ function renderRoleManagementAll(id){const c=getC(id);if(!c)return '';const sp=g
       ${isMain()?`<div class="it"><span>明确关系</span><span class="v">${esc(c.relation||'未填写')}</span></div>
       <div class="it" onclick="editMemory('${id}')"><span>记忆</span><span class="v">${(c.memory||[]).length}条 ›</span></div>
       <div class="it" onclick="editSummary('${id}')"><span>对话总结</span><span class="v">${summaryList(c).length}条 ›</span></div>
+      <div class="it"><small style="font-size:13px;color:#888">记忆与对话总结</small>${memoryExportButton(id,'wechat')}</div>
       `:`<div class="it"><span style="color:#888">你正用小号「${esc(S.me.name)}」看ta（陌生人视角，看不到主号的记忆/关系）</span></div>`}
       ${isMain()?`<div class="it" onclick="bindCouple('${id}')"><span>情侣空间</span><span class="v">${(S.couple&&S.couple.cid===id)?'已绑定 ✓':'绑定 ›'}</span></div>`:''}
       <div class="it" onclick="schedSet('${id}')"><span>作息时间表</span><span class="v">${(c.sched&&c.sched.on)?'已启用 ›':'未设 ›'}</span></div>
