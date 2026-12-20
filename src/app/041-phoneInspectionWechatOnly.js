@@ -579,7 +579,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
            if(typingEl?.isConnected)typingEl.remove();
          }
     };
-    const _wx=!note&&!_roleSongPlan&&window.WxRoleConnection&&window.WxRoleConnection.pairedHere(id)?await window.wxPairedTurn(c,_lu,replyToken):null;
+    const _wx=!note&&!_neteaseListenTurn&&!_roleSongPlan&&window.WxRoleConnection&&window.WxRoleConnection.pairedHere(id)?await window.wxPairedTurn(c,_lu,replyToken):null;
     if(_wx)return await _wxDeliver(_wx);
 //@@ end
     if(!note)_md.mcpContext=MCPTools.chatContext(id,()=>!replyStale(id,replyToken,replyAccount)&&actId()===replyAccount,_lu);

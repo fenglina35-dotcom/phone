@@ -224,6 +224,18 @@ window.WebNeteaseListen = (() => {
         void work.then(clearFlight, clearFlight);
         return waitForUpload ? work : localReady;
     }
+    // 手动恢复仅针对已绑定的同一场。重读未删的记录，由消息 ID 去重。
+    async function resumeChat(value, result) {
+        if (!result?.paused || result.closed || !result.canResumeChat || !current(value)) return result;
+        const bound = binding(value.role.id);
+        if (!bound || bound.rev !== value.rev || bound.scope !== value.scope ||
+            bound.resetAt !== value.resetAt || bound.cfg.sessionId !== result.sessionId) throw Error('陪听场次已改变，请核对当前房间');
+        const next = await call(bound.cfg, 'sync', { ...identity(bound), after: 0, resumeChat: true,
+            memoryResetAt: bound.resetAt, expectedRoomId: result.listening.roomId });
+        if (!sameSession(bound) || !current(bound)) throw Error('陪听场次已改变，请核对当前房间');
+        await apply(bound, next);
+        return next;
+    }
     async function start(roleId) {
         const value = binding(roleId);
         if (!value) throw Error('先在 MCP 工具里连接网易云陪听，并选择这位角色');
@@ -236,7 +248,7 @@ window.WebNeteaseListen = (() => {
     async function prepare(value) {
         const old = await sync(value.role.id);
         if (!current(value)) throw Error('账号或角色已改变');
-        if (old && !old.closed) return old;
+        if (old && !old.closed) return resumeChat(value, old);
         value.cfg = config(value.scope);
         let result;
         try {
@@ -479,6 +491,8 @@ window.WebNeteaseListen = (() => {
         else result = await sync(value.role.id);
         opt.guard?.();
         if (!result) throw Error('当前没有已确认的陪听会话');
+        if (result.paused) return { structuredContent: { phase: 'paused', paused: true },
+            content: [{ type: 'text', text: '陪听后台已暂停，尚未确认恢复。' }] };
         const text = result?.listening?.phase === 'listening' ? '真实状态：正在网易云一起听。' : result?.listening?.phase === 'ended' ? '真实状态：本次一起听已经结束。' : '陪听会话已准备，等待你 在网易云向角色账号发送一起听邀请；尚未确认进房，没有生成邀请链接。';
         return { structuredContent: { phase: result?.listening?.phase || 'waiting', song: result?.listening?.song || null }, content: [{ type: 'text', text }] };
     }
@@ -903,7 +917,11 @@ window.WebNeteaseListen = (() => {
         try {
             paint('正在核对…');
             if (action === 'end') await end(cfg.roleId);
-            else await sync(cfg.roleId, { update: true });
+            else {
+                const value = binding(cfg.roleId);
+                const result = await sync(cfg.roleId, { update: true });
+                if (value) await resumeChat(value, result);
+            }
             paint();
         } catch (error) { paint(error.message); }
     }
