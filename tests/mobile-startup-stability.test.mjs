@@ -90,3 +90,75 @@ test('new couple defaults are enabled without replacing an active bound role', (
   assert.match(defaults, /escalate:true/);
   assert.match(functionSource('coupleHasActiveRole'), /!c\.deleted/);
 });
+
+test('雪地猫爪等壁纸解码再交出首屏，异常时保留修复入口', async () => {
+ const {createRequire}=await import('node:module');
+ const {chromium}=createRequire(import.meta.url)('playwright');
+ const browser=await chromium.launch({headless:true});
+ try {
+  for(const file of ['小手机.html', ]){
+   const page=await browser.newPage({viewport:{width:320,height:690},serviceWorkers:'block'});
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   const origin='https://localhost';
+   await page.route('**/*',route=>{
+    const u=new URL(route.request().url());
+    const path=decodeURIComponent(u.pathname).slice(1);
+    if(u.origin!==origin||path.includes('..'))return route.abort();
+    const target=new URL('../'+path,import.meta.url);
+    try{return route.fulfill({body:readFileSync(target),contentType:path.endsWith('.js')?'text/javascript':path.endsWith('.html')?'text/html; charset=utf-8':'text/css'})}catch{return route.abort()}
+   });
+   await page.addInitScript(()=>{
+    const wall='data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="17" height="19"><rect width="17" height="19" fill="red"/></svg>');
+    window.testWall=wall;
+    new MutationObserver((_,observer)=>{
+     const c=document.getElementById('northSnowBoot');
+     if(!c)return;
+     observer.disconnect();
+     window.bootAt=performance.now();
+     new MutationObserver(()=>{
+      if(c.getAttribute('aria-valuenow')==='100'&&!window.lastPaw)window.lastPaw=performance.now();
+      if(c.style.opacity==='0'&&!window.fadeAt)window.fadeAt=performance.now();
+     }).observe(c,{attributes:true});
+    }).observe(document,{subtree:true,childList:true});
+    if(!location.search)localStorage.setItem('yibei_phone_v2',JSON.stringify({settings:{},me:{homeBg:'idb:snow-wall',lockBg:'idb:snow-wall'}}));
+    const decode=Image.prototype.decode;
+    Image.prototype.decode=function(){
+     if(this.src!==wall)return decode.call(this);
+     return new Promise(resolve=>{window.releaseWall=()=>resolve(decode.call(this))});
+    };
+   });
+   const url=origin+'/'+file+'?northPreview=black-home';
+   await page.goto(url);
+   await page.waitForFunction(()=>window.__northBootReady);
+   await page.waitForFunction(()=>!document.getElementById('northSnowBoot'));
+   await page.evaluate(()=>imgPutIDB('snow-wall',window.testWall));
+   await page.goto(origin+'/'+file);
+   await page.waitForFunction(()=>window.__northBootReady);
+   assert.equal(await page.locator('#northSnowBoot').count(),1,file);
+   await page.waitForFunction(()=>window.releaseWall,null,{timeout:4500});
+   assert.ok(await page.locator('#northSnowBoot').evaluate(el=>Number(el.getAttribute('aria-valuenow'))<100&&el.clientWidth>0));
+   await page.evaluate(()=>{
+    const canvas=document.getElementById('northSnowBoot');
+    new MutationObserver(()=>{if(canvas.getAttribute('aria-valuenow')==='100')window.sawSnowDone=true}).observe(canvas,{attributes:true});
+    window.releaseWall();
+   });
+   await page.waitForFunction(()=>!document.getElementById('northSnowBoot'),null,{timeout:12000});
+   assert.ok(await page.evaluate(()=>document.querySelector('#lockScreen .lockbg')?.style.backgroundImage.includes('data:image')));
+   assert.equal(await page.evaluate(()=>window.sawSnowDone),true);
+   const timing=await page.evaluate(()=>[lastPaw-bootAt,fadeAt-bootAt,fadeAt-lastPaw]);
+   assert.ok(timing[0]>=6950&&timing[1]>=7950&&timing[2]>=650,file+' '+timing);
+   assert.deepEqual(errors,[]);
+   // 仅模拟主脚本缺失，后续依赖它的脚本也不执行。
+   let broken=false;
+   await page.route('**/*.js*',r=>{
+    if(new URL(r.request().url()).pathname.endsWith('/app.js')){broken=true;return r.abort()}
+    return broken?r.fulfill({contentType:'text/javascript',body:''}):r.fallback();
+   });
+   await page.reload();
+   assert.equal(await page.locator('#northSnowBoot').count(),0);
+   assert.ok(await page.locator('.bootbtn').count());
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
+ }finally{await browser.close()}
+});

@@ -486,12 +486,18 @@ function defaultBeautyLoad(){
     document.head.appendChild(s);});
 }
 async function defaultBeautyApplyOnFirstRun(){
+//@@ web
+  try{
+//@@ end
   if(defaultBeautyMarked())return false;
   if(!defaultBeautyBlank()){defaultBeautyMark();delete S._defaultBeautyPending;return false;}
   let pack;try{pack=await defaultBeautyLoad();}catch(_){S._defaultBeautyPending=1;save(0);return false;}
   if(defaultBeautyMarked()||!defaultBeautyBlank())return false;// 下载这几秒里人家自己动过手，就让开
   try{await applyBeautyPack(pack);}catch(_){S._defaultBeautyPending=1;save(0);return false;}
   defaultBeautyMark();S._defaultBeautyV1=1;delete S._defaultBeautyPending;save(0);return true;
+//@@ web
+  }finally{if(typeof snowBootPresent==='function')snowBootPresent();}
+//@@ end
 }
 function importBeautyData(){pickFile('.json',f=>readJsonFile(f,async d=>{const n=await applyBeautyPack(d);toast('已导入美化包（'+n+'项），原桌面排位已保留');}));}
 function cacheMediaSize(v){v=''+(v||'');if(!v)return 0;if(/^idb-audio:/i.test(v)){try{return ((_imgCache&&_imgCache['__audio_'+v.slice(10)])||'').length||0;}catch(_){return 0;}}return /^(data:image\/|data:audio\/|idb:)/i.test(v)?v.length:0;}

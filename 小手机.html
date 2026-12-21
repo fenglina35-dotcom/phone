@@ -20,7 +20,7 @@ window.__NORTH_PAGE_ART__=["assets/roleplay-studio/theatre-card.png?r=user-choic
 (function(){var preview=new URLSearchParams(location.search).get('northPreview');if(preview&&!['page-art','roleplay','gamehub','worldbook','bankwallet','familycards','mybankcards'].includes(preview))return;window.__NORTH_PAGE_ART_EARLY__=true;window.__NORTH_PAGE_ART__.forEach(function(src){var link=document.createElement('link');link.rel='preload';link.as='image';link.href=src;link.setAttribute('fetchpriority','low');document.head.appendChild(link);});})();
 </script>
 <title>North 📱</title>
-<script>window.__NORTH_SHELL_BUILD__='1982';</script>
+<script>window.__NORTH_SHELL_BUILD__='1983';</script>
 <script>
 /* PWA：固定使用 icon.png 作为主屏幕图标，避免运行时临时图标覆盖原头像 */
 (function(){try{
@@ -39,11 +39,11 @@ window.__NORTH_PAGE_ART__=["assets/roleplay-studio/theatre-card.png?r=user-choic
 /* 主屏幕 WebApp 主动检查最新 SW；缓存接管不能打断当前页面。 */
 (function(){
   if(!('serviceWorker' in navigator)||location.protocol==='file:')return;
-  var key='north-sw-reloaded-1982-roleplay-studio-1';
+  var key='north-sw-reloaded-1983-roleplay-studio-1';
   navigator.serviceWorker.addEventListener('controllerchange',function(){
     try{sessionStorage.setItem(key,'1');}catch(e){}
   });
-  var url='sw.js?v=1982&r=v1982-owner-todo-report-1';
+  var url='sw.js?v=1983&r=v1983-owner-todo-report-1';
   navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(function(){return navigator.serviceWorker.register(url);}).then(function(reg){return reg.update();}).catch(function(){});
 })();
 </script>
@@ -2883,20 +2883,20 @@ html.north-ios-home-safe .imsg-bar{padding-bottom:calc(24px + var(--north-ios-ho
 .dyat-tx{color:#9ec6ff;font-weight:400;}
 </style>
 <script>/* 样式表偶尔在打开瞬间下载失败，页面会失去主屏组件样式；失败时自动换地址再载一次，不用退出重进。 */window.__northCssRetry=function(link){try{if(!link||link.dataset.retried)return;link.dataset.retried='1';var next=document.createElement('link');next.rel='stylesheet';next.href=link.href+(link.href.indexOf('?')<0?'?':'&')+'retry='+Date.now();next.dataset.retried='1';link.parentNode.insertBefore(next,link.nextSibling);}catch(_){}};</script>
-<link rel="stylesheet" href="glass-theme.css?v=1982&r=music-disc-color-1" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="mail-outbox.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-home.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-hotel.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-regions.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-train.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-concert-booking.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-taxi.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-concert.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-flight.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-guide.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="role-family-card.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="wechat-me.css?v=1982" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="pet-game.css?v=1982" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="glass-theme.css?v=1983&r=music-disc-color-1" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="mail-outbox.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-home.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-hotel.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-regions.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-train.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-concert-booking.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-taxi.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-concert.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-flight.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-guide.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="role-family-card.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="wechat-me.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="pet-game.css?v=1983" onerror="__northCssRetry(this)">
 <link rel="stylesheet" href="wedding-game.css?v=wedding-dual-17" onerror="__northCssRetry(this)">
 </head>
 <body>
@@ -2945,37 +2945,338 @@ html.north-ios-home-safe .imsg-bar{padding-bottom:calc(24px + var(--north-ios-ho
   window.__northRetry=function(){location.replace(retryUrl());};
   window.__northRepair=function(){location.replace(repairUrl());};
   window.__northBootProgress=function(text){if(window.__northBootReady||bootFailed)return;var app=document.getElementById('app'),msg=app&&app.querySelector('.bootmsg');if(msg)msg.textContent=safeText(text)||'仍在安全读取本机数据，请稍候…';};
-  window.__northBootFail=function(raw){if(window.__northBootReady)return;bootFailed=true;var app=document.getElementById('app');if(!app)return;var detail=safeText(raw);app.innerHTML='<div class="bootbox"><div class="bootcard"><div class="bootlogo">🛠️</div><div class="boottitle">小手机没有正常启动</div><div class="bootmsg">'+reasonText(raw)+(detail?'<br><small style="color:#777">诊断：'+detail+'</small>':'')+'<br><b style="color:#8fd6a7">下面操作不会删除聊天、角色或密钥。</b></div><a class="bootbtn" href="'+retryUrl()+'">重新加载</a><a class="bootbtn secondary" href="'+repairUrl()+'">修复页面缓存后重开</a></div></div>';if(typeof window.__northBootConflictPrompt==='function')window.__northBootConflictPrompt();};
+  window.__northBootFail=function(raw){if(window.__northBootReady)return;bootFailed=true;if(window.__northSnowBoot)window.__northSnowBoot.close();var app=document.getElementById('app');if(!app)return;var detail=safeText(raw);app.innerHTML='<div class="bootbox"><div class="bootcard"><div class="bootlogo">🛠️</div><div class="boottitle">小手机没有正常启动</div><div class="bootmsg">'+reasonText(raw)+(detail?'<br><small style="color:#777">诊断：'+detail+'</small>':'')+'<br><b style="color:#8fd6a7">下面操作不会删除聊天、角色或密钥。</b></div><a class="bootbtn" href="'+retryUrl()+'">重新加载</a><a class="bootbtn secondary" href="'+repairUrl()+'">修复页面缓存后重开</a></div></div>';if(typeof window.__northBootConflictPrompt==='function')window.__northBootConflictPrompt();};
   window.addEventListener('error',function(e){if(!window.__northBootReady&&ownBootError(e))window.__northBootFail((e&&e.message)||'关键页面文件加载失败');},true);
   window.addEventListener('unhandledrejection',function(e){if(!window.__northBootReady)window.__northBootFail((e&&e.reason&&e.reason.message)||'启动任务失败');});
   setTimeout(function(){if(!window.__northBootReady)window.__northBootProgress(window.__northBootStarted?'本机存档较大，仍在安全读取；不会重置主题或聊天…':'网络较慢，仍在加载关键页面文件…');},12000);
   setTimeout(function(){if(!window.__northBootReady&&!bootFailed)window.__northBootFail(window.__northBootStarted?'本机存档读取超过 60 秒，请重新加载；仍不会删除聊天、角色或主题':'关键页面文件加载超过 60 秒，请检查网络后重新加载');},60000);
 })();
 </script>
-<script src="browser-diagnostics.js?v=1982"></script>
-<script src="license-gate.js?v=1982" onerror="__northBootFail('授权组件载入失败（可能是网络或 404）')"></script>
-<script src="couple-watch.js?v=1982" onerror="__northBootFail('页面组件载入失败')"></script>
-<script src="request-diagnostics.js?v=1982"></script>
-<script src="message-beijing-time.js?v=1982&r=offline-me-1"></script>
-<script src="travel-gallery.js?v=1982"></script>
-<script src="travel-home.js?v=1982"></script>
-<script src="travel-hotel-data.js?v=1982"></script>
-<script src="travel-payment.js?v=1982"></script>
-<script src="travel-hotel.js?v=1982"></script>
-<script src="destination-photos.js?v=1982"></script>
-<script src="travel-ticket-data.js?v=1982"></script><script src="travel-guide.js?v=1982"></script>
-<script src="travel-regions.js?v=1982"></script>
-<script src="travel-train.js?v=1982" onerror="__northBootFail('火车票组件载入失败')"></script><script src="travel-train-booking.js?v=1982"></script>
-<script src="travel-concert-booking.js?v=1982"></script>
-<script src="travel-taxi.js?v=1982"></script>
-<script src="travel-concert.js?v=1982"></script>
-<script src="travel-flight.js?v=1982" onerror="__northBootFail('机票组件载入失败')"></script><script src="travel-flight-booking.js?v=1982"></script>
-<script src="app.js?v=1982&r=v1982-owner-todo-report-1" onerror="__northBootFail('app.js 载入失败（可能是网络或 404）')"></script>
-<script src="assets/wx-connected.js?v=1982"></script>
-<script src="cohab-theater.js?v=1982&r=v1274-web-cohab-guests-1" onerror="__northBootFail('共同生活多人剧场组件载入失败（可能是网络或 404）')"></script>
+<script>
+/* SNOW_PAW_BOOT_V1 — 三个入口保持相同，离线直接绘制。 */
+(()=>{
+const host=document.querySelector('.phone .screen');
+if(!host||window.__northSnowBoot||new URLSearchParams(location.search).get('northPreview'))return;
+const canvas=document.createElement('canvas'),indicator=canvas;
+let frame,watchdog,exitTimer,closed=false;
+function close(){
+ closed=true;cancelAnimationFrame(frame);clearTimeout(watchdog);clearTimeout(exitTimer);
+ canvas.remove();delete window.__northSnowBoot;
+}
+try{
+canvas.width=960;canvas.height=1680;
+canvas.id='northSnowBoot';
+canvas.setAttribute('role','progressbar');
+canvas.setAttribute('aria-label','正在加载小手机');
+canvas.style.cssText='position:absolute;inset:0;z-index:2147483646;width:100%;height:100%;object-fit:contain;background:linear-gradient(black 84%,#fbfbf8 84%);pointer-events:auto;transition:opacity .18s ease;touch-action:none';
+const config={width:97,height:94,ear:9,tip:5,tail:23,length:122,chalk:4,fluff:100};
+const ctx=canvas.getContext('2d'),{sin,cos,PI}=Math,T=2*PI;
+let seed=426;
+const snowRand=()=> (seed=seed*16807%2147483647)/2147483647;
+const snowWhite='#fffefa',ink='#070709',red='#ec0a2b';
+const snowDot=(c,x,y,r,color)=>{
+ c.beginPath();c.arc(x,y,r,0,T);c.fillStyle=color;c.fill();
+};
+function line(c,path,color,w){
+ c.strokeStyle=color;c.lineWidth=w;c.lineCap=c.lineJoin='round';
+ c.stroke(typeof path==='string'?new Path2D(path):path);
+}
+// 在独立图层上生成固定的粉笔颗粒，避免每一帧重新随机产生闪烁。
+function layer(w,h,paint,rough=1){
+ const el=document.createElement('canvas');el.width=w*2;el.height=h*2;
+ const c=el.getContext('2d',{willReadFrequently:true});c.scale(2,2);paint(c);
+ const map=c.getImageData(0,0,el.width,el.height),p=map.data,base=p.slice(),row=w*2;
+ for(let k=0;k<p.length;k+=4){
+  let j=k+4*(Math.round((snowRand()+snowRand()-1)*rough*4)+row*Math.round((snowRand()+snowRand()-1)*rough*4));
+  if(!base[j+3]&&!base[k+3])continue;
+  const r=snowRand(),a=base[j+3]||0,b=base[k+3];
+  const i=a>b?j:k;
+  for(let n=0;n<3;n++)p[k+n]=base[i+n]*(.93+r*.09);
+  p[k+3]=a*.62+b*.38;
+ }
+ c.putImageData(map,0,0);
+ return (g,x,y)=>g.drawImage(el,x,y,w,h);
+}
+function puff(c,x,y,r){
+ c.save();c.translate(x,y);c.scale(1,.88);
+ const grad=c.createRadialGradient(-r*.23,-r*.42,r*.1,0,0,r);
+ grad.addColorStop(0,'#fff');grad.addColorStop(.61,'#f6f5f3');
+ grad.addColorStop(.83,'#f3f3f3');grad.addColorStop(.94,'#eeeeee99');
+ grad.addColorStop(1,'#dddde000');
+ snowDot(c,0,0,r,grad);
+ for(let i=0;i<1550;i++){
+  const angle=snowRand()*T,rad=r*(.76+snowRand()*.28);
+  c.globalAlpha=snowRand()*.20;
+  snowDot(c,cos(angle)*rad,sin(angle)*rad,snowRand()*2.5+.25,'white');
+ }
+ c.restore();
+}
+const cloud=layer(454,242,c=>{
+ for(const p of [[96,127,54],[155,92,54],[209,75,68],[286,80,50],[350,112,41],[72,168,49],[390,165,44],[325,151,75],[225,143,88],[135,154,73],[49,180,29],[403,178,31],[96,178,46],[291,175,53],[190,174,56],[146,182,36]])puff(c,...p);
+},2.3);
+const seat=layer(224,64,c=>{
+ line(c,'M15 12 Q105 14 209 12 L209 33 Q110 35 15 33 Z',snowWhite,4);
+},.9);
+// 沿同一条轮廓叠印短而稀疏的粉笔末，保留整洁的面部。
+function chalk(path,color,width,fur=1){
+ line(ctx,path,color,width);
+ ctx.save();
+ for(let i=0;i<5;i++){
+  ctx.setLineDash([.16+.08*i,2.7+.71*i]);
+  ctx.lineCap='butt';ctx.strokeStyle=color;
+  ctx.lineDashOffset=i*.73;
+  ctx.globalAlpha=(.43-.063*i)*config.fluff/75;
+  ctx.translate(.32*sin(i*4),.31*cos(i*3));
+  ctx.lineWidth=width+(i+1)*1.18*fur;ctx.stroke(path);
+ }
+ ctx.restore();
+}
+function body(dark){
+ const p=new Path2D(dark?'M155 486 C142 515 144 551 180 554 Q214 559 230 531 L224 480Z':'M229 481 C211 524 217 557 262 555 Q314 553 297 488Z');
+ ctx.fillStyle=dark?ink:snowWhite;ctx.fill(p);chalk(p,snowWhite,config.chalk);
+}
+const letters=['M-7 9 Q-8 2 -7 -9 Q-4 -8 7 9 L7 -10','M0 -5 C-10 -6 -9 10 0 9 C9 9 9 -5 0 -5','M-5 -5 L-5 9 M-5 2 Q0 -7 6 -4','M0 -10 Q-3 13 6 7 M-6 -3 L6 -4','M-6 -10 L-6 9 M-6 5 Q5 -14 6 9'].map(d=>new Path2D(d));
+function title(t){
+ const phase=t%8.1;
+ letters.forEach((p,i)=>{
+  const progress=Math.min(1,Math.max(0,(phase-i*.26)/.36),(8.1-phase)/.65);
+  if(!progress)return;
+  const wave=t*1.52-.9+i*.32;
+  ctx.save();ctx.translate(49+i*16+4*sin(wave),507-i*6-5*sin(i*.76)+3.5*sin(wave)+4*(1-progress));
+  ctx.globalAlpha=progress;ctx.rotate(-.37-.21*cos(i*.76)+.055*cos(wave));ctx.scale(.78,.78);
+  line(ctx,p,snowWhite,3.5);ctx.restore();
+ });
+}
+const flakes=Array.from({length:150},(_,i)=>({
+ x:24+snowRand()*428,y:snowRand()*630,r:i<13?2+snowRand()*2:snowRand()*1.6+.5,
+ v:13+snowRand()*19+(i<13?13:0),a:snowRand()*T,front:i<13
+}));
+let faceY=452;
+function snow(t,front){
+ ctx.save();
+ for(const f of flakes){
+  if(f.front!==front)continue;
+  const v=(f.y+t*f.v)%630,y=215+v;
+  const x=f.x+12*sin(t*.74+f.a)+6*sin(t*.38+f.a*3);
+  ctx.globalAlpha=Math.min(1,v/80,(630-v)/100)*(.62+.27*sin(t*1.1+f.a))*(front?.57:1);
+  if(front){
+   const distance=Math.hypot(Math.max(0,Math.abs(x-225)-51),y-faceY);
+   ctx.globalAlpha*=Math.max(0,Math.min(1,(distance-60)/16));
+   ctx.shadowBlur=10;ctx.shadowColor='white'
+  }
+  snowDot(ctx,x,y,f.r,snowWhite);
+ }
+ ctx.restore();
+}
+function cat(x,y,dark,t){
+ ctx.save();ctx.translate(x,y);ctx.rotate((dark?-.19:.045)+.016*sin(t*1.52));
+ ctx.translate(0,1.4*sin(t*1.8+(dark?0:1.6)));
+ ctx.save();ctx.scale(config.width/100,config.height/100);
+ const top=-39-config.ear,r=config.tip;
+ const p=new Path2D();
+ p.moveTo(-47,-10);
+ p.quadraticCurveTo(-47,-32,-39-r*.44,top+r);
+ p.quadraticCurveTo(-37,top-r*.5,-35+r,top+1);
+ p.quadraticCurveTo(-23,top+4,-14,-37);
+ p.quadraticCurveTo(0,-40,15,-37);
+ p.quadraticCurveTo(26,top+4,35-r,top+1);
+ p.quadraticCurveTo(38,top-r*.5,39+r*.5,top+r);
+ p.quadraticCurveTo(47,-28,47,-11);
+ p.bezierCurveTo(63,25,30,44,0,44);
+ p.bezierCurveTo(-36,44,-62,24,-47,-10);
+ p.closePath();ctx.fillStyle=dark?ink:snowWhite;ctx.fill(p);chalk(p,snowWhite,config.chalk);
+ ctx.restore();
+ const phase=(t+(dark?2.45:0))%(dark?5.1:4.45);
+ const open=Math.min(1,Math.abs(phase-1.32)/.13);
+ for(const a of [-13,13]){
+  const b=a+(dark?0:-4);
+  const p=new Path2D();p.moveTo(b-4*(1-open),3-5*open);p.quadraticCurveTo(b,7*(1-open),b+4*(1-open),3+5*open);
+  line(ctx,p,dark?red:ink,4.3);
+ }
+ ctx.restore();
+}
+// 尾根埋在身体内部，白笔描边从腹部下方渐显。
+function tails(t){
+ const drift=5*sin(t*1.42-.85),tip=drift+3*sin(t*2.1-1);
+ const len=config.length/100,w=config.tail;
+ const a=new Path2D();
+ a.moveTo(261,520);a.bezierCurveTo(268,572,203+drift,564+16*len,220+drift,555+55*len);
+ a.quadraticCurveTo(229+tip,555+71*len,246+tip,555+67*len+drift*.5);
+ chalk(a,snowWhite,w,1.8);
+ const b=new Path2D();
+ b.moveTo(190,519);b.bezierCurveTo(181,565,253+drift,555+16*len,251+drift,555+43*len);
+ b.quadraticCurveTo(250+drift,555+58*len,231+tip,555+59*len+drift*.4);
+ const edge=ctx.createLinearGradient(0,535,0,552);
+ edge.addColorStop(0,'#ffffff00');edge.addColorStop(1,snowWhite);
+ chalk(b,edge,w+2*config.chalk,1.55);line(ctx,b,ink,w);
+}
+function scarf(t){
+ const wind=8*sin(t*1.52-.9),flutter=5*sin(t*2.6-1.6);
+ const x=96+wind,y=598+flutter,u=61+wind*.8,v=552+wind*.68;
+ const long=new Path2D(),short=new Path2D();
+ long.moveTo(153,495);long.bezierCurveTo(128,514,158,541,125+wind*.4,553);
+ long.bezierCurveTo(102,561,x+21,y-9,x,y);
+ short.moveTo(154,494);short.bezierCurveTo(119,490,137,530+flutter,103,527+flutter);
+ short.bezierCurveTo(86,526+flutter,u+11,v-15,u,v);
+ for(const [a,b,color,path] of [[x,y,'#c60829',long],[u,v,red,short]]){
+  for(let j=-2;j<=2;j++){
+   const end=a-15+j*4+sin(j+flutter*.1)*3;
+   const p=new Path2D();p.moveTo(a+j*3,b+j*3);p.quadraticCurveTo(a-10+j*4,b+6+j*3,end,b+16+j*3+3*cos(j*4+t*2));
+   line(ctx,p,color,3.5);
+  }
+  chalk(path,color,21,1.25);
+ }
+ const wrap=new Path2D('M150 495 C173 502 202 486 223 491 S274 502 296 491');
+ chalk(wrap,red,27,1.25);
+}
+const prints=Array.from({length:8},(_,i)=>layer(36,36,c=>{
+ c.translate(18,18);
+ const pad=new Path2D('M-8 6 C-8 3 -5 2 -4 0 C-2 -3 2 -3 4 0 C5 2 8 3 8 6 C8 11 4 10 1 9 Q0 8 -3 9 C-6 10 -8 9 -8 6Z');
+ for(const [x,y,a,r] of [[-9.6,-2.7,-.57,2.15],[-3.7,-8.6,-.24,2.43],[3.65,-8.9,.19,2.5],[9.5,-3,.54,2.22]]){
+  const toe=new Path2D();toe.ellipse(x+snowRand()*.46-.23,y+snowRand()*.8-.4,r,r+.65,a,0,T);pad.addPath(toe);
+ }
+ const solid=i%2===1;
+ c.save();c.translate(0,1.5);line(c,pad,'#fff',3.3);c.restore();
+  c.shadowColor='#625955aa';c.shadowBlur=3;c.shadowOffsetY=-2;
+  c.fillStyle=solid?'#5d4944':'#c5b9b3';c.fill(pad);c.shadowBlur=0;c.shadowColor='transparent';
+  line(c,pad,solid?'#75635d':'#584942',solid?1:1.85);
+  for(let j=0;j<450;j++){
+   const x=snowRand()*30-15,y=snowRand()*27-14;
+   snowDot(c,x,y,.13+snowRand()*.54,snowRand()<.74?'#ffffff80':'#95847b44');
+  }
+},.8));
+const bank=layer(480,192,c=>{
+ c.beginPath();c.moveTo(-5,22);c.bezierCurveTo(80,54,116,8,227,27);
+ c.bezierCurveTo(325,44,391,8,485,33);c.lineTo(485,198);c.lineTo(-5,198);c.closePath();
+ const g=c.createLinearGradient(0,16,0,192);g.addColorStop(0,'#fff');g.addColorStop(.36,'#e6eaeb');g.addColorStop(1,'#fbfbf8');
+ c.fillStyle=g;c.fill();c.clip();
+ for(let n=0;n<51000;n++){
+  const x=snowRand()*480,y=snowRand()*190;
+  snowDot(c,x,y,snowRand()*1.32,snowRand()>.42?'#ffffff86':'#7c889522');
+ }
+},1.4);
+const trail=[[112,729,.54],[148,710,.23],[183,729,.72],[219,706,.39],[255,725,.56],[293,708,.33],[328,727,.38],[362,714,-.08]];
+const digits=['M5 0C-1 0 -2 15 4 15S11 0 5 0','M1 4L6 0 5 15','M0 4C3 -4 13 1 6 8L0 15 9 14','M1 2Q10 -3 8 4Q7 7 4 7C13 6 10 19 0 14','M7 15L8 0 0 10 10 10','M9 0L2 1 1 7C12 2 12 19 0 14','M8 0C0 1 -3 16 5 15C12 14 10 3 1 9','M0 1L10 0 3 15','M5 7C-8 1 15 -5 8 5C4 9 -2 9 1 14C5 18 15 12 5 7','M8 6C-1 12 -2 1 4 0C12 -1 8 13 2 15','M1 15L12 0M5 3A2.3 2.7 0 1 0 5 3.1 M13 12A2.3 2.7 0 1 0 13 12.1'].map(d=>new Path2D(d));
+function pawProgress(time){
+ const percent=Math.floor(shown),fade=1;
+ if(indicator.getAttribute('aria-valuenow')!==String(percent))indicator.setAttribute('aria-valuenow',percent);
+ ctx.save();
+ // 高屏只延展雪地，猫咪和脚印保持原比例。
+ ctx.save();ctx.translate(0,674);ctx.scale(1,(174+extra)/166);bank(ctx,0,-26);ctx.restore();
+ const pen='#514441';
+ for(let i=0;i<trail.length;i++){
+  const [x,y,angle]=trail[i];
+  if(percent<steps[i])continue;
+  if(landed[i]===undefined)landed[i]=time;
+  const age=reduced?1:time-landed[i];
+  const u=Math.min(1,age/.17),h=Math.min(1,age/.67);
+  const bounce=i>=6&&percent===100&&!reduced?Math.max(0,sin(Math.min(1,(time-landed[7]||0)/.23)*PI)):0;
+  ctx.save();ctx.translate(x,y-8*(1-u)**2-4*bounce);
+  ctx.globalAlpha=fade*u;
+  ctx.save();ctx.rotate(angle);
+  const k=(.78+.024*sin(i*4))*(1+.22*(1-u)-.1*sin(u*PI)+.1*bounce);
+  ctx.scale(k,k);prints[i](ctx,-18,-18);ctx.restore();
+  ctx.shadowColor='#58636c99';ctx.shadowBlur=2;ctx.shadowOffsetY=1;
+  for(let n=0;n<14;n++){
+   const side=n%2?1:-1,spread=7+((n*17+i*7)%15);
+   ctx.globalAlpha=fade*u*(1-h)**1.4;
+   snowDot(ctx,side*(7+spread*h),5+(n*5%9)-4*h*(1-h)*(8+(n*37+i)%16),.72+(n%4)*.28,snowWhite);
+  }
+  ctx.restore();
+ }
+ ctx.globalAlpha=fade*.92;
+ const str=String(percent);
+ ctx.translate(240,761);ctx.scale(.86,.86);ctx.translate(-(str.length*14+14)/2,0);
+ for(const ch of str){line(ctx,digits[Number(ch)],pen,2.1);ctx.translate(14,0)}
+ line(ctx,digits[10],pen,1.8);ctx.restore();
+}
+function draw(t){
+ ctx.setTransform(2,0,0,2,0,extra*2);ctx.fillStyle='#000';ctx.fillRect(0,-extra,480,840+2*extra);
+ snow(t,false);
+ const bob=5*sin(t*1.05),wind=2*cos(t*.94),angle=.245*sin(t*1.48);
+ // 正视摆锤：座板沿纵深圆弧往返，用透视投影确定两根绳的下端。
+ const depth=318*sin(angle),scale=1030/(1030-depth);
+ const seatY=257+bob+318*cos(angle)*scale;
+ for(const x of [136,330]){
+  const rope=new Path2D();rope.moveTo(x,257+bob);rope.lineTo(233+(x-233)*scale,seatY);
+  line(ctx,rope,'#ffffff44',7);line(ctx,rope,snowWhite,3.7);
+ }
+ faceY=seatY-123*scale;
+ ctx.save();ctx.translate(233,seatY);ctx.scale(scale,scale);ctx.translate(-233,-575);
+ seat(ctx,121,542);
+ body(true);body(false);
+ cat(184,452,true,t);cat(265,452,false,t);
+ tails(t);scarf(t);title(t);
+ ctx.restore();
+ cloud(ctx,13+wind,88+bob);snow(t,true);pawProgress(t);
+}
+const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// SNOW_PAW_FULL_V2 每秒一步，进度不能超过实际完成阶段。
+const steps=[1,15,30,48,66,80,91,100],landed=[];
+const minimumMs=8000,stepMs=1000,settleMs=700;
+function pacedProgress(elapsed){
+ const i=Math.min(steps.length-1,Math.floor(elapsed/stepMs));
+ return i===steps.length-1?100:steps[i]+(steps[i+1]-steps[i])*(elapsed%stepMs)/stepMs;
+}
+let shown=1,target=1,last=0,finished=false;
+const start=performance.now();last=start;
+function tick(now){
+ if(closed)return;
+ try{
+  const dt=Math.max(0,now-last);
+  if(now===start||dt>=30||reduced){
+   shown=reduced?target:Math.min(target,pacedProgress(now-start),shown+Math.min(dt,85)*.24);
+   last=now;draw(reduced?3:(now-start)/1000);
+  }
+  if(shown>=100&&(reduced||(now-start>=minimumMs&&now-start-landed[7]*1000>=settleMs))){
+   exitTimer=setTimeout(()=>{canvas.style.opacity='0';canvas.style.pointerEvents='none';exitTimer=setTimeout(close,190)},0);
+  }else if(!reduced)frame=requestAnimationFrame(tick);
+ }catch(_){close()}
+}
+function stage(value){
+ if(closed||finished)return;
+ if(value===66){clearTimeout(watchdog);watchdog=setTimeout(close,8500)}
+ target=Math.max(target,value);
+ if(reduced)tick(performance.now());
+}
+function finish(){
+ if(closed||finished)return;
+ stage(100);finished=true;clearTimeout(watchdog);
+ watchdog=setTimeout(close,Math.max(2200,minimumMs-(performance.now()-start)+2200));
+}
+const extra=Math.max(0,Math.min(270,Math.round(240*host.clientHeight/Math.max(1,host.clientWidth)-420)));
+canvas.height=1680+4*extra;
+host.appendChild(canvas);
+window.__northSnowBoot={stage,finish,close};
+tick(start);
+if(!closed)watchdog=setTimeout(close,60500);
+}catch(_){close()}
+})();
+</script>
+<script src="browser-diagnostics.js?v=1983"></script>
+<script src="license-gate.js?v=1983" onerror="__northBootFail('授权组件载入失败（可能是网络或 404）')"></script>
+<script src="couple-watch.js?v=1983" onerror="__northBootFail('页面组件载入失败')"></script>
+<script src="request-diagnostics.js?v=1983"></script>
+<script src="message-beijing-time.js?v=1983&r=offline-me-1"></script>
+<script src="travel-gallery.js?v=1983"></script>
+<script src="travel-home.js?v=1983"></script>
+<script src="travel-hotel-data.js?v=1983"></script>
+<script src="travel-payment.js?v=1983"></script>
+<script src="travel-hotel.js?v=1983"></script>
+<script src="destination-photos.js?v=1983"></script>
+<script src="travel-ticket-data.js?v=1983"></script><script src="travel-guide.js?v=1983"></script>
+<script src="travel-regions.js?v=1983"></script>
+<script src="travel-train.js?v=1983" onerror="__northBootFail('火车票组件载入失败')"></script><script src="travel-train-booking.js?v=1983"></script>
+<script src="travel-concert-booking.js?v=1983"></script>
+<script src="travel-taxi.js?v=1983"></script>
+<script src="travel-concert.js?v=1983"></script>
+<script src="travel-flight.js?v=1983" onerror="__northBootFail('机票组件载入失败')"></script><script src="travel-flight-booking.js?v=1983"></script>
+<script src="app.js?v=1983&r=v1983-owner-todo-report-1" onerror="__northBootFail('app.js 载入失败（可能是网络或 404）')"></script>
+<script src="assets/wx-connected.js?v=1983"></script>
+<script src="cohab-theater.js?v=1983&r=v1274-web-cohab-guests-1" onerror="__northBootFail('共同生活多人剧场组件载入失败（可能是网络或 404）')"></script>
 <script>
 (function(){
-  ['netease-listen-data.js?v=1982','netease-listen.js?v=1982'].forEach(function(url){
+  ['netease-listen-data.js?v=1983','netease-listen.js?v=1983'].forEach(function(url){
     var module=document.createElement('script');
     module.async=false;
     module.src=url;
@@ -2986,44 +3287,44 @@ html.north-ios-home-safe .imsg-bar{padding-bottom:calc(24px + var(--north-ios-ho
   });
 })();
 </script>
-<script src="public-north-policy.js?v=1982"></script>
-<script src="public-north-runtime.js?v=1982"></script>
-<script src="phone-shortcuts.js?v=1982"></script>
-<script src="request-size-details.js?v=1982" onerror="__northBootFail('请求规模详情组件载入失败')"></script>
-<script src="cohab-model-diagnostics.js?v=1982" onerror="__northBootFail('共同生活模型诊断组件载入失败')"></script>
-<script src="bead-studio.js?v=1982&r=v1184-pixel-puzzle-4" onerror="__northBootFail('像素拼拼乐组件载入失败（可能是网络或 404）')"></script>
-<script src="heart-quiz.js?v=1982" onerror="console.warn('心动审判预览组件载入失败')"></script>
-<script src="web-hotfix.js?v=1982&r=v1982-owner-todo-report-1" onerror="__northBootFail('网页热修复组件载入失败（可能是网络或 404）')"></script>
+<script src="public-north-policy.js?v=1983"></script>
+<script src="public-north-runtime.js?v=1983"></script>
+<script src="phone-shortcuts.js?v=1983"></script>
+<script src="request-size-details.js?v=1983" onerror="__northBootFail('请求规模详情组件载入失败')"></script>
+<script src="cohab-model-diagnostics.js?v=1983" onerror="__northBootFail('共同生活模型诊断组件载入失败')"></script>
+<script src="bead-studio.js?v=1983&r=v1184-pixel-puzzle-4" onerror="__northBootFail('像素拼拼乐组件载入失败（可能是网络或 404）')"></script>
+<script src="heart-quiz.js?v=1983" onerror="console.warn('心动审判预览组件载入失败')"></script>
+<script src="web-hotfix.js?v=1983&r=v1983-owner-todo-report-1" onerror="__northBootFail('网页热修复组件载入失败（可能是网络或 404）')"></script>
 <script src="vendor/qr/qrcode.js?v=2.0.4"></script>
 <script src="vendor/qr/jsQR.js?v=1.4.0"></script>
-<script src="wechat-me.js?v=1982" onerror="__northBootFail('微信个人页组件载入失败（可能是网络或 404）')"></script>
-<script src="smart-home.js?v=1982" onerror="__northBootFail('智能家电组件载入失败（可能是网络或 404）')"></script>
-<script src="assets/north-dessert-shop.js?v=1982"></script>
-<script src="assets/north-mcdonalds-shop.js?v=1982"></script>
-<script src="assets/north-luckin-shop.js?v=1982"></script>
-<script src="assets/north-breakfast-shop.js?v=1982"></script>
-<script src="assets/north-fruit-bowl-shop.js?v=1982"></script>
-<script src="assets/north-pharmacy-shop.js?v=1982"></script>
-<script src="delivery.js?v=1982" onerror="__northBootFail('真实外卖组件载入失败（可能是网络或 404）')"></script>
-<script src="commerce-ui.js?v=1982" onerror="northCommerceLoadFailed()"></script>
-<script src="north-runner.js?v=1982" defer></script>
-<script src="pet-game.js?v=1982" onerror="__northBootFail('电子宠物组件载入失败（可能是网络或 404）')"></script>
-<script src="desk-pet.js?v=1982" onerror="console.warn('桌面小机器人载入失败')"></script>
-<script src="mail-outbox.js?v=1982" onerror="__northBootFail('信件投递组件载入失败')"></script>
-<script src="role-family-card.js?v=1982" onerror="__northBootFail('亲属卡组件载入失败')"></script>
-<script src="pf-group-role.js?v=1982" onerror="console.warn('真人群角色组件载入失败')"></script>
-<script src="pixel-home-policy.js?v=1982"></script>
-<script src="pixel-wardrobe-info.js?v=1982"></script>
-<script src="pixel-home.js?v=1982"></script>
-<script src="gift-effects.js?v=1982" onerror="console.warn('礼物粒子特效载入失败')"></script>
-<script src="thought-card-effects.js?v=1982" onerror="console.warn('隐藏心声彩蛋载入失败')"></script>
-<script src="photo-album.js?v=1982"></script>
-<script src="role-video.js?v=1982"></script>
-<script src="task-notes.js?v=1982"></script>
-<script src="fish-mcp.js?v=1982"></script>
-<script src="voice-expressive.js?v=1982"></script>
+<script src="wechat-me.js?v=1983" onerror="__northBootFail('微信个人页组件载入失败（可能是网络或 404）')"></script>
+<script src="smart-home.js?v=1983" onerror="__northBootFail('智能家电组件载入失败（可能是网络或 404）')"></script>
+<script src="assets/north-dessert-shop.js?v=1983"></script>
+<script src="assets/north-mcdonalds-shop.js?v=1983"></script>
+<script src="assets/north-luckin-shop.js?v=1983"></script>
+<script src="assets/north-breakfast-shop.js?v=1983"></script>
+<script src="assets/north-fruit-bowl-shop.js?v=1983"></script>
+<script src="assets/north-pharmacy-shop.js?v=1983"></script>
+<script src="delivery.js?v=1983" onerror="__northBootFail('真实外卖组件载入失败（可能是网络或 404）')"></script>
+<script src="commerce-ui.js?v=1983" onerror="northCommerceLoadFailed()"></script>
+<script src="north-runner.js?v=1983" defer></script>
+<script src="pet-game.js?v=1983" onerror="__northBootFail('电子宠物组件载入失败（可能是网络或 404）')"></script>
+<script src="desk-pet.js?v=1983" onerror="console.warn('桌面小机器人载入失败')"></script>
+<script src="mail-outbox.js?v=1983" onerror="__northBootFail('信件投递组件载入失败')"></script>
+<script src="role-family-card.js?v=1983" onerror="__northBootFail('亲属卡组件载入失败')"></script>
+<script src="pf-group-role.js?v=1983" onerror="console.warn('真人群角色组件载入失败')"></script>
+<script src="pixel-home-policy.js?v=1983"></script>
+<script src="pixel-wardrobe-info.js?v=1983"></script>
+<script src="pixel-home.js?v=1983"></script>
+<script src="gift-effects.js?v=1983" onerror="console.warn('礼物粒子特效载入失败')"></script>
+<script src="thought-card-effects.js?v=1983" onerror="console.warn('隐藏心声彩蛋载入失败')"></script>
+<script src="photo-album.js?v=1983"></script>
+<script src="role-video.js?v=1983"></script>
+<script src="task-notes.js?v=1983"></script>
+<script src="fish-mcp.js?v=1983"></script>
+<script src="voice-expressive.js?v=1983"></script>
 <script src="wedding-game.js?v=wedding-dual-17" onerror="console.warn('现代婚礼预览载入失败')"></script>
-<script src="couple-watch-runtime.js?v=1982" onerror="__northBootFail('页面组件载入失败')"></script>
-<script src="couple-windowsill.js?v=1982" onerror="console.warn('窗台组件载入失败')"></script>
+<script src="couple-watch-runtime.js?v=1983" onerror="__northBootFail('页面组件载入失败')"></script>
+<script src="couple-windowsill.js?v=1983" onerror="console.warn('窗台组件载入失败')"></script>
 </body>
 </html>

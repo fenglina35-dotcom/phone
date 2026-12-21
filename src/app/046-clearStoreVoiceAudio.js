@@ -245,6 +245,44 @@ const _northPageArtImages=new Map(),_northPageArtPending=new Map();
 function northPageArtOne(src){if(_northPageArtImages.has(src))return Promise.resolve(true);if(_northPageArtPending.has(src))return _northPageArtPending.get(src);const job=new Promise(resolve=>{const image=new Image();let settled=false;const finish=ok=>{if(settled)return;settled=true;clearTimeout(timer);image.onload=image.onerror=null;if(ok)_northPageArtImages.set(src,image);resolve(ok);},timer=setTimeout(()=>finish(false),12000);image.decoding='async';image.loading='eager';image.fetchPriority='low';image.onerror=()=>finish(false);image.onload=async()=>{try{if(typeof image.decode==='function')await image.decode();finish(image.complete&&image.naturalWidth>0);}catch(_){finish(false);}};image.src=src;});_northPageArtPending.set(src,job);job.then(()=>_northPageArtPending.delete(src),()=>_northPageArtPending.delete(src));return job;}
 async function northPageArtWarm(){if(typeof Image!=='function')return 0;const files=Array.isArray(window.__NORTH_PAGE_ART__)?window.__NORTH_PAGE_ART__:[];let next=0;await Promise.all([0,1].map(async()=>{while(next<files.length){const src=files[next++];await northPageArtOne(src);}}));return _northPageArtImages.size;}
 function northPageArtSchedule(){if(!window.__NORTH_PAGE_ART_EARLY__)return;const warm=()=>northPageArtWarm().catch(()=>{});if(typeof requestIdleCallback==='function')requestIdleCallback(warm,{timeout:800});else setTimeout(warm,200);try{if(location.protocol!=='file:'&&'serviceWorker'in navigator)navigator.serviceWorker.ready.then(reg=>{if(reg.active)reg.active.postMessage({type:'north-page-art-warm'});}).catch(()=>{});}catch(_){} }
+//@@ web
+// SNOW_PAW_BOOT_V1 只等待首次页面绘制，不改变存档读取和原有就绪信号。
+function snowBootPresent(){
+ const splash=window.__northSnowBoot;
+ if(!splash)return;
+ splash.stage(80);
+ let done=false;
+ const limit=setTimeout(()=>{done=true;splash.close()},6500);
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ async function ready(){
+  if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+  if(done||window.__northSnowBoot!==splash)return;
+  const me=S.me||{},refs=[me.lockBg||me.homeBg,me.homeBg].filter(Boolean);
+  const sources=()=>refs.map(storedImageDisplaySource);
+  // 不另起远程下载。现有图片恢复任务补齐本地引用后再等解码。
+  for(let n=0;n<20&&!done&&sources().some(isStoredImgRef);n++)await wait(100);
+  if(done||window.__northSnowBoot!==splash||S.me!==me)return splash.close();
+  const urls=[...new Set(sources().filter(isImg))];
+  splash.stage(91);
+  await Promise.all(urls.map(src=>new Promise(resolve=>{
+   const image=new Image();
+   image.onerror=resolve;
+   image.onload=()=>{if(image.decode)image.decode().then(resolve,resolve);else resolve()};
+   image.src=src;
+  })));
+  if(done||window.__northSnowBoot!==splash||S.me!==me)return splash.close();
+  for(const [selector,value] of [['#lockScreen .lockbg',me.lockBg||me.homeBg],['#homeDesktop',me.homeBg]]){
+   const node=document.querySelector(selector),src=storedImageDisplaySource(value);
+   if(node&&isImg(src)&&!node.style.backgroundImage)node.style.backgroundImage='url("'+src.replace(/["\\\r\n]/g,encodeURIComponent)+'")';
+  }
+  splash.stage(97);
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  clearTimeout(limit);
+  if(!done)splash.finish();
+ }
+ ready().catch(()=>{clearTimeout(limit);splash.close()});
+}
+//@@ end
 function finishAppBoot(){if(_appBootFinished)return;_appBootFinished=true;try{S.me=S.me||{};S.me.locked=NORTH_PREVIEW?NORTH_PREVIEW_PARAMS.includes('lock'):true;northNativePerformanceWatchStart();sleepAutoEndOnOpen();initLockGestures();if(repairInterruptedMomentReplies())save(0);render();roleBusyResumeAll();window.__northBootReady=true;northPageArtSchedule();if(NORTH_VIEWPORT_DIAG)setTimeout(northViewportDiagnosticStart,0);if(NORTH_PREVIEW){previewRoute();return;}restoreActiveCall();routeHash();initBattery();audioProbeMicPermission();requestPersistentStorage();privateResumeSyncSoon();if(S._summaryRepairPendingV848){delete S._summaryRepairPendingV848;save(0);}}catch(e){window.__northBootReady=false;if(typeof window.__northBootFail==='function')window.__northBootFail((e&&e.message)||'启动失败');else throw e;}}
 if(!_coreBootRef&&!_androidOrphanCoreProbe)finishAppBoot();else if(!NORTH_ANDROID&&_coreBootRef){try{S.me=S.me||{};S.me.locked=true;render();}catch(_){const host=document.getElementById('app');if(host)host.innerHTML='';}}else if(typeof window.__northBootProgress==='function')window.__northBootProgress(_androidOrphanCoreProbe?'正在检查安卓浏览器中的原核心存档…':'正在读取安卓大容量核心存档，完成前不会显示空数据…');
 _bootImagesPromise=bootImages().then(()=>{if(!_appBootFinished)finishAppBoot();else refreshHydratedUI();window.__northBootReady=true;defaultBeautyApplyOnFirstRun().catch(()=>{});try{if(typeof spyContentRepair==='function'&&S.spy){let _sf=false;Object.values(S.spy).forEach(x=>{if(spyContentRepair(x))_sf=true;});if(_sf)save();}}catch(_){}/* SPY_LIST_REPAIR_V1 */if(!privateNativeAppOn())setTimeout(()=>{try{const savedAt=Date.now(),json=JSON.stringify(S,_imgReplacer);queueRecoverySnapshot(json,savedAt);}catch(_){}},30000);}).catch(e=>{window.__northBootReady=false;if(typeof window.__northBootFail==='function')window.__northBootFail((e&&e.message)||'存档数据载入失败');});/* 大容量核心、聊天和图片从 IndexedDB 回填好后再渲染 */

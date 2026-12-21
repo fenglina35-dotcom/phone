@@ -1,5 +1,5 @@
 //@@ web
-if(window.__NORTH_SHELL_BUILD__!=='1982'){
+if(window.__NORTH_SHELL_BUILD__!=='1983'){
 //@@ private
 if(window.__NORTH_SHELL_BUILD__!=='1951'){
 //@@ end
@@ -7,6 +7,9 @@ if(window.__NORTH_SHELL_BUILD__!=='1951'){
   throw new Error('North shell version mismatch');
 }
 window.__northBootStarted=true;
+//@@ web
+if(window.__northSnowBoot)window.__northSnowBoot.stage(15);
+//@@ end
 if(typeof window!=='undefined'&&typeof window.__northBootProgress==='function')window.__northBootProgress('正在读取本机存档和主题，请稍候…');
 //@@ web
 if(!Array.prototype.flatMap)Object.defineProperty(Array.prototype,'flatMap',{configurable:true,writable:true,value:function(fn,thisArg){return this.reduce((out,item,index,arr)=>out.concat(fn.call(thisArg,item,index,arr)),[]);}});

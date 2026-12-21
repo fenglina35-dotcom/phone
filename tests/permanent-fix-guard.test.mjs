@@ -87,6 +87,8 @@ const count = (source, marker) => source.split(marker).length - 1;
 // 'web' entry is later synced into the private bundle, move it to 'both' in the
 // same commit that syncs it.
 const PERMANENT_FIXES = [
+  {release:"web v1983",scope:"web",least:1,file:"小手机.html",name:"薄雪开屏完整八秒",marker:"SNOW_PAW_FULL_V2"},
+  {release:"web v1983",scope:"web",least:1,name:"壁纸解码后交出首屏",marker:"function snowBootPresent()"},
   {release:"web v1959",scope:"web",least:1,file:"phone-shortcuts.js",name:"公开快捷动作独立文字快照，完整人设不截断且授权等待核对账号角色",marker:"SHORTCUT_TEXT_SNAPSHOT_V1"},
   {release:"web v1959",scope:"web",least:1,file:"phone-shortcuts.js",name:"公开快捷动作弹窗分区留白、小圆叉及完整表单",marker:"SHORTCUT_CLOUD_LAYOUT_V1"},
   {release:"web v1959",scope:"both",least:1,name:"主动邀请卡记录实际时间",marker:"ROLEPLAY_INVITE_TIME_V1"},

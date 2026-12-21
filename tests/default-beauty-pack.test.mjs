@@ -90,7 +90,12 @@ test("both app copies apply the default pack once, right after boot", () => {
   }
   for (const name of ["defaultBeautyBlank", "defaultBeautyLoad", "defaultBeautyApplyOnFirstRun",
     "beautyValueEmpty", "beautyValueSame"]) {
-    assert.equal(functionSource(privateApp, name), functionSource(app, name),
+    // 网页只允许增加开屏通知的 try/finally，实际美化逻辑逐字相同。
+    const original=functionSource(privateApp,name);
+    const expected=name==="defaultBeautyApplyOnFirstRun"
+      ?original.replace("{\n","{\n  try{\n").replace(/\n}$/, "\n  }finally{if(typeof snowBootPresent==='function')snowBootPresent();}\n}")
+      :original;
+    assert.equal(expected, functionSource(app, name),
       `private copy of ${name} drifted`);
   }
 });
