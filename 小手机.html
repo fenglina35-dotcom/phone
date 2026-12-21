@@ -20,7 +20,7 @@ window.__NORTH_PAGE_ART__=["assets/roleplay-studio/theatre-card.png?r=user-choic
 (function(){var preview=new URLSearchParams(location.search).get('northPreview');if(preview&&!['page-art','roleplay','gamehub','worldbook','bankwallet','familycards','mybankcards'].includes(preview))return;window.__NORTH_PAGE_ART_EARLY__=true;window.__NORTH_PAGE_ART__.forEach(function(src){var link=document.createElement('link');link.rel='preload';link.as='image';link.href=src;link.setAttribute('fetchpriority','low');document.head.appendChild(link);});})();
 </script>
 <title>North 📱</title>
-<script>window.__NORTH_SHELL_BUILD__='1983';</script>
+<script>window.__NORTH_SHELL_BUILD__='1984';</script>
 <script>
 /* PWA：固定使用 icon.png 作为主屏幕图标，避免运行时临时图标覆盖原头像 */
 (function(){try{
@@ -39,11 +39,25 @@ window.__NORTH_PAGE_ART__=["assets/roleplay-studio/theatre-card.png?r=user-choic
 /* 主屏幕 WebApp 主动检查最新 SW；缓存接管不能打断当前页面。 */
 (function(){
   if(!('serviceWorker' in navigator)||location.protocol==='file:')return;
-  var key='north-sw-reloaded-1983-roleplay-studio-1';
+  var key='north-sw-reloaded-1984-roleplay-studio-1';
   navigator.serviceWorker.addEventListener('controllerchange',function(){
     try{sessionStorage.setItem(key,'1');}catch(e){}
   });
-  var url='sw.js?v=1983&r=v1983-owner-todo-report-1';
+  // WEB_BOOT_UPDATE_V1 注册早于画布，暂存最新进度以免错过快速下载。
+  if(!new URLSearchParams(location.search).get('northPreview')){
+    var update=window.__northBootTransfer={current:Number(window.__NORTH_SHELL_BUILD__),build:0,ready:false};
+    update.receive=function(e){
+      var d=e.data||{},n=Number(d.build);
+      if(!/^north-update-(progress|ready|failed)$/.test(d.type)||!Number.isSafeInteger(n)||n<=update.current||n<update.build)return;
+      if(d.type==='north-update-ready'&&(!e.source||e.source!==navigator.serviceWorker.controller))return;
+      if(n===update.build&&update.ready)return;
+      update.build=n;update.ready=d.type==='north-update-ready';update.failed=d.type==='north-update-failed';
+      update.files=d.total>0?' · '+d.checked+'/'+d.total:'';
+      if(update.onchange)update.onchange();
+    };
+    navigator.serviceWorker.addEventListener('message',update.receive);
+  }
+  var url='sw.js?v=1984&r=v1984-owner-todo-report-1';
   navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(function(){return navigator.serviceWorker.register(url);}).then(function(reg){return reg.update();}).catch(function(){});
 })();
 </script>
@@ -2883,20 +2897,20 @@ html.north-ios-home-safe .imsg-bar{padding-bottom:calc(24px + var(--north-ios-ho
 .dyat-tx{color:#9ec6ff;font-weight:400;}
 </style>
 <script>/* 样式表偶尔在打开瞬间下载失败，页面会失去主屏组件样式；失败时自动换地址再载一次，不用退出重进。 */window.__northCssRetry=function(link){try{if(!link||link.dataset.retried)return;link.dataset.retried='1';var next=document.createElement('link');next.rel='stylesheet';next.href=link.href+(link.href.indexOf('?')<0?'?':'&')+'retry='+Date.now();next.dataset.retried='1';link.parentNode.insertBefore(next,link.nextSibling);}catch(_){}};</script>
-<link rel="stylesheet" href="glass-theme.css?v=1983&r=music-disc-color-1" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="mail-outbox.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-home.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-hotel.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-regions.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-train.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-concert-booking.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-taxi.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-concert.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-flight.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="travel-guide.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="role-family-card.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="wechat-me.css?v=1983" onerror="__northCssRetry(this)">
-<link rel="stylesheet" href="pet-game.css?v=1983" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="glass-theme.css?v=1984&r=music-disc-color-1" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="mail-outbox.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-home.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-hotel.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-regions.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-train.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-concert-booking.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-taxi.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-concert.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-flight.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="travel-guide.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="role-family-card.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="wechat-me.css?v=1984" onerror="__northCssRetry(this)">
+<link rel="stylesheet" href="pet-game.css?v=1984" onerror="__northCssRetry(this)">
 <link rel="stylesheet" href="wedding-game.css?v=wedding-dual-17" onerror="__northCssRetry(this)">
 </head>
 <body>
@@ -2958,9 +2972,25 @@ html.north-ios-home-safe .imsg-bar{padding-bottom:calc(24px + var(--north-ios-ho
 const host=document.querySelector('.phone .screen');
 if(!host||window.__northSnowBoot||new URLSearchParams(location.search).get('northPreview'))return;
 const canvas=document.createElement('canvas'),indicator=canvas;
-let frame,watchdog,exitTimer,closed=false;
+let frame,watchdog,exitTimer,updateTimer,closed=false;
+const transfer=window.__northBootTransfer;
+let updating=false,switching=false,settled=false,caption='',elapsedBefore=0;
+const requestBuild=new URLSearchParams(location.search).get('north_update');
+try{
+ const resume=JSON.parse(sessionStorage.getItem('north-boot-resume')||'null');
+ sessionStorage.removeItem('north-boot-resume');
+ if(resume&&resume.build===requestBuild&&requestBuild===window.__NORTH_SHELL_BUILD__&&Date.now()-resume.at<60000){
+  elapsedBefore=Math.min(7000,resume.elapsed);
+  caption='已更新至 v'+requestBuild;
+ }else if(transfer){
+  const previous=Number(localStorage.getItem('north-boot-version'));
+  if(previous>0&&previous<transfer.current)caption='已更新至 v'+transfer.current;
+ }
+}catch(_){}
 function close(){
  closed=true;cancelAnimationFrame(frame);clearTimeout(watchdog);clearTimeout(exitTimer);
+ clearTimeout(updateTimer);
+ if(transfer){navigator.serviceWorker.removeEventListener('message',transfer.receive);delete window.__northBootTransfer;}
  canvas.remove();delete window.__northSnowBoot;
 }
 try{
@@ -3189,6 +3219,11 @@ function pawProgress(time){
  ctx.translate(240,761);ctx.scale(.86,.86);ctx.translate(-(str.length*14+14)/2,0);
  for(const ch of str){line(ctx,digits[Number(ch)],pen,2.1);ctx.translate(14,0)}
  line(ctx,digits[10],pen,1.8);ctx.restore();
+ if(caption){
+  ctx.save();ctx.fillStyle=pen;ctx.textAlign='center';ctx.font='500 15px -apple-system, sans-serif';
+  ctx.fillText(caption,240,801,446);ctx.restore();
+  indicator.setAttribute('aria-valuetext',percent+'% '+caption);
+ }
 }
 function draw(t){
  ctx.setTransform(2,0,0,2,0,extra*2);ctx.fillStyle='#000';ctx.fillRect(0,-extra,480,840+2*extra);
@@ -3219,13 +3254,57 @@ function pacedProgress(elapsed){
  return i===steps.length-1?100:steps[i]+(steps[i+1]-steps[i])*(elapsed%stepMs)/stepMs;
 }
 let shown=1,target=1,last=0,finished=false;
-const start=performance.now();last=start;
+const start=performance.now()-elapsedBefore;last=start;
+if(elapsedBefore&&!reduced){
+ shown=Math.min(97,pacedProgress(elapsedBefore));
+ for(let i=0;i<steps.length&&steps[i]<=shown;i++)landed[i]=i*stepMs/1000;
+}
+function deferUpdate(text){
+ if(closed||settled)return;
+ settled=true;updating=false;caption=text;clearTimeout(updateTimer);
+ if(finished)finishWatch();
+ if(reduced)tick(performance.now());
+}
+async function applyUpdate(){
+ if(closed||settled||switching||!finished||!updating||!transfer.ready)return;
+ const build=String(transfer.build);
+ switching=true;
+ try{
+  if(document.hidden||document.querySelector('#modal.show')||typeof saveNowAsync!=='function'||!await saveNowAsync()){
+   deferUpdate('更新已暂缓，下次打开再试');return;
+  }
+  if(closed||settled||document.hidden||document.querySelector('#modal.show')||build!==String(transfer.build)){
+   deferUpdate('更新已暂缓，下次打开再试');return;
+  }
+  const next=new URL(location.href);
+  next.searchParams.set('north_update',build);
+  sessionStorage.setItem('north-boot-resume',JSON.stringify({build,elapsed:performance.now()-start,at:Date.now()}));
+  location.replace(next.href);
+ }catch(_){deferUpdate('更新已暂缓，下次打开再试')}
+}
+function transferChanged(){
+ if(closed||settled||exitTimer||shown>=100||!transfer.build)return;
+ if(Number(requestBuild)>=transfer.build||transfer.failed){deferUpdate('更新未完成，下次打开再试');return}
+ caption='正在更新新版本 v'+transfer.build+(transfer.ready?' · 准备进入':transfer.files);
+ if(!updating){
+  updating=true;
+  if(finished)clearTimeout(watchdog);
+  updateTimer=setTimeout(()=>deferUpdate('更新超时，下次打开再试'),45000);
+ }
+ if(reduced)tick(performance.now());
+ applyUpdate();
+}
+function finishWatch(){
+ clearTimeout(watchdog);
+ watchdog=setTimeout(close,Math.max(2200,minimumMs-(performance.now()-start)+2200));
+}
 function tick(now){
  if(closed)return;
  try{
   const dt=Math.max(0,now-last);
   if(now===start||dt>=30||reduced){
-   shown=reduced?target:Math.min(target,pacedProgress(now-start),shown+Math.min(dt,85)*.24);
+   const limit=updating?Math.min(target,97):target;
+   shown=reduced?limit:Math.max(shown,Math.min(limit,pacedProgress(now-start),shown+Math.min(dt,85)*.24));
    last=now;draw(reduced?3:(now-start)/1000);
   }
   if(shown>=100&&(reduced||(now-start>=minimumMs&&now-start-landed[7]*1000>=settleMs))){
@@ -3241,42 +3320,44 @@ function stage(value){
 }
 function finish(){
  if(closed||finished)return;
+ if(transfer)try{localStorage.setItem('north-boot-version',String(transfer.current))}catch(_){}
  stage(100);finished=true;clearTimeout(watchdog);
- watchdog=setTimeout(close,Math.max(2200,minimumMs-(performance.now()-start)+2200));
+ if(updating)applyUpdate();else finishWatch();
 }
 const extra=Math.max(0,Math.min(270,Math.round(240*host.clientHeight/Math.max(1,host.clientWidth)-420)));
 canvas.height=1680+4*extra;
 host.appendChild(canvas);
 window.__northSnowBoot={stage,finish,close};
+if(transfer){transfer.onchange=transferChanged;transferChanged()}
 tick(start);
 if(!closed)watchdog=setTimeout(close,60500);
 }catch(_){close()}
 })();
 </script>
-<script src="browser-diagnostics.js?v=1983"></script>
-<script src="license-gate.js?v=1983" onerror="__northBootFail('授权组件载入失败（可能是网络或 404）')"></script>
-<script src="couple-watch.js?v=1983" onerror="__northBootFail('页面组件载入失败')"></script>
-<script src="request-diagnostics.js?v=1983"></script>
-<script src="message-beijing-time.js?v=1983&r=offline-me-1"></script>
-<script src="travel-gallery.js?v=1983"></script>
-<script src="travel-home.js?v=1983"></script>
-<script src="travel-hotel-data.js?v=1983"></script>
-<script src="travel-payment.js?v=1983"></script>
-<script src="travel-hotel.js?v=1983"></script>
-<script src="destination-photos.js?v=1983"></script>
-<script src="travel-ticket-data.js?v=1983"></script><script src="travel-guide.js?v=1983"></script>
-<script src="travel-regions.js?v=1983"></script>
-<script src="travel-train.js?v=1983" onerror="__northBootFail('火车票组件载入失败')"></script><script src="travel-train-booking.js?v=1983"></script>
-<script src="travel-concert-booking.js?v=1983"></script>
-<script src="travel-taxi.js?v=1983"></script>
-<script src="travel-concert.js?v=1983"></script>
-<script src="travel-flight.js?v=1983" onerror="__northBootFail('机票组件载入失败')"></script><script src="travel-flight-booking.js?v=1983"></script>
-<script src="app.js?v=1983&r=v1983-owner-todo-report-1" onerror="__northBootFail('app.js 载入失败（可能是网络或 404）')"></script>
-<script src="assets/wx-connected.js?v=1983"></script>
-<script src="cohab-theater.js?v=1983&r=v1274-web-cohab-guests-1" onerror="__northBootFail('共同生活多人剧场组件载入失败（可能是网络或 404）')"></script>
+<script src="browser-diagnostics.js?v=1984"></script>
+<script src="license-gate.js?v=1984" onerror="__northBootFail('授权组件载入失败（可能是网络或 404）')"></script>
+<script src="couple-watch.js?v=1984" onerror="__northBootFail('页面组件载入失败')"></script>
+<script src="request-diagnostics.js?v=1984"></script>
+<script src="message-beijing-time.js?v=1984&r=offline-me-1"></script>
+<script src="travel-gallery.js?v=1984"></script>
+<script src="travel-home.js?v=1984"></script>
+<script src="travel-hotel-data.js?v=1984"></script>
+<script src="travel-payment.js?v=1984"></script>
+<script src="travel-hotel.js?v=1984"></script>
+<script src="destination-photos.js?v=1984"></script>
+<script src="travel-ticket-data.js?v=1984"></script><script src="travel-guide.js?v=1984"></script>
+<script src="travel-regions.js?v=1984"></script>
+<script src="travel-train.js?v=1984" onerror="__northBootFail('火车票组件载入失败')"></script><script src="travel-train-booking.js?v=1984"></script>
+<script src="travel-concert-booking.js?v=1984"></script>
+<script src="travel-taxi.js?v=1984"></script>
+<script src="travel-concert.js?v=1984"></script>
+<script src="travel-flight.js?v=1984" onerror="__northBootFail('机票组件载入失败')"></script><script src="travel-flight-booking.js?v=1984"></script>
+<script src="app.js?v=1984&r=v1984-owner-todo-report-1" onerror="__northBootFail('app.js 载入失败（可能是网络或 404）')"></script>
+<script src="assets/wx-connected.js?v=1984"></script>
+<script src="cohab-theater.js?v=1984&r=v1274-web-cohab-guests-1" onerror="__northBootFail('共同生活多人剧场组件载入失败（可能是网络或 404）')"></script>
 <script>
 (function(){
-  ['netease-listen-data.js?v=1983','netease-listen.js?v=1983'].forEach(function(url){
+  ['netease-listen-data.js?v=1984','netease-listen.js?v=1984'].forEach(function(url){
     var module=document.createElement('script');
     module.async=false;
     module.src=url;
@@ -3287,44 +3368,44 @@ if(!closed)watchdog=setTimeout(close,60500);
   });
 })();
 </script>
-<script src="public-north-policy.js?v=1983"></script>
-<script src="public-north-runtime.js?v=1983"></script>
-<script src="phone-shortcuts.js?v=1983"></script>
-<script src="request-size-details.js?v=1983" onerror="__northBootFail('请求规模详情组件载入失败')"></script>
-<script src="cohab-model-diagnostics.js?v=1983" onerror="__northBootFail('共同生活模型诊断组件载入失败')"></script>
-<script src="bead-studio.js?v=1983&r=v1184-pixel-puzzle-4" onerror="__northBootFail('像素拼拼乐组件载入失败（可能是网络或 404）')"></script>
-<script src="heart-quiz.js?v=1983" onerror="console.warn('心动审判预览组件载入失败')"></script>
-<script src="web-hotfix.js?v=1983&r=v1983-owner-todo-report-1" onerror="__northBootFail('网页热修复组件载入失败（可能是网络或 404）')"></script>
+<script src="public-north-policy.js?v=1984"></script>
+<script src="public-north-runtime.js?v=1984"></script>
+<script src="phone-shortcuts.js?v=1984"></script>
+<script src="request-size-details.js?v=1984" onerror="__northBootFail('请求规模详情组件载入失败')"></script>
+<script src="cohab-model-diagnostics.js?v=1984" onerror="__northBootFail('共同生活模型诊断组件载入失败')"></script>
+<script src="bead-studio.js?v=1984&r=v1184-pixel-puzzle-4" onerror="__northBootFail('像素拼拼乐组件载入失败（可能是网络或 404）')"></script>
+<script src="heart-quiz.js?v=1984" onerror="console.warn('心动审判预览组件载入失败')"></script>
+<script src="web-hotfix.js?v=1984&r=v1984-owner-todo-report-1" onerror="__northBootFail('网页热修复组件载入失败（可能是网络或 404）')"></script>
 <script src="vendor/qr/qrcode.js?v=2.0.4"></script>
 <script src="vendor/qr/jsQR.js?v=1.4.0"></script>
-<script src="wechat-me.js?v=1983" onerror="__northBootFail('微信个人页组件载入失败（可能是网络或 404）')"></script>
-<script src="smart-home.js?v=1983" onerror="__northBootFail('智能家电组件载入失败（可能是网络或 404）')"></script>
-<script src="assets/north-dessert-shop.js?v=1983"></script>
-<script src="assets/north-mcdonalds-shop.js?v=1983"></script>
-<script src="assets/north-luckin-shop.js?v=1983"></script>
-<script src="assets/north-breakfast-shop.js?v=1983"></script>
-<script src="assets/north-fruit-bowl-shop.js?v=1983"></script>
-<script src="assets/north-pharmacy-shop.js?v=1983"></script>
-<script src="delivery.js?v=1983" onerror="__northBootFail('真实外卖组件载入失败（可能是网络或 404）')"></script>
-<script src="commerce-ui.js?v=1983" onerror="northCommerceLoadFailed()"></script>
-<script src="north-runner.js?v=1983" defer></script>
-<script src="pet-game.js?v=1983" onerror="__northBootFail('电子宠物组件载入失败（可能是网络或 404）')"></script>
-<script src="desk-pet.js?v=1983" onerror="console.warn('桌面小机器人载入失败')"></script>
-<script src="mail-outbox.js?v=1983" onerror="__northBootFail('信件投递组件载入失败')"></script>
-<script src="role-family-card.js?v=1983" onerror="__northBootFail('亲属卡组件载入失败')"></script>
-<script src="pf-group-role.js?v=1983" onerror="console.warn('真人群角色组件载入失败')"></script>
-<script src="pixel-home-policy.js?v=1983"></script>
-<script src="pixel-wardrobe-info.js?v=1983"></script>
-<script src="pixel-home.js?v=1983"></script>
-<script src="gift-effects.js?v=1983" onerror="console.warn('礼物粒子特效载入失败')"></script>
-<script src="thought-card-effects.js?v=1983" onerror="console.warn('隐藏心声彩蛋载入失败')"></script>
-<script src="photo-album.js?v=1983"></script>
-<script src="role-video.js?v=1983"></script>
-<script src="task-notes.js?v=1983"></script>
-<script src="fish-mcp.js?v=1983"></script>
-<script src="voice-expressive.js?v=1983"></script>
+<script src="wechat-me.js?v=1984" onerror="__northBootFail('微信个人页组件载入失败（可能是网络或 404）')"></script>
+<script src="smart-home.js?v=1984" onerror="__northBootFail('智能家电组件载入失败（可能是网络或 404）')"></script>
+<script src="assets/north-dessert-shop.js?v=1984"></script>
+<script src="assets/north-mcdonalds-shop.js?v=1984"></script>
+<script src="assets/north-luckin-shop.js?v=1984"></script>
+<script src="assets/north-breakfast-shop.js?v=1984"></script>
+<script src="assets/north-fruit-bowl-shop.js?v=1984"></script>
+<script src="assets/north-pharmacy-shop.js?v=1984"></script>
+<script src="delivery.js?v=1984" onerror="__northBootFail('真实外卖组件载入失败（可能是网络或 404）')"></script>
+<script src="commerce-ui.js?v=1984" onerror="northCommerceLoadFailed()"></script>
+<script src="north-runner.js?v=1984" defer></script>
+<script src="pet-game.js?v=1984" onerror="__northBootFail('电子宠物组件载入失败（可能是网络或 404）')"></script>
+<script src="desk-pet.js?v=1984" onerror="console.warn('桌面小机器人载入失败')"></script>
+<script src="mail-outbox.js?v=1984" onerror="__northBootFail('信件投递组件载入失败')"></script>
+<script src="role-family-card.js?v=1984" onerror="__northBootFail('亲属卡组件载入失败')"></script>
+<script src="pf-group-role.js?v=1984" onerror="console.warn('真人群角色组件载入失败')"></script>
+<script src="pixel-home-policy.js?v=1984"></script>
+<script src="pixel-wardrobe-info.js?v=1984"></script>
+<script src="pixel-home.js?v=1984"></script>
+<script src="gift-effects.js?v=1984" onerror="console.warn('礼物粒子特效载入失败')"></script>
+<script src="thought-card-effects.js?v=1984" onerror="console.warn('隐藏心声彩蛋载入失败')"></script>
+<script src="photo-album.js?v=1984"></script>
+<script src="role-video.js?v=1984"></script>
+<script src="task-notes.js?v=1984"></script>
+<script src="fish-mcp.js?v=1984"></script>
+<script src="voice-expressive.js?v=1984"></script>
 <script src="wedding-game.js?v=wedding-dual-17" onerror="console.warn('现代婚礼预览载入失败')"></script>
-<script src="couple-watch-runtime.js?v=1983" onerror="__northBootFail('页面组件载入失败')"></script>
-<script src="couple-windowsill.js?v=1983" onerror="console.warn('窗台组件载入失败')"></script>
+<script src="couple-watch-runtime.js?v=1984" onerror="__northBootFail('页面组件载入失败')"></script>
+<script src="couple-windowsill.js?v=1984" onerror="console.warn('窗台组件载入失败')"></script>
 </body>
 </html>

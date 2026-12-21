@@ -233,8 +233,17 @@ let _swEventsBound=false,_northUpdatePending='',_northUpdatePromptTimer=0;
 function northBuildNumber(v){const m=String(v==null?'':v).match(/\d+/);return m?Number(m[0]):0;}
 function northUpdateLater(){const build=_northUpdatePending;if(build)try{sessionStorage.setItem('north-update-later-'+build,'1');}catch(_){}closeModal();}
 function northUpdateReload(){const build=_northUpdatePending||'';try{sessionStorage.setItem('north-update-reload-'+build,'1');}catch(_){}const next=new URL(location.href);next.searchParams.set('north_update',build||Date.now());location.replace(next.href);}
+//@@ web
+// WEB_BOOT_UPDATE_V1 开屏结束后仅记录就绪版本，不打断当前会话。
+function northUpdateAvailable(build){
+  if(!/^\d+$/.test(String(build))||northBuildNumber(build)<=northBuildNumber(window.__NORTH_SHELL_BUILD__))return false;
+  if(northBuildNumber(build)>northBuildNumber(_northUpdatePending))_northUpdatePending=String(build);
+  return true;
+}
+//@@ private
 function northUpdatePrompt(){clearTimeout(_northUpdatePromptTimer);_northUpdatePromptTimer=0;const build=_northUpdatePending;if(!build)return;try{if(sessionStorage.getItem('north-update-later-'+build)==='1')return;}catch(_){}const modal=$('#modal');if(!modal||modal.classList.contains('show')){_northUpdatePromptTimer=setTimeout(northUpdatePrompt,1800);return;}openModal(`<h3>发现新版本 v${esc(build)}</h3><div class="hint" style="line-height:1.8">新版本已经下载完成。点“立即更新”会直接刷新到最新版，不需要退出或划掉小手机；聊天、角色和本机数据不会删除。</div><div class="btns" style="margin-top:14px"><button class="btn g" onclick="northUpdateLater()">稍后</button><button class="btn p" onclick="northUpdateReload()">立即更新</button></div>`);}
 function northUpdateAvailable(build){build=String(build||'').replace(/\D/g,'');const current=northBuildNumber(window.__NORTH_SHELL_BUILD__);if(!build||northBuildNumber(build)<=current)return false;_northUpdatePending=build;northUpdatePrompt();return true;}
+//@@ end
 function northUpdateCheck(reg){if(!reg)return;try{const worker=reg.active||navigator.serviceWorker.controller;if(worker)worker.postMessage({type:'north-version-query'});}catch(_){}return Promise.resolve().then(()=>reg.update()).catch(()=>{});}
 /* WEB_MANUAL_UPDATE_V1：联网核对发布版本，等待新版资源就绪，保存后刷新。 */
 let _northUpdateManualBusy=false;
@@ -247,7 +256,7 @@ async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdateP
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
 //@@ web
-  const url='sw.js?v=1983&r=v1983-owner-todo-report-1';
+  const url='sw.js?v=1984&r=v1984-owner-todo-report-1';
 //@@ private
   const url='sw.js?v=1419&r=v1419-private-pf-role-1';
 //@@ end

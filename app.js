@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1983'){
+if(window.__NORTH_SHELL_BUILD__!=='1984'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -628,7 +628,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1983 · 薄雪猫爪完整开屏';
+const APP_VER='v1984 · 开屏自动更新';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -2711,8 +2711,12 @@ let _swEventsBound=false,_northUpdatePending='',_northUpdatePromptTimer=0;
 function northBuildNumber(v){const m=String(v==null?'':v).match(/\d+/);return m?Number(m[0]):0;}
 function northUpdateLater(){const build=_northUpdatePending;if(build)try{sessionStorage.setItem('north-update-later-'+build,'1');}catch(_){}closeModal();}
 function northUpdateReload(){const build=_northUpdatePending||'';try{sessionStorage.setItem('north-update-reload-'+build,'1');}catch(_){}const next=new URL(location.href);next.searchParams.set('north_update',build||Date.now());location.replace(next.href);}
-function northUpdatePrompt(){clearTimeout(_northUpdatePromptTimer);_northUpdatePromptTimer=0;const build=_northUpdatePending;if(!build)return;try{if(sessionStorage.getItem('north-update-later-'+build)==='1')return;}catch(_){}const modal=$('#modal');if(!modal||modal.classList.contains('show')){_northUpdatePromptTimer=setTimeout(northUpdatePrompt,1800);return;}openModal(`<h3>发现新版本 v${esc(build)}</h3><div class="hint" style="line-height:1.8">新版本已经下载完成。点“立即更新”会直接刷新到最新版，不需要退出或划掉小手机；聊天、角色和本机数据不会删除。</div><div class="btns" style="margin-top:14px"><button class="btn g" onclick="northUpdateLater()">稍后</button><button class="btn p" onclick="northUpdateReload()">立即更新</button></div>`);}
-function northUpdateAvailable(build){build=String(build||'').replace(/\D/g,'');const current=northBuildNumber(window.__NORTH_SHELL_BUILD__);if(!build||northBuildNumber(build)<=current)return false;_northUpdatePending=build;northUpdatePrompt();return true;}
+// WEB_BOOT_UPDATE_V1 开屏结束后仅记录就绪版本，不打断当前会话。
+function northUpdateAvailable(build){
+  if(!/^\d+$/.test(String(build))||northBuildNumber(build)<=northBuildNumber(window.__NORTH_SHELL_BUILD__))return false;
+  if(northBuildNumber(build)>northBuildNumber(_northUpdatePending))_northUpdatePending=String(build);
+  return true;
+}
 function northUpdateCheck(reg){if(!reg)return;try{const worker=reg.active||navigator.serviceWorker.controller;if(worker)worker.postMessage({type:'north-version-query'});}catch(_){}return Promise.resolve().then(()=>reg.update()).catch(()=>{});}
 /* WEB_MANUAL_UPDATE_V1：联网核对发布版本，等待新版资源就绪，保存后刷新。 */
 let _northUpdateManualBusy=false;
@@ -2724,7 +2728,7 @@ async function northUpdateManualCheck(){if(_northUpdateManualBusy||privateNative
 async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdatePending)return;_northUpdateManualBusy=true;const button=document.getElementById('north-update-install');if(button)button.disabled=true;try{if(!await saveNowAsync())throw Error('当前数据未确认保存，请稍后重试');northUpdateReload();}catch(e){northUpdateManualStatus(String(e&&e.message||'保存未完成，请稍后重试'),true);if(button)button.disabled=false;}finally{_northUpdateManualBusy=false;}}
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
-  const url='sw.js?v=1983&r=v1983-owner-todo-report-1';
+  const url='sw.js?v=1984&r=v1984-owner-todo-report-1';
   if(!_swEventsBound){_swEventsBound=true;navigator.serviceWorker.addEventListener('message',appServiceWorkerMessage);}
   _swReady=navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(()=>navigator.serviceWorker.register(url)).then(reg=>{const ask=()=>northUpdateCheck(reg);ask();setTimeout(ask,800);const watch=()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='activated')ask();});};reg.addEventListener('updatefound',watch);watch();navigator.serviceWorker.addEventListener('controllerchange',ask);window.addEventListener('pageshow',ask);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask();});setInterval(()=>reg.update().catch(()=>{}),15*60*1000);return reg;}).catch(()=>null);
   return _swReady;}

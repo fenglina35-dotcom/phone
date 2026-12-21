@@ -1,6 +1,6 @@
-const BUILD='1983';
-const HOTFIX='v1983-owner-todo-report-1';
-const SHELL_CACHE='north-shell-v1983-owner-todo-report-1';
+const BUILD='1984';
+const HOTFIX='v1984-owner-todo-report-1';
+const SHELL_CACHE='north-shell-v1984-owner-todo-report-1';
 const GLASS_ICON_CACHE='north-glass-icons-v2';
 const GLASS_ICON_PACKS=['black','gray','pink','blue'];
 const GLASS_ICON_KEYS=['browser','calendar','cinema','couple','douyin','dread','food','games','mail','moments','music','offline','phoneapp','roleplay','settings','shop','spy','tale','tasks','travel','wechat','worldbook','x'];
@@ -21,7 +21,7 @@ const CORE_FILES=[
   {url:'./assets/wx-connected.js?v='+BUILD,kind:'wxConnected'},
   {url:'./app.js?v='+BUILD+'&r='+HOTFIX,kind:'app'},
   {url:'./cohab-theater.js?v='+BUILD+'&r=v1274-web-cohab-guests-1',kind:'theater'},
-  {url:'./web-hotfix.js?v='+BUILD+'&r=v1983-owner-todo-report-1',kind:'hotfix'},
+  {url:'./web-hotfix.js?v='+BUILD+'&r=v1984-owner-todo-report-1',kind:'hotfix'},
   {url:'./photo-album.js?v='+BUILD,kind:'album'},
   {url:'./role-video.js?v='+BUILD,kind:'roleVideo'},
   {url:'./task-notes.js?v='+BUILD,kind:'tasks'},
@@ -205,7 +205,7 @@ function validShellText(kind,text){
     &&text.includes('theaterRevealActorItems')
     &&!text.includes('cohabReplyCore=async');
   if(kind==='hotfix')return text.length>800
-    &&text.includes("window.__NORTH_WEB_HOTFIX__='v1983-owner-todo-report-1'")
+    &&text.includes("window.__NORTH_WEB_HOTFIX__='v1984-owner-todo-report-1'")
     &&text.includes('reconcileExpiredWxLogin')
     &&text.includes('withBaseImageCheck')
     &&text.includes('isStoredImgRef');
@@ -262,11 +262,22 @@ async function warmPageArt(){let next=0;await Promise.all([0,1].map(async()=>{wh
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(SHELL_CACHE);
-    const core=await Promise.all(CORE_FILES.map(async item=>{
-      const response=await checkedResponse(item.url,item.kind,3);
-      return {item,response};
-    }));
-    for(const entry of core)await cache.put(entry.item.url,entry.response);
+    // WEB_BOOT_UPDATE_V1 进度按已校验的核心文件计数，只有激活并接管后才可切换。
+    const pages=await self.clients.matchAll({type:'window',includeUncontrolled:true}).catch(()=>[]);
+    let checked=0,failed=false;
+    function report(type){
+      for(const page of pages)try{page.postMessage({type,build:BUILD,checked,total:CORE_FILES.length})}catch(_){}
+    }
+    report('north-update-progress');
+    try{
+      const core=await Promise.all(CORE_FILES.map(async item=>{
+        const response=await checkedResponse(item.url,item.kind,3);
+        checked++;
+        if(!failed)report('north-update-progress');
+        return {item,response};
+      }));
+      for(const entry of core)await cache.put(entry.item.url,entry.response);
+    }catch(err){failed=true;report('north-update-failed');throw err;}
     await self.skipWaiting();
   })());
 });

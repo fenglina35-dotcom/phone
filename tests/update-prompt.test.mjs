@@ -8,8 +8,8 @@ const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 
 assert.match(app, vre(String.raw`APP_VER='v{WEB} · {WEBLABEL}'`));
 assert.match(app, /function northUpdateAvailable\(build\)/);
-assert.match(app, /发现新版本 v\$\{esc\(build\)\}/);
-assert.match(app, /不需要退出或划掉小手机/);
+assert.doesNotMatch(app,/function northUpdatePrompt\(/);
+assert.match(html,/正在更新新版本 v/);
 assert.match(app, /function northUpdateReload\(\).*location\.replace\(next\.href\)/s);
 assert.match(app, /setInterval\(\(\)=>reg\.update\(\)\.catch\(\(\)=>\{\}\),15\*60\*1000\)/);
 assert.match(app, /postMessage\(\{type:'north-version-query'\}\)/);
@@ -38,3 +38,69 @@ for(const mode of ['current','new','offline','invalid']){
  vm.createContext(ctx);vm.runInContext("let _northUpdateManualBusy=false,_northUpdatePending='';"+updateFn(updateApp,'northBuildNumber')+updateFn(updateApp,'northUpdateManualCheck'),ctx);await ctx.northUpdateManualCheck();
  assert.equal(ready,mode==='new',mode);if(mode==='new')assert.equal(updated,1);if(mode==='current')assert.match(message,/最新版本/);if(mode==='offline'||mode==='invalid')assert.match(message,/未完成/);
 }
+
+// WEB_BOOT_UPDATE_V1 — 真的安装两个版本的 Service Worker，隔离用户库和外网。
+const {default:test}=await import('node:test');
+for(const mode of ['自动更新','文件不完整','保存失败','进入桌面后收到更新'])test('网页开屏更新 · '+mode,async()=>{
+ const {createServer}=await import('node:http'),{createRequire}=await import('node:module');
+ const {chromium}=createRequire(import.meta.url)('playwright');
+ const path=(await import('node:path')).default,root=process.cwd(),next=String(REL.web+1);
+ let upgrade=false;
+ const server=createServer((req,res)=>{
+  const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname).slice(1);
+  if(name==='start'){res.setHeader('Content-Type','text/html');res.end('start');return;}
+  const f=path.resolve(root,name);
+  if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404);res.end();return}
+  const ext=path.extname(f);
+  res.setHeader('Content-Type',({'.js':'text/javascript','.html':'text/html;charset=utf-8','.css':'text/css'})[ext]||'application/octet-stream');
+  res.setHeader('Cache-Control','no-store');
+  let bytes=fs.readFileSync(f);
+  if(upgrade&&['sw.js','小手机.html','app.js','web-hotfix.js'].includes(name))bytes=bytes.toString().replaceAll(String(REL.web),next);
+  if(upgrade&&name==='web-hotfix.js')setTimeout(()=>res.end(mode==='文件不完整'?'incomplete':bytes),2700);
+  else res.end(bytes);
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const base='http://127.0.0.1:'+server.address().port;
+ const browser=await chromium.launch({headless:true,args:['--mute-audio']});
+ try{
+  const page=await browser.newPage({viewport:{width:375,height:812}});
+  await page.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+  await page.goto(base+'/start');
+  await page.evaluate(async()=>{
+   localStorage.setItem('snow-preserve','ok');
+   await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;
+  });
+  await page.waitForFunction(()=>navigator.serviceWorker.controller);
+  let nav=0;page.on('framenavigated',f=>{if(f===page.mainFrame())nav++});
+  upgrade=mode!=='进入桌面后收到更新';
+  await page.goto(base+'/'+encodeURI('小手机.html'),{waitUntil:'commit'});
+  if(!upgrade){
+   await page.waitForFunction(()=>window.__northBootReady&&!window.__northSnowBoot);
+   upgrade=true;
+   await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
+   await page.waitForFunction(n=>_northUpdatePending===n,next);
+   assert.equal(await page.locator('#modal.show').count(),0);assert.equal(nav,1);return;
+  }
+  if(mode==='保存失败'){
+   await page.waitForFunction(()=>window.__northBootReady);
+   await page.evaluate(()=>{window.saveNowAsync=async()=>{window.failedSave=true;return false}});
+  }
+  await page.waitForFunction(n=>document.querySelector('#northSnowBoot')?.getAttribute('aria-valuetext')?.includes('正在更新新版本 v'+n),next,{timeout:12000});
+  assert.equal(await page.locator('#modal.show').count(),0);
+  if(mode!=='自动更新'){
+   await page.waitForFunction(()=>/暂缓|未完成/.test(document.getElementById('northSnowBoot')?.getAttribute('aria-valuetext')));
+   await page.waitForFunction(()=>!window.__northSnowBoot);
+   assert.equal(nav,1);
+   if(mode==='保存失败')assert.ok(await page.evaluate(()=>window.failedSave));
+   assert.equal(await page.evaluate(()=>localStorage.getItem('snow-preserve')),'ok');
+   assert.equal(await page.locator('#modal.show').count(),0);return;
+  }
+  await page.waitForFunction(n=>window.__NORTH_SHELL_BUILD__===n&&window.__northBootReady&&!window.__northSnowBoot,next,{timeout:30000});
+  assert.equal(nav,2);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('snow-preserve')),'ok');
+  assert.equal(await page.evaluate(()=>!!JSON.parse(localStorage.getItem('yibei_phone_v2'))._persistedAt),true);
+  await page.evaluate(n=>northUpdateAvailable(n),String(+next+1));
+  assert.equal(await page.locator('#modal.show').count(),0);
+  assert.equal(nav,2);
+ }finally{await browser.close();server.closeAllConnections();server.close()}
+});
