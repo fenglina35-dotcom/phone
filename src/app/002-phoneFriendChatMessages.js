@@ -243,7 +243,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1985 · 紧急恢复';
+const APP_VER='v1986 · 独立副本恢复';
 //@@ private
 const APP_VER='v1951 · 手动更新与重生成、拉黑追联修复';
 //@@ end
@@ -326,6 +326,13 @@ function privateAccountStorageReady(){return !window.__SMALL_PHONE_NATIVE_ACCOUN
 function privateAccountShellMatches(data){if(window.__SMALL_PHONE_ACCOUNT_SYNC__!==true||window.__SMALL_PHONE_MAC__===true)return true;const active=privateAccountDataIdentity(),stored=String(data&&data._deviceSyncOwner||'');return stored?stored===active:privateAccountLegacyIdentity()===active;}
 //@@ end
 function load(){
+//@@ web
+if(NORTH_RESCUE_SLOT&&!NORTH_PREVIEW){
+  // The selected archive is always in its own database. Never seed over a failed read.
+  _coreBootRef={ver:1,savedAt:0,recovery:true};
+  _coreOverflowMode=true;
+  return mergeStateData(coreBootShell(0));
+}
 //@@ private
 if(!privateAccountStorageReady()){_coreBootRef={ver:1,savedAt:0,sourceBlocked:true};_coreOverflowMode=true;return mergeStateData(coreBootShell(0));}
 //@@ end
@@ -345,10 +352,12 @@ if(v.__coreIdb){_coreBootRef=v.__coreIdb;_coreOverflowMode=true;}return mergeSta
 let _bootImagesPromise=null;
 let _saveTimer=null,_saveIdleHandle=0,_savePending=false,_saveLast=0,_saveOkLast=0;
 const PRIVATE_NATIVE_SAVE_GAP_MS=15000;
+//@@ private
 const WECHAT_TAIL_KEY='yibei_wechat_tail_v1';
 //@@ web
-const TASK_DAILY_JOURNAL_KEY='yibei_task_daily_v1';
-const SOCIAL_DAILY_JOURNAL_KEY='yibei_social_daily_v1';
+const WECHAT_TAIL_KEY=northArchiveName('yibei_wechat_tail_v1');
+const TASK_DAILY_JOURNAL_KEY=northArchiveName('yibei_task_daily_v1');
+const SOCIAL_DAILY_JOURNAL_KEY=northArchiveName('yibei_social_daily_v1');
 let _socialDailyJournalStamp='';
 //@@ end
 function isQuotaError(e){const n=(e&&e.name||'')+' '+(e&&e.message||'');return /quota|storage|exceeded|full/i.test(n);}
@@ -403,7 +412,7 @@ let _imgCache={},_imgRev=new Map(),_imgReady=new Set(),_imgSeq=0,_heavy={},_heav
 const PRIVATE_IMAGE_CACHE_CHAR_LIMIT=48*1024*1024,IOS_WEB_IMAGE_CACHE_CHAR_LIMIT=24*1024*1024;
 const IMG_DB_VERSION=2;
 //@@ web
-function imgDB(){return new Promise((res,rej)=>{let settled=false,r=null,timer=0;const fail=err=>{if(settled)return;settled=true;clearTimeout(timer);const e=err||r&&r.error||new Error('IndexedDB unavailable');_idbOpenFailure=String(e&&e.message||e||'IndexedDB unavailable').slice(0,160);rej(e);};try{r=indexedDB.open('yibeiImg',IMG_DB_VERSION);}catch(e){fail(e);return;}timer=setTimeout(()=>fail(new Error('IndexedDB open timeout')),7000);r.onupgradeneeded=e=>{const db=e.target.result;if(!db.objectStoreNames.contains('img'))db.createObjectStore('img');};r.onsuccess=e=>{if(settled){try{e.target.result.close();}catch(_){}return;}settled=true;clearTimeout(timer);_idbOpenFailure='';const db=e.target.result;db.onversionchange=()=>{try{db.close();}catch(_){}};res(db);};r.onerror=()=>fail(r.error||new Error('IndexedDB open failed'));r.onblocked=()=>fail(new Error('IndexedDB open blocked'));});}
+function imgDB(){return new Promise((res,rej)=>{let settled=false,r=null,timer=0;const fail=err=>{if(settled)return;settled=true;clearTimeout(timer);const e=err||r&&r.error||new Error('IndexedDB unavailable');_idbOpenFailure=String(e&&e.message||e||'IndexedDB unavailable').slice(0,160);rej(e);};try{r=indexedDB.open(northArchiveName('yibeiImg'),IMG_DB_VERSION);}catch(e){fail(e);return;}timer=setTimeout(()=>fail(new Error('IndexedDB open timeout')),7000);r.onupgradeneeded=e=>{const db=e.target.result;if(!db.objectStoreNames.contains('img'))db.createObjectStore('img');};r.onsuccess=e=>{if(settled){try{e.target.result.close();}catch(_){}return;}settled=true;clearTimeout(timer);_idbOpenFailure='';const db=e.target.result;db.onversionchange=()=>{try{db.close();}catch(_){}};res(db);};r.onerror=()=>fail(r.error||new Error('IndexedDB open failed'));r.onblocked=()=>fail(new Error('IndexedDB open blocked'));});}
 //@@ private
 function privateScopedDatabaseName(base,owner){if(window.__SMALL_PHONE_ACCOUNT_SYNC__!==true||window.__SMALL_PHONE_MAC__===true)return base;const active=owner||privateAccountDataIdentity();return active===privateAccountLegacyIdentity()?base:base+'-account-'+active;}
 function privateImageDatabaseName(owner){return privateScopedDatabaseName('yibeiImg',owner);}

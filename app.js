@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1985'){
+if(window.__NORTH_SHELL_BUILD__!=='1986'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -9,7 +9,16 @@ if(!Array.prototype.flatMap)Object.defineProperty(Array.prototype,'flatMap',{con
 function splitAfterPunctuation(value,marks){const out=[];let line='';for(const ch of Array.from(String(value||''))){line+=ch;if(String(marks||'').indexOf(ch)>=0){out.push(line);line='';}}if(line)out.push(line);return out;}
 if(!String.prototype.matchAll)Object.defineProperty(String.prototype,'matchAll',{configurable:true,writable:true,value:function(re){const flags=String(re&&re.flags||'').indexOf('g')>=0?re.flags:String(re&&re.flags||'')+'g',scan=new RegExp(re.source,flags),out=[];let m;while((m=scan.exec(String(this)))){out.push(m);if(!m[0])scan.lastIndex++;}return out;}});
 /* =================== 存储 =================== */
-const KEY='yibei_phone_v2';
+// Resolve once per page. An older tab must never write to a newly selected archive.
+const NORTH_RESCUE_SLOT=(()=>{
+  let slot;
+  try { slot=localStorage.getItem('north_recovery_active_v1')||''; }
+  catch (_) { throw Error('无法读取存档选择，请检查浏览器存储权限'); }
+  if(slot&&!/^[a-f0-9]{32}$/.test(slot))throw Error('恢复副本编号异常，已暂停启动');
+  return slot;
+})();
+function northArchiveName(name){return NORTH_RESCUE_SLOT?name+'-rescue-'+NORTH_RESCUE_SLOT:name;}
+const KEY=northArchiveName('yibei_phone_v2');
 const NORTH_PREVIEW_PARAMS=(()=>{try{return new URLSearchParams(location.search).get('northPreview')||'';}catch(_){return'';}})();
 const NORTH_PREVIEW=!!NORTH_PREVIEW_PARAMS;
 const NORTH_VIEWPORT_DIAG=(()=>{try{return new URLSearchParams(location.search).get('northViewportDiag')==='1';}catch(_){return false;}})();
@@ -628,7 +637,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1985 · 紧急恢复';
+const APP_VER='v1986 · 独立副本恢复';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -686,6 +695,12 @@ function normalizeLoadedState(){try{S.me=S.me||{};S.me.uiMaterial='glass';if(!['
 normalizeLoadedState();
 function mergeStateData(d,opt){const n=Object.assign(defState(),d||{});if(opt&&opt.keepPhoneFriend){const old=S&&S.me&&S.me.phoneFriend,has=d&&d.me&&d.me.phoneFriend&&d.me.phoneFriend.id;if(old&&!has){n.me=n.me||{};n.me.phoneFriend=old;}if(n.messages&&n.messages.__idb==='messages'&&S.messages&&!S.messages.__idb)n.messages=S.messages;}return n;}
 function load(){
+if(NORTH_RESCUE_SLOT&&!NORTH_PREVIEW){
+  // The selected archive is always in its own database. Never seed over a failed read.
+  _coreBootRef={ver:1,savedAt:0,recovery:true};
+  _coreOverflowMode=true;
+  return mergeStateData(coreBootShell(0));
+}
 if(NORTH_PREVIEW){const s=previewSeed(NORTH_PREVIEW_PARAMS);if(String(NORTH_PREVIEW_PARAMS).includes('restrictedapps')){s.couple=s.couple||{};s.couple.locks={moments:{preview:true},douyin:{preview:true},music:{preview:true},cinema:{preview:true},browser:{preview:true},games:{preview:true}};}return s;}let raw=null;try{raw=localStorage.getItem(KEY);if(!raw){
 if(NORTH_ANDROID)_androidOrphanCoreProbe=true;return seed();}const v=JSON.parse(raw);
 if(v&&v.settings){
@@ -693,9 +708,9 @@ if(v.__coreIdb){_coreBootRef=v.__coreIdb;_coreOverflowMode=true;}return mergeSta
 let _bootImagesPromise=null;
 let _saveTimer=null,_saveIdleHandle=0,_savePending=false,_saveLast=0,_saveOkLast=0;
 const PRIVATE_NATIVE_SAVE_GAP_MS=15000;
-const WECHAT_TAIL_KEY='yibei_wechat_tail_v1';
-const TASK_DAILY_JOURNAL_KEY='yibei_task_daily_v1';
-const SOCIAL_DAILY_JOURNAL_KEY='yibei_social_daily_v1';
+const WECHAT_TAIL_KEY=northArchiveName('yibei_wechat_tail_v1');
+const TASK_DAILY_JOURNAL_KEY=northArchiveName('yibei_task_daily_v1');
+const SOCIAL_DAILY_JOURNAL_KEY=northArchiveName('yibei_social_daily_v1');
 let _socialDailyJournalStamp='';
 function isQuotaError(e){const n=(e&&e.name||'')+' '+(e&&e.message||'');return /quota|storage|exceeded|full/i.test(n);}
 function storedTextBytes(v){v=String(v||'');try{return new Blob([v]).size;}catch(_){try{return unescape(encodeURIComponent(v)).length;}catch(__){return v.length*2;}}}
@@ -724,7 +739,7 @@ function save(delay){if(NORTH_PREVIEW)return true;socialDailyJournalWrite();_sav
 let _imgCache={},_imgRev=new Map(),_imgReady=new Set(),_imgSeq=0,_heavy={},_heavyStamp={},_heavyReady=new Set(),_messageArchiveWrite=Promise.resolve(),_imageReferenceCompactTimer=0,_imgGCWrite=Promise.resolve();
 const PRIVATE_IMAGE_CACHE_CHAR_LIMIT=48*1024*1024,IOS_WEB_IMAGE_CACHE_CHAR_LIMIT=24*1024*1024;
 const IMG_DB_VERSION=2;
-function imgDB(){return new Promise((res,rej)=>{let settled=false,r=null,timer=0;const fail=err=>{if(settled)return;settled=true;clearTimeout(timer);const e=err||r&&r.error||new Error('IndexedDB unavailable');_idbOpenFailure=String(e&&e.message||e||'IndexedDB unavailable').slice(0,160);rej(e);};try{r=indexedDB.open('yibeiImg',IMG_DB_VERSION);}catch(e){fail(e);return;}timer=setTimeout(()=>fail(new Error('IndexedDB open timeout')),7000);r.onupgradeneeded=e=>{const db=e.target.result;if(!db.objectStoreNames.contains('img'))db.createObjectStore('img');};r.onsuccess=e=>{if(settled){try{e.target.result.close();}catch(_){}return;}settled=true;clearTimeout(timer);_idbOpenFailure='';const db=e.target.result;db.onversionchange=()=>{try{db.close();}catch(_){}};res(db);};r.onerror=()=>fail(r.error||new Error('IndexedDB open failed'));r.onblocked=()=>fail(new Error('IndexedDB open blocked'));});}
+function imgDB(){return new Promise((res,rej)=>{let settled=false,r=null,timer=0;const fail=err=>{if(settled)return;settled=true;clearTimeout(timer);const e=err||r&&r.error||new Error('IndexedDB unavailable');_idbOpenFailure=String(e&&e.message||e||'IndexedDB unavailable').slice(0,160);rej(e);};try{r=indexedDB.open(northArchiveName('yibeiImg'),IMG_DB_VERSION);}catch(e){fail(e);return;}timer=setTimeout(()=>fail(new Error('IndexedDB open timeout')),7000);r.onupgradeneeded=e=>{const db=e.target.result;if(!db.objectStoreNames.contains('img'))db.createObjectStore('img');};r.onsuccess=e=>{if(settled){try{e.target.result.close();}catch(_){}return;}settled=true;clearTimeout(timer);_idbOpenFailure='';const db=e.target.result;db.onversionchange=()=>{try{db.close();}catch(_){}};res(db);};r.onerror=()=>fail(r.error||new Error('IndexedDB open failed'));r.onblocked=()=>fail(new Error('IndexedDB open blocked'));});}
 function privateNativeCoreStorageKey(k){return (k===CORE_IDB_KEY||k===RECOVERY_IDB_KEY||k===RECOVERY_HISTORY_IDB_KEY)&&typeof window!=='undefined'&&window.__SMALL_PHONE_PRIVATE__===true&&window.__SMALL_PHONE_MAC__!==true&&window.SmallPhoneNative&&typeof window.SmallPhoneNative.request==='function';}
 async function privateNativeCorePut(k,v){v=v&&typeof v==='object'?v:{};const args={key:k,ver:+v.ver||1,savedAt:+v.savedAt||Date.now(),stateJSON:String(v.json||'')};if(v.stats&&typeof v.stats==='object')args.stats=v.stats;
   let last;for(let attempt=0;attempt<3;attempt++){try{const r=await window.SmallPhoneNative.request('storage.put',args);if(!r||r.saved!==true)throw new Error('Native storage write failed');
@@ -2737,7 +2752,7 @@ async function northUpdateManualCheck(){if(_northUpdateManualBusy||privateNative
 async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdatePending)return;_northUpdateManualBusy=true;const button=document.getElementById('north-update-install');if(button)button.disabled=true;try{if(!await saveNowAsync())throw Error('当前数据未确认保存，请稍后重试');northUpdateReload();}catch(e){northUpdateManualStatus(String(e&&e.message||'保存未完成，请稍后重试'),true);if(button)button.disabled=false;}finally{_northUpdateManualBusy=false;}}
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
-  const url='sw.js?v=1985&r=v1985-owner-todo-report-1';
+  const url='sw.js?v=1986&r=v1986-owner-todo-report-1';
   if(!_swEventsBound){_swEventsBound=true;navigator.serviceWorker.addEventListener('message',appServiceWorkerMessage);}
   _swReady=navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(()=>navigator.serviceWorker.register(url)).then(reg=>{const ask=()=>northUpdateCheck(reg);ask();setTimeout(ask,800);const watch=()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='activated')ask();});};reg.addEventListener('updatefound',watch);watch();navigator.serviceWorker.addEventListener('controllerchange',ask);window.addEventListener('pageshow',ask);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask();});setInterval(()=>reg.update().catch(()=>{}),15*60*1000);return reg;}).catch(()=>null);
   return _swReady;}
@@ -3875,7 +3890,7 @@ function cinemaAsrTaskUpdate(s,job,patch){if(!s||!s.mediaKey)return null;const x
 function cinemaAsrWatchCurrent(){if(_cin.extracting)_cin.asrMode='watch';closeModal();go('cinemawatch');}
 async function cinemaAsrTaskResume(id){const t=cinemaAsrTaskFind(id);if(!t)return toast('这条字幕任务已不存在');const same=_cin.mediaKey===t.mediaKey&&!!_cin.videoFile;if(t.status==='done'){if(same)return cinemaAsrWatchCurrent();if(t.libraryId)return cinemaLibraryPlay(t.libraryId,false);return toast('完整字幕仍在，但源视频需要重新关联');}if(_cin.extracting){if(_cin.mediaKey===t.mediaKey)return cinemaAsrWatchCurrent();return toast('另一部视频正在提取字幕，请稍后再继续');}closeModal();if(!same&&t.libraryId)await cinemaLibraryPlay(t.libraryId,false);if(_cin.mediaKey!==t.mediaKey||!_cin.videoFile)return toast('源视频不在本机，请先在视频盒重新关联');go('cinemawatch');setTimeout(()=>cinemaExtractAudioSubtitles(90,'background'),80);}
 function cinemaAsrTaskOpen(id){const t=cinemaAsrTaskFind(id);if(!t)return toast('这条字幕任务已不存在');const running=t.status==='working'&&_cin.extracting&&_cin.mediaKey===t.mediaKey,done=t.status==='done',same=_cin.mediaKey===t.mediaKey&&!!_cin.videoUrl,left=Math.max(1,(+t.total||1)-(+t.completed||0)),waitText=cinemaAsrTaskDisplayWait(t,running);let action='';if(running)action=`<button class="btn p" onclick="cinemaAsrWatchCurrent()">边看边继续提取</button>`;else if(done&&(same||t.libraryId))action=`<button class="btn p" onclick="${same?'cinemaAsrWatchCurrent()':`closeModal();cinemaLibraryPlay('${t.libraryId}',false)`}">查看完整字幕</button>`;else if(same||t.libraryId)action=`<button class="btn p" onclick="cinemaAsrTaskResume('${t.id}')">继续提取剩余 ${left} 段</button>`;openModal(`<h3>字幕提取进度</h3><div class="cin-asr-detail ${running?'working':t.status==='working'?'paused':t.status||'working'}"><i style="--p:${Math.max(0,Math.min(100,+t.percent||0))}%"><b>${Math.max(0,Math.min(100,+t.percent||0))}%</b></i><div><b>${esc(t.title||'未命名影片')}</b><span>${done?'完整字幕已保存在本机':running?'正在后台逐段识别':'任务已中断，继续后会从下一段接着提取；已完成部分不会重复提取或扣点'}<br>已完成 ${Math.max(0,+t.completed||0)} / ${Math.max(1,+t.total||1)} 段 · 覆盖到 ${cinemaFmt(t.coveredSeconds||0)}<br>${esc(waitText)}</span></div></div><div class="btns"><button class="btn g" onclick="closeModal();cinemaAsrTaskOpen('${t.id}')">刷新进度</button>${action}</div><button class="btn g" style="margin-top:8px" onclick="closeModal()">关闭</button>`);}
-function cinDB(){return new Promise((res,rej)=>{let settled=false;const r=indexedDB.open('yibeiCinema',1),fail=()=>{if(settled)return;settled=true;rej(r.error||new Error('Cinema storage unavailable'));};r.onupgradeneeded=e=>{try{e.target.result.createObjectStore('media');}catch(_){}};r.onsuccess=e=>{if(settled){try{e.target.result.close();}catch(_){}return;}settled=true;const db=e.target.result;db.onversionchange=()=>{try{db.close();}catch(_){}};res(db);};r.onerror=fail;r.onblocked=fail;});}
+function cinDB(){return new Promise((res,rej)=>{let settled=false;const r=NORTH_RESCUE_SLOT?indexedDB.open(northArchiveName('yibeiCinema'),1):indexedDB.open('yibeiCinema',1),fail=()=>{if(settled)return;settled=true;rej(r.error||new Error('Cinema storage unavailable'));};r.onupgradeneeded=e=>{try{e.target.result.createObjectStore('media');}catch(_){}};r.onsuccess=e=>{if(settled){try{e.target.result.close();}catch(_){}return;}settled=true;const db=e.target.result;db.onversionchange=()=>{try{db.close();}catch(_){}};res(db);};r.onerror=fail;r.onblocked=fail;});}
 function cinPut(k,v){return cinDB().then(db=>new Promise((res,rej)=>{let tx;try{tx=db.transaction('media','readwrite');tx.objectStore('media').put(v,k);}catch(e){try{db.close();}catch(_){}rej(e);return;}const done=(ok,e)=>{try{db.close();}catch(_){}ok?res():rej((e&&e.target&&e.target.error)||tx.error||new Error('Cinema storage write failed'));};tx.oncomplete=()=>done(true);tx.onerror=e=>done(false,e);tx.onabort=e=>done(false,e);}));}
 function cinGet(k){return cinDB().then(db=>new Promise(res=>{let value=null,tx;try{tx=db.transaction('media','readonly');const q=tx.objectStore('media').get(k);q.onsuccess=()=>{value=q.result;};q.onerror=()=>{};}catch(_){try{db.close();}catch(__){}res(null);return;}const done=()=>{try{db.close();}catch(_){}res(value);};tx.oncomplete=done;tx.onerror=done;tx.onabort=done;})).catch(()=>null);}
 function cinDel(k){return cinDB().then(db=>new Promise(res=>{let tx;try{tx=db.transaction('media','readwrite');tx.objectStore('media').delete(k);}catch(_){try{db.close();}catch(__){}res();return;}const done=()=>{try{db.close();}catch(_){}res();};tx.oncomplete=done;tx.onerror=done;tx.onabort=done;})).catch(()=>{});}
@@ -4452,7 +4467,7 @@ function musicSwitchSongForSession(song,cid,spoken){musicInit();const sess=S.mus
   S.music.chat.push({cid,role:'sys',content:line,time:Date.now()});if(S.music.chat.length>200)S.music.chat=S.music.chat.slice(-200);
   musicMirrorToWechat(cid,'sys',line+(spoken?'，因为'+S.me.name+'说：'+spoken:''));
   mShowBub('r','切到 '+(song.title||'这首歌'));musicPlay(song.id);return true;}
-function mIDB(){return new Promise((res,rej)=>{let settled=false;const r=indexedDB.open('yibeiMusic',1),fail=()=>{if(settled)return;settled=true;rej(r.error||new Error('Music storage unavailable'));};r.onupgradeneeded=e=>{try{e.target.result.createObjectStore('audio');}catch(_){}};r.onsuccess=e=>{if(settled){try{e.target.result.close();}catch(_){}return;}settled=true;const db=e.target.result;db.onversionchange=()=>{try{db.close();}catch(_){}};res(db);};r.onerror=fail;r.onblocked=fail;});}
+function mIDB(){return new Promise((res,rej)=>{let settled=false;const r=NORTH_RESCUE_SLOT?indexedDB.open(northArchiveName('yibeiMusic'),1):indexedDB.open('yibeiMusic',1),fail=()=>{if(settled)return;settled=true;rej(r.error||new Error('Music storage unavailable'));};r.onupgradeneeded=e=>{try{e.target.result.createObjectStore('audio');}catch(_){}};r.onsuccess=e=>{if(settled){try{e.target.result.close();}catch(_){}return;}settled=true;const db=e.target.result;db.onversionchange=()=>{try{db.close();}catch(_){}};res(db);};r.onerror=fail;r.onblocked=fail;});}
 function mPut(k,b){return mIDB().then(db=>new Promise((res,rej)=>{let tx;try{tx=db.transaction('audio','readwrite');tx.objectStore('audio').put(b,k);}catch(e){try{db.close();}catch(_){}rej(e);return;}const done=(ok,e)=>{try{db.close();}catch(_){}ok?res():rej((e&&e.target&&e.target.error)||tx.error||new Error('Music storage write failed'));};tx.oncomplete=()=>done(true);tx.onerror=e=>done(false,e);tx.onabort=e=>done(false,e);}));}
 function mGet(k){return mIDB().then(db=>new Promise(res=>{let value=null,tx;try{tx=db.transaction('audio','readonly');const q=tx.objectStore('audio').get(k);q.onsuccess=()=>{value=q.result;};q.onerror=()=>{};}catch(_){try{db.close();}catch(__){}res(null);return;}const done=()=>{try{db.close();}catch(_){}res(value);};tx.oncomplete=done;tx.onerror=done;tx.onabort=done;})).catch(()=>null);}
 const MUSIC_MANIFEST_KEY='__music_manifest_v1';
@@ -5821,6 +5836,7 @@ function settingsDataToolsHTML(){return `${quickJumpBar([['手机号账号',"set
     ${storageMeter()}
     <div class="btns" id="set_layout" style="margin-top:10px"><button class="btn g" onclick="appLayoutEditor()">桌面应用布局（排到第几页·调顺序）</button></div>
     <div id="set_backup">
+    ${typeof NORTH_RESCUE_SLOT!=='undefined'&&NORTH_RESCUE_SLOT?'<div class="hint" style="padding:12px;color:#45ba82">正在使用独立恢复副本 · <a style="color:inherit" href="./recovery/index.html">切换存档</a></div>':''}
     <div class="btns" style="margin-top:10px"><button class="btn p" style="background:linear-gradient(135deg,#5bc0de,#8f8fe0)" onclick="cloudSyncModal()">☁️ 云同步（换设备不丢·推荐）</button></div>
     <div class="btns" style="margin-top:8px"><button class="btn p" style="background:linear-gradient(135deg,#e69650,#d35f67)" onclick="emergencyRestoreAll()">恢复所有数据（扫描本机存档）</button></div>
     <div class="hint" style="text-align:center;padding:2px 14px;color:#d7a47d">优先寻找本机遗留的完整核心存档、安全快照和长聊天库；恢复前会显示可找回的数量，不会凭空生成数据。</div>

@@ -8,11 +8,12 @@
 header,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}a{color:#ddd;text-decoration:none;padding:9px 0}small{font-size:12px;color:#83dcb0;background:#183229;padding:4px 11px;border-radius:24px}h1{font-size:27px;letter-spacing:1px;margin:22px 0 4px}h2{font-size:17px;margin:0}p{color:#b6bbc1;font-size:14px;margin:5px 0 13px}section{background:#1c1e21;border:1px solid #303337;border-radius:18px;padding:18px;margin:17px 0}button{font:inherit;font-weight:600;width:100%;color:#8ae1b4;background:#18332a;border:1px solid #377459;border-radius:12px;padding:10px;cursor:pointer}button:active{opacity:.68}button:disabled{opacity:.5}button.primary{background:#8ee0b5;color:#0c3221;border:0}.row{border-top:1px solid #34363a;padding:13px 0}.row p{font-size:13px;margin:2px 0}.row button{margin-top:9px;font-size:14px;padding:7px}.muted,footer{color:#989fa8;font-size:13px}.ok{color:#87dfb2}.warn{color:#f6be85}.line span{font-size:13px}#progress{overflow-wrap:anywhere;margin-top:10px;font-size:14px}footer{text-align:center}
 </style>
 <main>
-<header><a href="../小手机.html?reload=1985">‹ 返回小手机</a><small>仅在本机处理</small></header>
+<header><a href="../小手机.html?reload=1986">‹ 返回小手机</a><small>仅在本机处理</small></header>
 <h1>紧急恢复</h1><p>先检查存档，再决定保留哪份。检查不会改写原数据。</p>
-<section><h2>本机存档</h2><p>检查这个浏览器里的主存档、历史副本和聊天记录。</p>
+<section hidden id="slots"></section>
+<section><h2>本机原存档</h2><p>检查这个浏览器里的主存档、历史副本和聊天记录。</p>
 <div id="results" aria-live="polite"></div><button class="primary" id="scan">检查本机存档</button></section>
-<section><h2>从备份文件找回</h2><p>选择之前导出的 JSON 备份。大文件会分段读取，请保持页面开启。</p>
+<section><h2>从备份文件找回</h2><p>选择文字抢救版或之前导出的 JSON 备份。大文件会分段读取，请保持页面开启。</p>
 <input hidden id="file" type="file" accept=".json,application/json"><button id="choose">选择备份文件</button><div id="progress" role="status"></div>
 </section>
 <footer>请保留原备份，不要清除网站数据或卸载应用。</footer>
@@ -109,6 +110,94 @@ $('scan').onclick=async()=>{
  }catch{row('本机数据库','暂时无法读取','关闭其他小手机页面后再检查。')}
  finally{db?.close();lock(false);$('scan').textContent='重新检查'}
 };
+// Only switch the active pointer after an independent transaction has been read back.
+const activeKey='north_recovery_active_v1', slotKey='north_recovery_saved_v1:';
+const validSlot=id=>/^[a-f0-9]{32}$/.test(id);
+function dbFor(id,create){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('yibeiImg-rescue-'+id,2);
+  let fresh=false;
+  req.onupgradeneeded=e=>{
+   if(!create||e.oldVersion!==0){req.transaction.abort();return}
+   req.result.createObjectStore('img');fresh=true;
+  };
+  req.onsuccess=()=>{
+   if(create&&!fresh){req.result.close();reject(Error('副本已存在'));return}
+   resolve(req.result);
+  };
+  req.onerror=()=>reject(req.error);
+ });
+}
+async function createSlot(d){
+ const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+ const db=await dbFor(id,true);
+ let registered=false;
+ try{
+  const savedAt=Date.now(),json=JSON.stringify(d);
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction('img','readwrite');
+   tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+   tx.objectStore('img').add({json,savedAt,ver:1},'__core_state');
+  });
+  const stored=await read(db,'__core_state');
+  if(!stored||stored.json!==json||stored.savedAt!==savedAt)throw Error('副本核对失败');
+  localStorage.setItem(slotKey+id,String(savedAt));registered=true;
+  return id;
+ }finally{
+  db.close();
+  if(!registered)indexedDB.deleteDatabase('yibeiImg-rescue-'+id);
+ }
+}
+function activate(id){
+ if(id&&!validSlot(id))throw Error('副本编号无效');
+ if(id)localStorage.setItem(activeKey,id);else localStorage.removeItem(activeKey);
+ if((localStorage.getItem(activeKey)||'')!==id)throw Error('切换失败');
+ location.replace('../小手机.html?open='+Date.now()+'&north_update=1986');
+}
+function slots(){
+ const box=$('slots');box.textContent='';
+ try{
+  const active=localStorage.getItem(activeKey)||'';
+  const list=Object.keys(localStorage).filter(k=>k.startsWith(slotKey)&&validSlot(k.slice(slotKey.length)))
+   .sort((a,b)=>Number(localStorage.getItem(b))-Number(localStorage.getItem(a)));
+  box.hidden=!list.length&&!active;
+  if(box.hidden)return;
+  el(box,'h2','选择启动存档');
+  el(box,'p','切换前请先关闭其他小手机页面。原存档与副本分别保存，不会合并。');
+  for(const k of ['',...list]){
+   const id=k.slice(slotKey.length);
+   const label=id?'副本 · '+new Date(Number(localStorage.getItem(k))).toLocaleString('zh-CN'):'原存档';
+   const b=el(box,'button',(active===id?'当前 · ':'切换到 ')+label);
+   b.style.marginTop='8px';
+   b.onclick=()=>{
+    if(active!==id&&!confirm('确认切换到'+label+'？两份数据都会保留。'))return;
+    try{activate(id)}catch{el(box,'p','无法切换，请检查浏览器存储权限。','warn')}
+   };
+  }
+ }catch{box.hidden=false;el(box,'p','无法读取副本选择，请检查浏览器存储权限。','warn')}
+}
+slots();
+function offerRestore(out,d,omitted){
+ if(!d.contacts.length&&!Object.values(d.messages).some(a=>Array.isArray(a)&&a.length)){
+  el(out,'p','未找到角色或聊天，不会启动空白副本。','warn');return;
+ }
+ const b=el(out,'button','恢复到独立副本','primary');
+ el(out,'p','只在本机创建新存档。原存档保留，可随时切回。文字抢救版不含被移除的图片和音视频。');
+ b.onclick=async()=>{
+  if(!confirm('确认恢复 '+counts(d)+'？'+(omitted?'本次会略过 '+omitted+' 项内嵌媒体。':'')+'请先关闭其他小手机页面。确认后将从独立副本启动。'))return;
+  lock(true);b.disabled=true;b.textContent='正在保存并核对…';
+  let id;
+  try{
+   id=await createSlot(d);
+   b.textContent='核对完成，正在打开…';activate(id);
+  }catch(e){
+   b.textContent=id?'副本已保存，请在上方切换':'恢复到独立副本';
+   b.disabled=!!id;lock(false);slots();
+   el(out,'p',e?.name==='QuotaExceededError'?'空间不足，未覆盖原存档。请先腾出设备空间，不要清除网站数据。':'未能完成切换。请保留文件，原存档未被替换。','warn');
+  }
+ };
+}
+
 $('choose').onclick=()=>{$('file').value='';$('file').click()};
 $('file').onchange=async()=>{
  const f=$('file').files[0];if(!f)return;
@@ -119,8 +208,12 @@ $('file').onchange=async()=>{
     return s;
   },(n,total)=>{const pc=Math.floor(n/total*100);if(pc!==prev){prev=pc;out.textContent='已读取 '+pc+'%'}});
   check(d);
+  if(d.contacts.some(c=>!c||typeof c!=='object'||Array.isArray(c))||
+     Object.keys(d.messages).some(k=>['__proto__','prototype','constructor'].includes(k))||
+     Object.prototype.hasOwnProperty.call(d,'__proto__'))throw Error('存档结构异常');
   if(d.messages.__idb)throw Error('文件只有聊天索引，没有完整聊天内容');
   out.textContent='结构可读 · '+counts(d);
+  offerRestore(out,d,omitted);
   el(out,'p','可另存文字抢救版。副本可能包含私人信息，请妥善保管。跳过 '+omitted+' 项内嵌图片、音视频。请勿替代原备份。');
   const b=el(out,'button','另存文字抢救版');
   b.onclick=()=>{

@@ -1,5 +1,5 @@
 //@@ web
-if(window.__NORTH_SHELL_BUILD__!=='1985'){
+if(window.__NORTH_SHELL_BUILD__!=='1986'){
 //@@ private
 if(window.__NORTH_SHELL_BUILD__!=='1951'){
 //@@ end
@@ -17,7 +17,20 @@ function splitAfterPunctuation(value,marks){const out=[];let line='';for(const c
 if(!String.prototype.matchAll)Object.defineProperty(String.prototype,'matchAll',{configurable:true,writable:true,value:function(re){const flags=String(re&&re.flags||'').indexOf('g')>=0?re.flags:String(re&&re.flags||'')+'g',scan=new RegExp(re.source,flags),out=[];let m;while((m=scan.exec(String(this)))){out.push(m);if(!m[0])scan.lastIndex++;}return out;}});
 //@@ end
 /* =================== 存储 =================== */
+//@@ web
+// Resolve once per page. An older tab must never write to a newly selected archive.
+const NORTH_RESCUE_SLOT=(()=>{
+  let slot;
+  try { slot=localStorage.getItem('north_recovery_active_v1')||''; }
+  catch (_) { throw Error('无法读取存档选择，请检查浏览器存储权限'); }
+  if(slot&&!/^[a-f0-9]{32}$/.test(slot))throw Error('恢复副本编号异常，已暂停启动');
+  return slot;
+})();
+function northArchiveName(name){return NORTH_RESCUE_SLOT?name+'-rescue-'+NORTH_RESCUE_SLOT:name;}
+const KEY=northArchiveName('yibei_phone_v2');
+//@@ private
 const KEY='yibei_phone_v2';
+//@@ end
 const NORTH_PREVIEW_PARAMS=(()=>{try{return new URLSearchParams(location.search).get('northPreview')||'';}catch(_){return'';}})();
 const NORTH_PREVIEW=!!NORTH_PREVIEW_PARAMS;
 const NORTH_VIEWPORT_DIAG=(()=>{try{return new URLSearchParams(location.search).get('northViewportDiag')==='1';}catch(_){return false;}})();

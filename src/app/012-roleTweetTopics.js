@@ -444,6 +444,9 @@ function settingsDataToolsHTML(){return `${quickJumpBar([['手机号账号',"set
     ${storageMeter()}
     <div class="btns" id="set_layout" style="margin-top:10px"><button class="btn g" onclick="appLayoutEditor()">桌面应用布局（排到第几页·调顺序）</button></div>
     <div id="set_backup">
+//@@ web
+    ${typeof NORTH_RESCUE_SLOT!=='undefined'&&NORTH_RESCUE_SLOT?'<div class="hint" style="padding:12px;color:#45ba82">正在使用独立恢复副本 · <a style="color:inherit" href="./recovery/index.html">切换存档</a></div>':''}
+//@@ end
     <div class="btns" style="margin-top:10px"><button class="btn p" style="background:linear-gradient(135deg,#5bc0de,#8f8fe0)" onclick="cloudSyncModal()">☁️ 云同步（换设备不丢·推荐）</button></div>
     <div class="btns" style="margin-top:8px"><button class="btn p" style="background:linear-gradient(135deg,#e69650,#d35f67)" onclick="emergencyRestoreAll()">恢复所有数据（扫描本机存档）</button></div>
     <div class="hint" style="text-align:center;padding:2px 14px;color:#d7a47d">优先寻找本机遗留的完整核心存档、安全快照和长聊天库；恢复前会显示可找回的数量，不会凭空生成数据。</div>

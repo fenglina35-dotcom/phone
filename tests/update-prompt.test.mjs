@@ -41,7 +41,7 @@ for(const mode of ['current','new','offline','invalid']){
 
 // WEB_BOOT_UPDATE_V1 — 真的安装两个版本的 Service Worker，隔离用户库和外网。
 const {default:test}=await import('node:test');
-for(const mode of ['自动更新','文件不完整','保存失败','进入桌面后收到更新'])test('网页开屏更新 · '+mode,async()=>{
+for(const mode of ['自动更新','文件不完整','开屏前文件不完整','保存失败','进入桌面后收到更新'])test('网页开屏更新 · '+mode,async()=>{
  const {createServer}=await import('node:http'),{createRequire}=await import('node:module');
  const {chromium}=createRequire(import.meta.url)('playwright');
  const path=(await import('node:path')).default,root=process.cwd(),next=String(REL.web+1);
@@ -56,7 +56,7 @@ for(const mode of ['自动更新','文件不完整','保存失败','进入桌面
   res.setHeader('Cache-Control','no-store');
   let bytes=fs.readFileSync(f);
   if(upgrade&&['sw.js','小手机.html','app.js','web-hotfix.js'].includes(name))bytes=bytes.toString().replaceAll(String(REL.web),next);
-  if(upgrade&&name==='web-hotfix.js')setTimeout(()=>res.end(mode==='文件不完整'?'incomplete':bytes),2700);
+  if(upgrade&&name==='web-hotfix.js')setTimeout(()=>res.end(mode.endsWith('文件不完整')?'incomplete':bytes),2700);
   else res.end(bytes);
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -72,8 +72,14 @@ for(const mode of ['自动更新','文件不完整','保存失败','进入桌面
   });
   await page.waitForFunction(()=>navigator.serviceWorker.controller);
   let nav=0;page.on('framenavigated',f=>{if(f===page.mainFrame())nav++});
-  upgrade=mode!=='进入桌面后收到更新';
+  upgrade=mode!=='进入桌面后收到更新'&&mode!=='文件不完整';
   await page.goto(base+'/'+encodeURI('小手机.html'),{waitUntil:'commit'});
+  // 极快的失败可能早于画布挂载。单独覆盖开屏中断，确保能观察到进度。
+  if(mode==='文件不完整'){
+   await page.waitForFunction(()=>document.querySelector('#northSnowBoot'));
+   upgrade=true;
+   await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();void r.update()});
+  }
   if(!upgrade){
    await page.waitForFunction(()=>window.__northBootReady&&!window.__northSnowBoot);
    upgrade=true;
@@ -85,7 +91,7 @@ for(const mode of ['自动更新','文件不完整','保存失败','进入桌面
    await page.waitForFunction(()=>window.__northBootReady);
    await page.evaluate(()=>{window.saveNowAsync=async()=>{window.failedSave=true;return false}});
   }
-  await page.waitForFunction(n=>document.querySelector('#northSnowBoot')?.getAttribute('aria-valuetext')?.includes('正在更新新版本 v'+n),next,{timeout:12000});
+  if(mode!=='开屏前文件不完整')await page.waitForFunction(n=>document.querySelector('#northSnowBoot')?.getAttribute('aria-valuetext')?.includes('正在更新新版本 v'+n),next,{timeout:12000});
   assert.equal(await page.locator('#modal.show').count(),0);
   if(mode!=='自动更新'){
    await page.waitForFunction(()=>/暂缓|未完成/.test(document.getElementById('northSnowBoot')?.getAttribute('aria-valuetext')));
