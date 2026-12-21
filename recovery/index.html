@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>紧急恢复 · 小手机</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101112;color:#f4f5f6;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}main{max-width:480px;padding:calc(20px + env(safe-area-inset-top)) 20px 38px;margin:auto}
+header,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}a{color:#ddd;text-decoration:none;padding:9px 0}small{font-size:12px;color:#83dcb0;background:#183229;padding:4px 11px;border-radius:24px}h1{font-size:27px;letter-spacing:1px;margin:22px 0 4px}h2{font-size:17px;margin:0}p{color:#b6bbc1;font-size:14px;margin:5px 0 13px}section{background:#1c1e21;border:1px solid #303337;border-radius:18px;padding:18px;margin:17px 0}button{font:inherit;font-weight:600;width:100%;color:#8ae1b4;background:#18332a;border:1px solid #377459;border-radius:12px;padding:10px;cursor:pointer}button:active{opacity:.68}button:disabled{opacity:.5}button.primary{background:#8ee0b5;color:#0c3221;border:0}.row{border-top:1px solid #34363a;padding:13px 0}.row p{font-size:13px;margin:2px 0}.row button{margin-top:9px;font-size:14px;padding:7px}.muted,footer{color:#989fa8;font-size:13px}.ok{color:#87dfb2}.warn{color:#f6be85}.line span{font-size:13px}#progress{overflow-wrap:anywhere;margin-top:10px;font-size:14px}footer{text-align:center}
+</style>
+<main>
+<header><a href="../小手机.html?reload=1985">‹ 返回小手机</a><small>仅在本机处理</small></header>
+<h1>紧急恢复</h1><p>先检查存档，再决定保留哪份。检查不会改写原数据。</p>
+<section><h2>本机存档</h2><p>检查这个浏览器里的主存档、历史副本和聊天记录。</p>
+<div id="results" aria-live="polite"></div><button class="primary" id="scan">检查本机存档</button></section>
+<section><h2>从备份文件找回</h2><p>选择之前导出的 JSON 备份。大文件会分段读取，请保持页面开启。</p>
+<input hidden id="file" type="file" accept=".json,application/json"><button id="choose">选择备份文件</button><div id="progress" role="status"></div>
+</section>
+<footer>请保留原备份，不要清除网站数据或卸载应用。</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+function el(parent,tag,text,cls=''){
+ const node=document.createElement(tag);node.className=cls;node.textContent=text;parent.appendChild(node);return node;
+}
+function openExisting(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('yibeiImg');
+  let missing=false,done=false;
+  const timer=setTimeout(()=>{done=true;reject(Error('数据库打开超时'));},8000);
+  req.onupgradeneeded=()=>{missing=true;req.transaction.abort()};
+  req.onerror=()=>{clearTimeout(timer);if(missing)resolve(null);else reject(req.error)};
+  req.onsuccess=()=>{clearTimeout(timer);if(done)req.result.close();else resolve(req.result)};
+ });
+}
+function read(db,key){
+ if(!db)return Promise.resolve(undefined);
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('img','readonly'),q=tx.objectStore('img').get(key);
+  tx.oncomplete=()=>resolve(q.result);tx.onabort=()=>reject(tx.error||Error('读取中断'));
+ });
+}
+function counts(d){
+ const roles=Array.isArray(d.contacts)?d.contacts.filter(c=>c&&!c.deleted).length:0;
+ const chats=Object.values(d.messages||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
+ return roles+' 位角色 · '+chats.toLocaleString('zh-CN')+' 条消息';
+}
+function check(d){
+ if(!d||!d.settings||typeof d.settings!=='object'||Array.isArray(d.settings)||d.__coreIdb||
+    !Array.isArray(d.contacts)||!d.messages||typeof d.messages!=='object'||Array.isArray(d.messages))throw Error('未找到完整的小手机存档结构');
+}
+function row(label,state,desc,ok){
+ const r=el($('results'),'div','','row'),line=el(r,'div','','line');
+ el(line,'strong',label);el(line,'span',state,ok?'ok':'warn');if(desc)el(r,'p',desc);
+ return r;
+}
+const sources=[['__emergency_protected_v1','紧急保护副本'],['__core_state','大容量主存档'],['__recovery_state','安全快照'],['__recovery_history_state','历史快照'],['__web_recovery_before_restore','上次恢复前副本']];
+function lock(value){$('scan').disabled=$('choose').disabled=value}
+$('scan').onclick=async()=>{
+ lock(true);$('results').textContent='';$('scan').textContent='正在检查…';
+ let db=null;
+ try{
+  try{
+   const raw=localStorage.getItem('yibei_phone_v2');
+   if(raw){const d=JSON.parse(raw);if(!d.__coreIdb){check(d);row('浏览器内存档','可读取',d.messages.__idb?'需核对聊天库':counts(d),true)}}
+  }catch{row('浏览器内存档','读取失败','请勿清除网站数据')}
+  db=await openExisting();
+  if(!db){row('本机数据库','未找到','请确认使用原来的浏览器和网址。');return}
+  let messages=null;
+  try{
+   const raw=await read(db,'__messages');
+   if(raw!=null){
+    messages=JSON.parse(raw);
+    if(!messages||typeof messages!=='object'||Array.isArray(messages))throw Error();
+    row('独立聊天库','可读取',counts({messages}).split(' · ')[1],true);
+   }
+  }catch{messages=null;row('独立聊天库','读取失败','请保留原记录')}
+  for(const [key,label] of sources){
+   try{
+    const rec=await read(db,key);
+    if(!rec){if(key!=='__emergency_protected_v1')row(label,'未找到','');continue}
+    const d=JSON.parse(rec.json);check(d);
+    const date=rec.savedAt?new Date(rec.savedAt).toLocaleString('zh-CN'):'时间未知';
+    if(d.messages.__idb){
+      if(!messages){row(label,'缺少聊天库',date);continue}
+      d.messages=messages;
+    }
+    const r=row(label,'可读取',date+' · '+counts(d),true);
+    if(key==='__emergency_protected_v1'||(!d.contacts.length&&!Object.keys(d.messages).length))continue;
+    const b=el(r,'button','另存保护副本');
+    b.onclick=async()=>{
+      if(!confirm('将这份核心存档和聊天另存到本机，不替换原档。图片仍引用本机媒体库。继续吗？'))return;
+      lock(true);b.disabled=true;let store;
+      try{
+        store=await openExisting();
+        const json=JSON.stringify(d),id='__emergency_protected_v1';
+        await new Promise((resolve,reject)=>{
+          const tx=store.transaction('img','readwrite');
+          tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+          tx.objectStore('img').add({ver:1,savedAt:rec.savedAt||0,json},id);
+        });
+        if((await read(store,id))?.json!==json)throw Error();
+        b.textContent='已另存并核对 · 原档未改动';el(r,'p','能进入小手机后，在「授权与数据」里点「恢复所有数据」，核对来源和时间后再确认。');
+      }catch(e){b.textContent=e?.name==='ConstraintError'?'已有保护副本，未覆盖':'未能确认另存成功，请保留原档'}
+      finally{store?.close();lock(false)}
+    };
+   }catch{row(label,'读取失败','原记录未改动')}
+  }
+ }catch{row('本机数据库','暂时无法读取','关闭其他小手机页面后再检查。')}
+ finally{db?.close();lock(false);$('scan').textContent='重新检查'}
+};
+$('choose').onclick=()=>{$('file').value='';$('file').click()};
+$('file').onchange=async()=>{
+ const f=$('file').files[0];if(!f)return;
+ const out=$('progress');out.textContent='';lock(true);let omitted=0,prev=-1;
+ try{
+  const d=await readBackupJson(f,s=>{
+    if(/^data:(?:image|audio|video)\//i.test(s)){omitted++;return ''}
+    return s;
+  },(n,total)=>{const pc=Math.floor(n/total*100);if(pc!==prev){prev=pc;out.textContent='已读取 '+pc+'%'}});
+  check(d);
+  if(d.messages.__idb)throw Error('文件只有聊天索引，没有完整聊天内容');
+  out.textContent='结构可读 · '+counts(d);
+  el(out,'p','可另存文字抢救版。副本可能包含私人信息，请妥善保管。跳过 '+omitted+' 项内嵌图片、音视频。请勿替代原备份。');
+  const b=el(out,'button','另存文字抢救版');
+  b.onclick=()=>{
+   try{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));
+    a.download='小手机-文字抢救版-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+   }catch{el(out,'p','暂时无法生成文字副本，请保留原文件。','warn')}
+  };
+ }catch{out.textContent='文件未通过检查。请确认是完整的 JSON 备份，原存档未改动。'}
+ finally{lock(false)}
+};
+async function readBackupJson(file,onString,onProgress){
+  const decoder=new TextDecoder('utf-8',{fatal:true});let buf='',pos=0,offset=0,ended=false;
+  async function fill(){if(pos<buf.length)return true;if(ended)return false;const end=Math.min(offset+262144,file.size);let bytes;
+    const part=file.slice(offset,end);if(typeof part.arrayBuffer==='function')bytes=await part.arrayBuffer();else bytes=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('文件读取失败'));r.readAsArrayBuffer(part);});
+    offset=end;ended=offset>=file.size;buf=decoder.decode(bytes,{stream:!ended});pos=0;if(onProgress)onProgress(offset,file.size);await new Promise(r=>setTimeout(r,0));return buf.length>0||(!ended&&await fill());
+  }
+  async function peek(){return await fill()?buf[pos]:'';}
+  async function ws(){while(await fill()){const m=/[^\x20\t\r\n]/g;m.lastIndex=pos;const found=m.exec(buf);if(found){pos=found.index;return;}pos=buf.length;}}
+  function bad(){throw new Error('备份 JSON 不完整或格式错误，原存档未替换');}
+  async function string(){if(await peek()!=='"')bad();pos++;const parts=['"'];
+    while(await fill()){const re=/["\\\x00-\x1f]/g;re.lastIndex=pos;const found=re.exec(buf);if(!found){parts.push(buf.slice(pos));pos=buf.length;continue;}parts.push(buf.slice(pos,found.index));pos=found.index+1;
+      if(found[0]==='"'){parts.push('"');return JSON.parse(parts.join(''));}
+      if(found[0]!=='\\')bad();parts.push('\\');if(!await fill())bad();parts.push(buf[pos++]);
+    }bad();
+  }
+  async function value(depth){if(depth>256)throw new Error('备份数据嵌套过深，原存档未替换');await ws();const ch=await peek();
+    if(ch==='"'){const s=await string();return onString?await onString(s):s;}
+    if(ch==='{'||ch==='['){pos++;const array=ch==='[',out=array?[]:{},close=array?']':'}';await ws();if(await peek()===close){pos++;return out;}
+      while(true){let key;if(!array){await ws();key=await string();await ws();if(await peek()!==':')bad();pos++;}const v=await value(depth+1);if(array)out.push(v);else Object.defineProperty(out,key,{value:v,enumerable:true,writable:true,configurable:true});await ws();const sep=await peek();pos++;if(sep===close)return out;if(sep!==',')bad();}
+    }
+    const parts=[];while(await fill()){const re=/[\x20\t\r\n,\]}]/g;re.lastIndex=pos;const found=re.exec(buf);const end=found?found.index:buf.length;parts.push(buf.slice(pos,end));pos=end;if(found)break;}
+    const token=parts.join('');if(!/^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)$/.test(token))bad();return JSON.parse(token);
+  }
+  const result=await value(0);await ws();if(await peek())bad();return result;
+}
+
+</script></html>

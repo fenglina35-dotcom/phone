@@ -118,6 +118,7 @@ async function bootOverflowCore(){
   const orphanProbe=!_coreBootRef&&_androidOrphanCoreProbe;
   if(!_coreBootRef&&!orphanProbe)return false;
   const needed=+(_coreBootRef&&_coreBootRef.savedAt||0),primary=await imgGet(CORE_IDB_KEY);
+  if(typeof _idbOpenFailure!=='undefined'&&_idbOpenFailure&&!orphanProbe)throw new Error('本机存储暂时无法读取，已暂停启动。请先检查存档。');
   if(orphanProbe&&typeof _idbOpenFailure!=='undefined'&&_idbOpenFailure){_androidOrphanCoreProbe=false;throw new Error('安卓浏览器的本机存储暂时无法打开（'+_idbOpenFailure+'）；已停止空白启动以保护原存档，请完全关闭浏览器后重开');}
   let rec=primary,restored=null,recovered=false;
   const parse=x=>{if(!x||!x.json)return null;try{const d=JSON.parse(x.json);return d&&d.settings?d:null;}catch(_){return null;}},meaningful=d=>d&&recoveryStateMeaningful(recoveryStateStats(d));
@@ -126,7 +127,14 @@ async function bootOverflowCore(){
     const backup=await imgGet(RECOVERY_IDB_KEY);
     if(typeof _idbOpenFailure!=='undefined'&&_idbOpenFailure){_androidOrphanCoreProbe=false;throw new Error('安卓浏览器的恢复存档暂时无法打开（'+_idbOpenFailure+'）；没有载入空白数据，请完全关闭浏览器后重开');}
     const candidate=parse(backup),stats=backup&&backup.stats||recoveryStateStats(candidate);
-    if(candidate&&recoveryStateMeaningful(stats)){rec=backup;restored=candidate;recovered=true;}else{_androidOrphanCoreProbe=false;return false;}
+    if(candidate&&recoveryStateMeaningful(stats)){rec=backup;restored=candidate;recovered=true;}else{
+      if(primary||backup)throw new Error('发现存档记录，已阻止空白启动。请使用紧急恢复。');
+      for(const key of ['__recovery_history_state','__web_recovery_before_restore','__emergency_protected_v1','__messages']){
+        const record=await imgGet(key);
+        if(record||(typeof _idbOpenFailure!=='undefined'&&_idbOpenFailure))throw new Error('发现存档记录或读取异常，已阻止空白启动。请使用紧急恢复。');
+      }
+      _androidOrphanCoreProbe=false;return false;
+    }
   }else if(!restored||+(rec&&rec.savedAt||0)<needed){
     const backup=await imgGet(RECOVERY_IDB_KEY),candidate=parse(backup),stats=backup&&backup.stats||recoveryStateStats(candidate);
     if(candidate&&recoveryStateMeaningful(stats)){rec=backup;restored=candidate;recovered=true;}

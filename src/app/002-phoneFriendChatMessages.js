@@ -243,7 +243,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1984 · 开屏自动更新';
+const APP_VER='v1985 · 紧急恢复';
 //@@ private
 const APP_VER='v1951 · 手动更新与重生成、拉黑追联修复';
 //@@ end
@@ -379,6 +379,7 @@ function cancelScheduledSave(){if(_saveTimer){clearTimeout(_saveTimer);_saveTime
 function saveNow(){try{const _a=(S.me&&S.me.accounts||[]).find(x=>x.id===(S.me&&S.me.active||'main'));if(_a){if(S.me.balance!=null)_a.balance=S.me.balance;if(S.me.bills)_a.bills=S.me.bills;}}catch(_){}
   cancelScheduledSave();_savePending=false;
 //@@ web
+  if(typeof window!=='undefined'&&window.__northBootReady===false&&!_appBootFinished)return false;
   if((_coreBootRef||(typeof _androidOrphanCoreProbe!=='undefined'&&_androidOrphanCoreProbe))&&!_appBootFinished)return true;
 //@@ private
   if(_coreBootRef&&!_appBootFinished)return true;

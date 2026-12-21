@@ -1,6 +1,6 @@
-const BUILD='1984';
-const HOTFIX='v1984-owner-todo-report-1';
-const SHELL_CACHE='north-shell-v1984-owner-todo-report-1';
+const BUILD='1985';
+const HOTFIX='v1985-owner-todo-report-1';
+const SHELL_CACHE='north-shell-v1985-owner-todo-report-1';
 const GLASS_ICON_CACHE='north-glass-icons-v2';
 const GLASS_ICON_PACKS=['black','gray','pink','blue'];
 const GLASS_ICON_KEYS=['browser','calendar','cinema','couple','douyin','dread','food','games','mail','moments','music','offline','phoneapp','roleplay','settings','shop','spy','tale','tasks','travel','wechat','worldbook','x'];
@@ -21,7 +21,7 @@ const CORE_FILES=[
   {url:'./assets/wx-connected.js?v='+BUILD,kind:'wxConnected'},
   {url:'./app.js?v='+BUILD+'&r='+HOTFIX,kind:'app'},
   {url:'./cohab-theater.js?v='+BUILD+'&r=v1274-web-cohab-guests-1',kind:'theater'},
-  {url:'./web-hotfix.js?v='+BUILD+'&r=v1984-owner-todo-report-1',kind:'hotfix'},
+  {url:'./web-hotfix.js?v='+BUILD+'&r=v1985-owner-todo-report-1',kind:'hotfix'},
   {url:'./photo-album.js?v='+BUILD,kind:'album'},
   {url:'./role-video.js?v='+BUILD,kind:'roleVideo'},
   {url:'./task-notes.js?v='+BUILD,kind:'tasks'},
@@ -33,6 +33,7 @@ const OPTIONAL_FILES=[
   './christmas-tree.html',
   './browser-diagnostics.js?v='+BUILD,
   './netease-listen-data.js?v='+BUILD,
+  './recovery/index.html',
   './netease-listen.js?v='+BUILD,
   './message-beijing-time.js?v='+BUILD+'&r=offline-me-1',
   './pixel-home-policy.js?v='+BUILD,
@@ -205,7 +206,7 @@ function validShellText(kind,text){
     &&text.includes('theaterRevealActorItems')
     &&!text.includes('cohabReplyCore=async');
   if(kind==='hotfix')return text.length>800
-    &&text.includes("window.__NORTH_WEB_HOTFIX__='v1984-owner-todo-report-1'")
+    &&text.includes("window.__NORTH_WEB_HOTFIX__='v1985-owner-todo-report-1'")
     &&text.includes('reconcileExpiredWxLogin')
     &&text.includes('withBaseImageCheck')
     &&text.includes('isStoredImgRef');
@@ -375,6 +376,10 @@ self.addEventListener('fetch',event=>{
   // Recovery and launcher pages must bypass the application shell cache.
   // Otherwise the old worker serves the broken app shell again and the
   // "repair cache" button appears to do nothing.
+  if(request.mode==='navigate'&&url.pathname.endsWith('/recovery/index.html')){
+    event.respondWith(fetch(request,{cache:'no-store'}).catch(()=>caches.match('./recovery/index.html').then(r=>r||Response.error())));
+    return;
+  }
   if(request.mode==='navigate'&&/(?:^|\/)(?:repair|index)\.html$/.test(url.pathname)){
     event.respondWith(fetch(request,{cache:'no-store'}).catch(()=>new Response(
       '<meta charset="utf-8"><body style="background:#111;color:#eee;font-family:sans-serif;padding:30px;text-align:center">修复页暂时无法下载，请检查网络后重试；本机数据没有被删除。</body>',
