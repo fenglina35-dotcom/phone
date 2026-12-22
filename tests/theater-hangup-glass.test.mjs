@@ -17,7 +17,7 @@ for (const [label, file] of [['web', 'cohab-theater.js'], ['private', PRIV_DIR +
     let seenOpt = null;
     const ctx = vm.createContext({
       modelOutputUnfiltered: () => true, getC: (id) => (id === 'h1' ? host : null), cohabData: () => ({}), theaterState: () => ({ supportBubbleLimit: 2 }),
-      roleChatRouteIndex: () => 0, offlineReplyBudget: () => 600,
+      cohabReplyRouteIndex:()=>null,cohabReplyAux:()=>false,roleChatRouteIndex: () => 0, offlineReplyBudget: () => 600,
       theaterActorPrompt: () => ({ actor: { id: 'g1' }, entry: { contactId: 'g1', episodeId: 'e1' }, name: 'Ann', messages: [{ role: 'system', content: 'x' }, { role: 'user', content: 'y' }] }),
       offlineForegroundRequest: (fn) => fn(), chatAPI: async (_m, opt) => { seenOpt = opt; throw englishError; },
       roleInterceptDiagnosticTurn: (c, channel, account, scene) => { const t = { c, channel, scene, candidates: [] }; calls.turn.push(t); return t; },
@@ -26,7 +26,7 @@ for (const [label, file] of [['web', 'cohab-theater.js'], ['private', PRIV_DIR +
       theaterRawActor: () => ({ bubbles: [], leave: false }), theaterParseActor: () => ({ bubbles: [], leave: false }), theaterFixBubbles: (b) => b,
       theaterGuestKind: (k) => k === 'guest' || k === 'guest2', uid: () => 'u', Date, Math, Array, Object, String,
     });
-    vm.runInContext(fnSource(src, 'cohabTheaterActorItems') + ';this.run=cohabTheaterActorItems;', ctx);
+    vm.runInContext(fnSource(src, 'theaterActorRoute') + '\n' + fnSource(src, 'cohabTheaterActorItems') + ';this.run=cohabTheaterActorItems;', ctx);
     const out = await ctx.run('h1', 'guest', '', 80, '');
     assert.deepEqual(Array.from(out.items), []);
     assert.equal(calls.turn.length, 1, '来客请求要建一条拦截记录');

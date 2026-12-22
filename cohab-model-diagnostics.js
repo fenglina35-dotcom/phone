@@ -38,10 +38,13 @@ function rowHtml(row){return '<div class="section">'+field(row.kind==='host'?'�
 window.cohabModelDiagnosticOpen=function(id){
   const c=getC(id);if(!c)return;const d=cohabData(id),t=d&&d.theater||{},rows=(records.get(scope(id))||[]).slice().reverse();
   let current=config('主角当前配置',{routeIndex:cohabReplyRouteIndex(d),aux:cohabReplyAux(c,d)});
-  if(t.enabled&&t.guest){const guest=getC(t.guest.contactId);if(guest)current+=config('微信来客：'+(guest.remark||guest.name),{routeIndex:roleChatRouteIndex(guest),aux:guest.model==='aux'});}
-  if(t.enabled&&t.extra)current+=config('临时路人：'+(t.extra.name||'路人'),{routeIndex:roleChatRouteIndex(c),aux:c.model==='aux'});
+  if(t.enabled)for(const kind of ['guest','guest2','extra']){
+    const item=t[kind];if(!item)continue;
+    const name=kind==='extra'?'临时路人：'+item.name:'微信来客：'+item.displayName;
+    current+=config(name,window.cohabTheaterActorRoute(id,d,t,kind));
+  }
   const history=rows.map(rowHtml).join('');
-  openModal('<h3>模型与路线诊断</h3><div class="hint">共同生活专用。上方为当前配置，下方为最近真实请求；更改配置不会改写旧记录。微信来客跟随来客角色自己的线路。</div>'+current+'<h4>最近请求</h4>'+(history||'<div class="hint">尚无本次打开小手机后的共同生活请求记录。让角色回复后再查看。</div>')+'<div class="hint">length / max_tokens 表示上游报告达到输出上限；stop 不代表内容已通过格式检查。tokens 与中文字数不同。这里只显示本次打开小手机后的最近 12 次请求，不保存聊天原文、接口 Key 或地址，也不会调用模型。主角、配角的实际请求上限以各自记录为准。</div><button class="btn g" style="margin-top:12px" onclick="closeModal()">关闭</button>');
+  openModal('<h3>模型与路线诊断</h3><div class="hint">共同生活专用。上方为当前配置，下方为最近真实请求；更改配置不会改写旧记录。在多人剧场设置中可分别选择路线和主副模型。</div>'+current+'<h4>最近请求</h4>'+(history||'<div class="hint">尚无本次打开小手机后的共同生活请求记录。让角色回复后再查看。</div>')+'<div class="hint">length / max_tokens 表示上游报告达到输出上限；stop 不代表内容已通过格式检查。tokens 与中文字数不同。这里只显示本次打开小手机后的最近 12 次请求，不保存聊天原文、接口 Key 或地址，也不会调用模型。主角、配角的实际请求上限以各自记录为准。</div><button class="btn g" style="margin-top:12px" onclick="closeModal()">关闭</button>');
 };
 /* OFF_MODEL_CONFIG_V1（2026-10-30 她要求）：单次约会的模型与路线诊断，和共同生活同一套记录方式。 */
 function sceneModelDiagnosticOpen(id,story){const c=getC(id);if(!c)return;const o=story?rpData(id):typeof offData==='function'?offData(id):null,rows=(records.get(scope((story?'rp:':'off:')+id))||[]).slice().reverse(),opt=story?rpRequestOptions(id):{routeIndex:typeof offReplyRouteIndex==='function'?offReplyRouteIndex(c,o):roleChatRouteIndex(c),aux:typeof offReplyAux==='function'?offReplyAux(c,o):false};const current=config('当前配置',opt),history=rows.map(rowHtml).join('');openModal('<h3>模型与路线诊断</h3><div class="hint">'+(story?'角色扮演':'单次约会')+'专用。上方为当前配置（在「设定」里改），下方为最近真实请求；更改配置不会改写旧记录。纠错请求会单独列出。</div>'+current+'<h4>最近请求</h4>'+(history||'<div class="hint">尚无本次打开小手机后的'+(story?'角色扮演':'单次约会')+'请求记录。让角色回复后再查看。</div>')+'<div class="hint">length / max_tokens 表示上游报告达到输出上限；stop 不代表内容已通过格式检查。tokens 与中文字数不同。这里只显示本次打开小手机后的最近 12 次请求，不保存聊天原文、接口 Key 或地址，也不会调用模型。</div><button class="btn g" style="margin-top:12px" onclick="closeModal()">关闭</button>');}

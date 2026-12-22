@@ -4,10 +4,12 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const src=fs.readFileSync(new URL('../cohab-model-diagnostics.js',import.meta.url),'utf8');
 const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
+import {read,fnSource} from './_helpers.mjs';
 function harness(){
  const route={model:'fixed-main',maxTokens:4000,aux:{model:'fixed-aux'},key:'NEVER-EXPOSE',base:'https://secret.invalid'};
  const host={id:'host',name:'主角'},guest={id:'guest',name:'来客'},home={theater:{enabled:true,guest:{contactId:'guest'}}};let calls=0,html='',account='main';const queue=[];
  const c=vm.createContext({String,Array,Map,Date,Number,Object,Math,S:{settings:{chat:route,aux:route.aux,chatRouteActive:2}},CHAT_ROUTE_NAMES:['路线一','路线二','路线三'],actId:()=>account,chatRequestRoute:i=>i==null?null:route,aiCoreOn:()=>false,wechatRequestStats:m=>({messageCount:m.length,requestChars:JSON.stringify(m).length}),cohabReplyRouteIndex:()=>1,cohabReplyAux:()=>false,roleChatRouteIndex:()=>2,cohabData:()=>home,getC:id=>id==='host'?host:guest,fmtDT:x=>String(x),esc:x=>String(x).replace(/</g,'&lt;'),openModal:s=>{html=s;},cohabSettingsPanel:()=>'<div><details><summary>共同生活设置</summary><div>设置内容</div></details><button>让TA回</button></div>'});c.window=c;
+ vm.runInContext(fnSource(read('cohab-theater.js'),'theaterActorRoute')+';window.cohabTheaterActorRoute=theaterActorRoute;',c);
  for(const name of ['roleMoodScopeText','joinAIContinuation','chatResultText'])vm.runInContext(app.split('\n').find(x=>x.startsWith('function '+name+'(')||x.startsWith('async function '+name+'(')),c);
  c.chatAPI=async(messages,opt={})=>{calls++;const next=queue.shift()||{text:'正常回复',reason:'stop'};if(next.error)throw next.error;return c.chatResultText(messages,opt,{model:'upstream-model',choices:[{message:{content:next.text},finish_reason:next.reason}],usage:{completion_tokens:22}});};
  c.cohabRoleChat=(role,m,opt)=>c.chatAPI(m,{...opt,routeIndex:1});vm.runInContext(fs.readFileSync(new URL('../request-size-details.js',import.meta.url),'utf8'),c);vm.runInContext(src,c);

@@ -30,7 +30,7 @@ for (const file of ['cohab-theater.js', 'native/private-small-phone/XcodeProject
       theaterFixBubbles: b => b, theaterGuestKind: () => true, theaterGuestEntry: () => ({ contactId: 'g1', episodeId: 'e1' }), uid: () => 'u',
     };
     vm.createContext(ctx);
-    vm.runInContext(fn(app, 'offlineReplyBudget') + '\n' + fn(s, 'cohabTheaterActorItems', true), ctx);
+    vm.runInContext(fn(app, 'offlineReplyBudget') + '\n' + fn(s, 'theaterActorRoute') + '\n' + fn(s, 'cohabTheaterActorItems', true), ctx);
     await ctx.cohabTheaterActorItems('host', 'guest', '你好', 80, []);
     assert.equal(seen[0], 4096, 'same budget the host gets from the route setting');
     ctx.S.settings.chat = {};

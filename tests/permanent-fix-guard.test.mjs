@@ -87,6 +87,8 @@ const count = (source, marker) => source.split(marker).length - 1;
 // 'web' entry is later synced into the private bundle, move it to 'both' in the
 // same commit that syncs it.
 const PERMANENT_FIXES = [
+  {release:"web v1987",scope:"both",least:1,file:"cohab-theater.js",name:"剧场每位成员独立路线和模型",marker:"THEATER_CAST_ROUTES_V1"},
+  {release:"web v1987",scope:"both",least:1,name:"共同生活查看无结果后继续本轮",marker:"COHAB_INSPECTION_CONTINUE_V1"},
   {release:"web v1984",scope:"web",least:1,file:"小手机.html",name:"开屏自动更新",marker:"WEB_BOOT_UPDATE_V1"},
   {release:"web v1984",scope:"web",least:1,file:"sw.js",name:"报告核心资源校验进度",marker:"north-update-progress"},
   {release:"web v1983",scope:"web",least:1,file:"小手机.html",name:"薄雪开屏完整八秒",marker:"SNOW_PAW_FULL_V2"},
