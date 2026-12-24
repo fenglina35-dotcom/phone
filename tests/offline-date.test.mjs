@@ -25,7 +25,7 @@ assert.match(source, /共同生活永远与微信、电话共用同一条连续�
 assert.match(source, /const _wechatLive=_main\?wechatLiveScene\(c\):null/);
 assert.match(source, /_offlineLive=_wechatLive&&_wechatLive\.kind==='offline'/);
 assert.match(source, /if\(S\.settings\.timeAware&& !_liveScene\)\{const _gn=conversationGapNote\(c\)/);
-assert.match(source, /if\(!_natural&&!_liveScene&&lu\)/);
+assert.match(source, /if\(S\.settings\.timeAware&&!_natural&&!_liveScene&&lu\)/);
 const liveStart = source.indexOf("function offlineWechatLiveOn()");
 const liveEnd = source.indexOf("function conversationGapNote", liveStart);
 assert.ok(liveStart >= 0 && liveEnd > liveStart);

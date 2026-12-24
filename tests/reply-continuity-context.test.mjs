@@ -84,8 +84,11 @@ test('continuity is limited to reply routes and excluded from global and visual-
   assert.match(app, /const _pin=roleReplyRequestPin\(c,Date\.now\(\)\)/);
   assert.match(functionSource(app, 'roleReplyRequestPin'), /roleReplyTimelinePin\(c\)\+roleReplyContinuityPin\(c,now\)\+roleReplyCrossChannelHandoffPrompt\(c,now\)/);
   assert.match(functionSource(app, 'roleServerPushRecentContext'), /roleReplyContinuityPin\(c,Date\.now\(\)\)/);
-  assert.match(functionSource(app, 'cohabReplyCore'), /offlineFormatPin\(c\)\+roleReplyContinuityPin\(c,Date\.now\(\),\{channel:'cohab'\}\)/);
-  assert.match(functionSource(app, 'cohabRepairMessages'), /offlineFormatPin\(c\)\+roleReplyContinuityPin\(c,Date\.now\(\),\{channel:'cohab'\}\)/);
+  for (const route of ['cohabReplyCore', 'cohabRepairMessages']) {
+    for (const format of ['cohab', 'cohabLong']) {
+      assert.ok(functionSource(app, route).includes("offlineFormatPin(c,'"+format+"')+roleReplyContinuityPin(c,Date.now(),{channel:'cohab'})"), route+' '+format);
+    }
+  }
   assert.match(app, /const _ordinaryCallContinuity=!_videoVision&&!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion\?roleReplyContinuityPin/);
 });
 

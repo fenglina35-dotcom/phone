@@ -112,9 +112,22 @@ for (const [name, app] of Object.entries(apps)) {
   });
 }
 
-test("两份 app.js 的交接函数逐字相同", () => {
-  for (const n of ["roleReplyCrossChannelHandoff", "roleReplyCrossChannelHandoffPrompt"]) {
-    assert.equal(fnSource(apps.private, n), fnSource(apps.web, n), n);
+test("两端交接逻辑一致，网页提示仅多时间开关", () => {
+  const n = "roleReplyCrossChannelHandoff";
+  assert.equal(fnSource(apps.private, n), fnSource(apps.web, n));
+  const prompt = n + "Prompt";
+  const expected = fnSource(apps.private, prompt).replaceAll(
+    "'['+fmtDT(x.at)+']['",
+    "(typeof S!=='undefined'&&S.settings&&S.settings.timeAware===false?'':'['+fmtDT(x.at)+']')+'['"
+  );
+  assert.equal(fnSource(apps.web, prompt), expected);
+  for (const wechat of [oldWechat, [...oldWechat, {id:"w3",role:"user",type:"text",content:"在吗",time:T0-min(5)}]]) {
+    const ctx = box(apps.web, {wechat, cohab:cohabRound});
+    const before = ctx[prompt](C, T0);
+    assert.equal(before, box(apps.private, {wechat, cohab:cohabRound})[prompt](C, T0));
+    assert.match(before, /\[\d\d:\d\d\]/);
+    ctx.S.settings.timeAware = false;
+    assert.equal(ctx[prompt](C, T0), before.replace(/\[\d\d:\d\d\]/g, ""));
   }
 });
 

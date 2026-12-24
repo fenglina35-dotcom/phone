@@ -11,11 +11,37 @@ function cleanReply(t){return cleanRolePunct(stripHiddenThoughtTags(t).replace(/
 function recordVisit(cid,where){const c=getC(cid);if(!c)return;if(!S.visitors)S.visitors=[];S.visitors.unshift({cid,name:c.remark||c.name,avatar:c.avatar,where:where||'朋友圈',time:Date.now()});if(S.visitors.length>40)S.visitors.length=40;save();}
 function momentVisibleTo(p,cid){if(!p||p.authorId!=='me')return true;if(p.visibilityMode==='private')return false;if(p.visibilityMode==='exclude')return !(p.excluded||[]).includes(cid);if(p.visibilityMode==='include')return (p.visible||[]).includes(cid);if(!p.visible||!p.visible.length)return true;return p.visible.indexOf(cid)>=0;}
 function momentRoleCommentRepeated(text,rows){const a=replyDedupNorm(text);if(!a)return false;return(rows||[]).some(row=>{const b=replyDedupNorm(row&&row.text!=null?row.text:row),min=Math.min(a.length,b.length);return!!b&&(a===b||min>=8&&(a.includes(b)||b.includes(a))||min>=10&&replyBigramScore(a,b)>=.9);});}
+//@@ web
+function momentContactIsLover(c){
+  if(!c)return false;
+  if(S.couple&&S.couple.cid===c.id)return true;
+  const rel=String(c.relation||'').trim(),persona=String(c.persona||'').trim();
+  // 仅识别明确的当前关系。不得把“前男友”“未婚”“工作对象”或他人经历当成本人的伴侣。
+  const partner='(?:恋人|男友|女友|男朋友|女朋友|老公|老婆|未婚夫|未婚妻|爱人|情侣|伴侣|夫妻|相恋|订婚|对象)';
+  const other=/前任|前夫|前妻|前男友|前女友|前男朋友|前女朋友|前恋人|前对象|曾经|过去|分手|离婚|单身|普通朋友|不是|并非|假装|误以为|还没|尚未|暗恋/;
+  if(other.test(rel))return false;
+  const direct=new RegExp('^(?:现任|正式|合法|我的|你的|双方是|我们是|你们是|已经|已|结婚[一二三四五六七八九十0-9]+年的)*'+partner+'(?:关系|[，。；、（(·\\s]|$|[一二三四五六七八九十0-9]+年)');
+  if(rel&&direct.test(rel))return true;
+  if(rel&&!/^(?:未设置|未填写|未知|无)$/.test(rel))return false;
+  const target=String(S.me&&S.me.name||'').trim();
+  return persona.split(/[，。！？；\n]/).some(part=>{
+    const clause=part.trim();
+    if(other.test(clause))return false;
+    const normalized=target?clause.split(target).join('用户'):clause;
+    return direct.test(normalized.replace(/^(?:你|我|他|她|角色)?(?:是|作为)(?:我|你|用户|玩家)的|^(?:你和用户|你与用户|用户和你|用户与你|我们|你们)(?:是|已是)/,''));
+  });
+}
+//@@ private
 function momentContactIsLover(c){if(!c)return false;if(S.couple&&S.couple.cid===c.id)return true;return /恋人|男友|女友|男朋友|女朋友|老公|老婆|对象|未婚|爱人|情侣|伴侣|相恋|订婚|夫妻/.test((c.relation||'')+(c.persona||''));}
+//@@ end
 function momentEnsureRoleLike(p,c){p.likes=Array.isArray(p.likes)?p.likes:[];const name=c.remark||c.name;if(name&&!p.likes.includes(name))p.likes.push(name);}
 function momentReactionText(raw,lover){let text=cleanReply(raw).replace(/^[@＠]\S+\s*/,'').trim();if(!text)return{like:false,comment:''};if(lover)return{like:true,comment:/^(赞|点赞|喜欢)$/.test(text)?'':text.replace(/^(评论|赞并评论)\s*[：:]\s*/,'').trim()};if(/^(忽略|不回应|无|路过)$/.test(text))return{like:false,comment:''};const like=/^(赞|点赞)$/.test(text)||/^赞并评论\s*[：:]/.test(text),comment=/^(评论|赞并评论)\s*[：:]/.test(text)?text.replace(/^(评论|赞并评论)\s*[：:]\s*/,'').trim():like?'':text;return{like,comment};}
 async function momentRequestRoleReaction(p,c,lover){recordVisit(c.id,'朋友圈');const recent=msgs(c.id).slice(-6).map(msgToText).filter(Boolean).join('\n'),cards=momentPhotoCards(p.photoCards),mediaFact=cards.length?'\n这条朋友圈还带了一张图文照片卡，照片描述是：'+cards[0].desc+'。只能依据这段描述理解画面，不得补造不存在的视觉细节。':((p.images||[]).length?'\n这条朋友圈还带了真实照片；如果没有画面描述，就不能猜照片具体内容。':''),others=(p.comments||[]).filter(cm=>cm&&cm.cid&&cm.cid!=='me'&&cm.cid!==c.id&&cm.text),otherFact=others.length?'\n其他角色已有评论：\n'+others.slice(-6).map(cm=>(cm.name||'其他角色')+'：'+cm.text).join('\n')+'\n不能复述或模仿这些评论。':'';
+//@@ web
+  const instruction=lover?'请按双方的实际关系和你本人的口吻回应。这条朋友圈必须点赞，也必须留下你本人真实、自然、简短的一句评论。这里只输出评论正文，不要输出“赞”，不要方括号或解释。':'先按你本人的性格和与ta的关系判断是否在意。只输出以下一种：忽略；赞；评论：一句短评；赞并评论：一句短评。不要为了凑数回应。';
+//@@ private
   const instruction=lover?'你是ta的情侣。这条朋友圈必须点赞，也必须留下你本人真实、自然、简短的一句评论。这里只输出评论正文，不要输出“赞”，不要方括号或解释。':'先按你本人的性格和与ta的关系判断是否在意。只输出以下一种：忽略；赞；评论：一句短评；赞并评论：一句短评。不要为了凑数回应。';
+//@@ end
   const request=[{role:'system',content:buildSystem(c)},{role:'user',content:(recent?'你和'+S.me.name+'最近的微信聊天：\n'+recent+'\n\n':'')+S.me.name+'刚发了朋友圈："'+cleanMomentText(p.text)+'"。'+mediaFact+otherFact+((p.remind||[]).includes(c.id)?'\n'+S.me.name+'发布时特意使用了“提醒谁看”提醒你看这条朋友圈。请结合这件事和你们的关系自行决定回应，不要把提醒当成动态正文。':'')+'\n'+instruction}],options={routeIndex:roleChatRouteIndex(c),aux:c.model==='aux',complete:true};let out=momentReactionText(await chatAPI(request,options),lover);
   if(out.comment&&momentRoleCommentRepeated(out.comment,others)){const raw=await chatAPI(request.concat([{role:'assistant',content:out.comment},{role:'user',content:'这句与现有评论太像，请按你自己的身份重新写一条明显不同的短评。只输出新评论。'}]),options);out=momentReactionText(raw,lover);}
   return out;

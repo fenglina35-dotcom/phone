@@ -491,7 +491,11 @@ function bubbleNaturalRequest(text,c){text=''+(text||'');if(!/气泡/.test(text)
   const im=text.match(/(爱心|星芒|星星|蝴蝶结|花瓣|小花|月光|月亮|不要图标|无图标)/);const icon=im?(im[1].includes('不要')||im[1].includes('无')?'无':im[1]):'';
   return (bg||fg||shape||icon)?bubbleRoleChange(c,bg,fg,shape,icon,true):false;}
 function c_pin(id){const c=getC(id);c.pinned=!c.pinned;save();render();}
+//@@ web
+function isLover(c){if(!c||!isMain())return false;if(S.couple&&S.couple.cid===c.id)return true;return typeof momentContactIsLover==='function'&&momentContactIsLover(c);}
+//@@ private
 function isLover(c){if(!c||!isMain())return false;if(S.couple&&S.couple.cid===c.id)return true;return /恋人|男友|女友|男朋友|女朋友|老公|老婆|对象|未婚|爱人|情侣|伴侣|相恋|订婚|夫妻/.test((c.relation||'')+(c.persona||''));}
+//@@ end
 const FRIEND_REQ_DELAYS=[10000,20000,30000];
 function friendRetryState(c,create){if(!c)return null;if(!c._friendReqRetry&&create)c._friendReqRetry={attempt:0,nextAt:0};return c._friendReqRetry||null;}
 function friendRejectHistory(c){if(!c)return[];c._friendRejectHistory=Array.isArray(c._friendRejectHistory)?c._friendRejectHistory.filter(x=>x&&x.id&&+x.time).map(x=>({id:String(x.id),time:+x.time,attempt:Math.max(1,+x.attempt||1),msg:String(x.msg||'').slice(0,40)})).slice(-12):[];return c._friendRejectHistory;}

@@ -185,7 +185,7 @@ test('common life always shares context while the switch only controls one-time 
   assert.match(source,/共同生活永远与微信、电话共用同一条连续上下文/);
   assert.match(source,/const _wechatLive=_main\?wechatLiveScene\(c\):null/);
   assert.match(source,/const _liveScene=!!_wechatLive/);
-  assert.match(source,/if\(!_natural&&!_liveScene&&lu\)/);
+  assert.match(source,/if\(S\.settings\.timeAware&&!_natural&&!_liveScene&&lu\)/);
 });
 
 test('common-life supplies exact current time and elapsed state durations',()=>{

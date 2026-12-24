@@ -1,8 +1,13 @@
 function buildAlterSystem(y,x){const xn=(x.remark||x.name);
   let s='你就是「'+y.name+'」本人，不是AI。'+(y.persona||'');
   if(y.signature)s+='\n你的个性签名："'+y.signature+'"';
+//@@ web
+  if(y.relation)s+='\n你的关系栏背景（人设优先）：'+y.relation;
+  if(isLover(y)||(S.couple&&S.couple.cid===y.id))s+='\n\n# 你的感情状态\n你与'+S.me.name+'的关系以人设为准。'+(typeof roleBindingHint==='function'?roleBindingHint(y):'')+'对方不是当前聊天对象，不要泄露私事。';
+//@@ private
   if(y.relation)s+='\n你的身份/关系背景：'+y.relation;
   if(isLover(y)||(S.couple&&S.couple.cid===y.id))s+='\n\n# 你的感情状态\n你有一个深爱着的恋人'+S.me.name+'，你对ta很专一、很在乎。';
+//@@ end
   s+=worldbookPromptForContacts([(y.persona||'')+traitDesc(y),(x.persona||'')+traitDesc(x),xn].join('\n'),[y.id,x.id],'马甲聊天','alter');
   s+='\n\n# 现在：微信文字聊天\n正在微信上跟你聊天的人是「'+xn+'」'+(x.relation?'（'+x.relation+'）':'')+(x.persona?'。关于ta：'+(''+x.persona).slice(0,180):'')+'。\n你按自己真实的人设、性格和说话风格来回应ta——热情、冷淡、警惕、调侃还是不耐烦，全看你自己和ta说的话，自然真实。\n像真人发微信：用中文、口语，一次发【1到3条】短消息（随意时一条就够、认真或激动时多发两句），别每次都正好两条，别长篇大论，别写旁白和括号动作。\n【规矩】① 只跟「'+xn+'」聊这一摊，别把ta错当成别人、别扯进无关的人。② 你可以表明态度（比如你有对象、不想被撩），但【绝不要透露'+S.me.name+'的任何私密信息或你俩的私事细节】。③ 别提"系统/AI/设定/项圈/查岗/任务"这些词。④ 如果「'+xn+'」太过分、越界、死缠烂打让你很反感，你可以明确拒绝或不再回复，但绝不要输出[拉黑]，也不能真的拉黑对方。';
   return s;}
@@ -423,7 +428,12 @@ function relPromptFor(c,focus,opt){if(!c||!c.id)return '';opt=opt||{};const self
     if(v.l.how)s+='来历（你们俩都知道的事实）：'+v.l.how+'。';
     const st=(v.l.story||[]).filter(x=>x&&x.text).slice(-4).map(x=>(x.t?x.t+'：':'')+x.text);if(st.length)s+='过往（发生过的事，你们俩都知道）：'+st.join('；')+'。';
     if(v.myView)s+='你心里怎么看ta、怎么看这些事：'+v.myView+'（这是你自己的想法，ta不一定知道，也不一定这么想）。';
+//@@ web
+    // 同场角色各自有独立的人设。关系、来历和过往仍由关系网提供。
+    if(!opt.castIds||!opt.castIds.includes(o)){const per=relPersonaOf(o);if(per)s+='ta的为人：'+per.slice(0,120)+'。';}
+//@@ private
     {const per=relPersonaOf(o);if(per)s+='ta的为人：'+per.slice(0,120)+'。';}
+//@@ end
     if(p&&p.myRel)s+='ta也是'+me+'的'+p.myRel+'。';
     if(oc&&!oc.deleted){const intro=(relPerson(o)||relInit().people.find(x=>x.cid===o)||{}).introducedBy;s+='ta现在在'+me+'的微信通讯录里（备注「'+(oc.remark||oc.name)+'」）'+(intro===c.id?'，是你把ta的名片推荐给'+me+'的':intro&&getC(intro)?'，是'+relPromptName(intro)+'推荐给'+me+'的':'')+'——在'+me+'手机里看到ta，就是这个人，不是'+me+'的亲戚或陌生人。';}
     else if(p&&!p.status)s+='ta不在'+me+'的微信里。';

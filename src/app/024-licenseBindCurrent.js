@@ -261,7 +261,11 @@ function gPayExtras(it,g){const parts=String(it.note||'').split(/[|｜]/).map(x=
   const nm=last.replace(/^[@＠]/,''),me=[S.me.name,'我','你','群主'].includes(nm),hit=me?'me':(g.members||[]).find(id=>{const c=getC(id);return c&&[gnm(g,id),c.name,c.remark].filter(Boolean).includes(nm);});
   if(hit){it.to=hit;it.note=parts.slice(0,-1).join(' ');}return it;}
 // 把群回复解析成「一条条」的消息项（文字气泡 + 红包/转账卡片），文字条数封顶
+//@@ web
+function gParseReply(content,cap,recent,g){if(typeof roleVoiceEnvelope==='function')content=roleVoiceEnvelope(content,'text');const out=[];let txt=0;let pq=null;
+//@@ private
 function gParseReply(content,cap,recent,g){const out=[];let txt=0;let pq=null;
+//@@ end
   splitBubbles(content).forEach(l=>{l=normTag(l);if(!l)return;
     let qm=l.match(/^\[\s*引用\s*[|｜:：]?\s*(\d{1,2})\s*\]$/);if(qm){const rm=recent&&recent[+qm[1]-1];pq=rm&&rm.senderId!=='me'?{who:gName(rm,g),senderId:rm.senderId,text:gmText(rm)||''}:null;return;}
     const pay=parsePayCardLine(l);if(pay){out.push(gPayExtras({type:pay.type,amount:pay.amount,note:pay.note,received:false},g));return;}

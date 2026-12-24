@@ -243,7 +243,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1987 · 剧场独立路线与查看续答';
+const APP_VER='v1988 · 聊天提示、关系衔接和通话字幕';
 //@@ private
 const APP_VER='v1951 · 手动更新与重生成、拉黑追联修复';
 //@@ end
@@ -352,13 +352,13 @@ if(v.__coreIdb){_coreBootRef=v.__coreIdb;_coreOverflowMode=true;}return mergeSta
 let _bootImagesPromise=null;
 let _saveTimer=null,_saveIdleHandle=0,_savePending=false,_saveLast=0,_saveOkLast=0;
 const PRIVATE_NATIVE_SAVE_GAP_MS=15000;
-//@@ private
-const WECHAT_TAIL_KEY='yibei_wechat_tail_v1';
 //@@ web
 const WECHAT_TAIL_KEY=northArchiveName('yibei_wechat_tail_v1');
 const TASK_DAILY_JOURNAL_KEY=northArchiveName('yibei_task_daily_v1');
 const SOCIAL_DAILY_JOURNAL_KEY=northArchiveName('yibei_social_daily_v1');
 let _socialDailyJournalStamp='';
+//@@ private
+const WECHAT_TAIL_KEY='yibei_wechat_tail_v1';
 //@@ end
 function isQuotaError(e){const n=(e&&e.name||'')+' '+(e&&e.message||'');return /quota|storage|exceeded|full/i.test(n);}
 function storedTextBytes(v){v=String(v||'');try{return new Blob([v]).size;}catch(_){try{return unescape(encodeURIComponent(v)).length;}catch(__){return v.length*2;}}}

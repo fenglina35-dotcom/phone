@@ -167,7 +167,12 @@ test('WeChat, calls and face-to-face scenes share a speaker-safe chronological a
   assert.equal(sandbox.timeline.previousRole.text,'废话。');
   assert.equal(sandbox.timeline.previousRole.who,'角色');
   assert.equal(sandbox.timeline.current.text,'我上一句话说的什么？');
-  assert.match(source,/若.*问“我上一句说了什么\/刚才微信说了什么”.*不能拿线下较旧输入、你的上一句或旁白代替/);
+  assert.equal(sandbox.timeline.previousWechat.text,'你爱我吗？');
+  vm.runInNewContext("o.msgs.splice(2,0,{who:'me',text:'关一下窗',time:240},{who:'ta',text:'好',time:245});globalThis.mixed=offlineUnifiedTimelineState(c,o,20);",sandbox);
+  assert.equal(sandbox.mixed.previousUser.text,'关一下窗');
+  assert.equal(sandbox.mixed.previousWechat.text,'你爱我吗？');
+  assert.match(source,/指定渠道或人物时只查对应渠道和说话人/);
+  assert.doesNotMatch(source,/问“我上一句说了什么\/刚才微信说了什么”，必须回答上面的/);
   assert.match(source,/function cohabPushMessage\(d,m\).*m\.time=Date\.now\(\)/);
 });
 

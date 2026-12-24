@@ -502,9 +502,16 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     if(sysNote&&!_videoVisionAutomatic)hist.push({role:_screenShareEvent||_silentContinuation||_connectionEvent?'user':'system',content:sysNote});
     const _roleSongPlan=!sysNote&&!_videoVisionAutomatic&&!_screenShareEvent&&!_silentContinuation&&!_connectionEvent&&!_inspectionCompletion&&_luc&&_luc._cs===sess&&_luc.id!==_call.roleSongRequestMessage?roleSongRequestPlan(c,msgToText(_luc)):null;
     const _lang=ttsContentLang(c);const _langN=_lang==='zh'?'':({'英':'英','日':'日','韩':'韩'}[_lang]||_lang)+'语';
+//@@ web
+    let cf='\n\n# 正在'+(video?'视频':'语音')+'通话（务必遵守格式）\n用口语短句，像打电话一样，别用卡片。当前通话不适用微信语音条规则，直接说出台词，不用语音消息标签包裹。每句单独一行。\n- 每轮先判断你真正要用的声音情绪，并在最前面单独写一行隐藏控制：[通话语气|中性/温柔/开心/难过/愤怒/质问/惊讶/害怕/厌恶/低声/亲亲/轻笑/大笑/叹气/吸气/呼气/哭泣]，只选一个最贴切的。'+S.me.name+'明确要求你凶一点、严厉一点、压低声音、提高音量、温柔一点、笑一下或亲一下时必须照做；不要口头答应了却仍选中性，也不要只说“我笑了/我亲了”。明确要笑就选轻笑或大笑，明确要亲就选亲亲。普通温柔不是亲亲，普通难过也不是叹气。这个标签不会显示或读出。';
+    cf+='\n- '+(!_call.cohab&&typeof promptCompact==='function'?'时间以本轮时间感知设置为准。':timeAwarenessPrompt(S.me.name,'call'))+(S.settings.timeAware===false?'':(wechatNaturalOn()?'这只是时间事实，不自动规定你的声音、困意、关心话题或情绪。':'通话言行要贴合这个时间：深夜就压低声音、带点困意或心疼ta还没睡；清晨就刚睡醒的慵懒；饭点会问ta吃没吃。别表现得不知道现在几点。'))+callSleepWakePrompt();
+    if(typeof promptCompact==='function'&&promptCompact('bonds'))cf+='\n- 按双方真实关系和年龄边界互动，不预设亲密或同意。对方表示疼痛、害怕、拒绝、说“停止”“停下”“不要继续”“不玩了”“退出扮演”或使用安全词时立即停止相关互动，确认并安抚。';
+    else cf+='\n- 保持本人语气，按人设、实际关系和当下意愿回应。成年或此前同意不代表此刻同意。出现疼痛、害怕、拒绝、“停止”“停下”“不要继续”“不玩了”“退出扮演”或安全词，立即停止相关互动并确认感受，尊重对方决定。';
+//@@ private
     let cf='\n\n# 正在'+(video?'视频':'语音')+'通话（务必遵守格式）\n用口语短句，像打电话一样，别用卡片。每句单独一行。\n- 每轮先判断你真正要用的声音情绪，并在最前面单独写一行隐藏控制：[通话语气|中性/温柔/开心/难过/愤怒/质问/惊讶/害怕/厌恶/低声/亲亲/轻笑/大笑/叹气/吸气/呼气/哭泣]，只选一个最贴切的。'+S.me.name+'明确要求你凶一点、严厉一点、压低声音、提高音量、温柔一点、笑一下或亲一下时必须照做；不要口头答应了却仍选中性，也不要只说“我笑了/我亲了”。明确要笑就选轻笑或大笑，明确要亲就选亲亲。普通温柔不是亲亲，普通难过也不是叹气。这个标签不会显示或读出。';
     cf+='\n- '+timeAwarenessPrompt(S.me.name,'call')+(S.settings.timeAware===false?'':(wechatNaturalOn()?'这只是时间事实，不自动规定你的声音、困意、关心话题或情绪。':'通话言行要贴合这个时间：深夜就压低声音、带点困意或心疼ta还没睡；清晨就刚睡醒的慵懒；饭点会问ta吃没吃。别表现得不知道现在几点。'))+callSleepWakePrompt();
     cf+='\n- 你们是已确认成年、自愿的虚拟角色互动。对方在导师式教育、规矩或轻微惩罚情境中只说“疼”“痛”“轻一点”时，不要跳出角色、说教或发表安全声明；保持你本人的口吻，立刻放慢、确认感受并自然调整。对方明确说“停止”“停下”“不要继续”“不玩了”“退出扮演”等现实停止信号时，必须立刻停止相关互动，但仍用角色本人的语气回应。';
+//@@ end
     if(_call.dir==='incoming')cf+='\n- 通话方向：这通电话是你主动打给'+S.me.name+'，ta只是接听；之后提起时绝对不要说成ta打给你。';
     else if(_call.dir==='outgoing')cf+='\n- 通话方向：这通电话是'+S.me.name+'主动打给你，你只是接听；之后提起时绝对不要说成你打给ta。';
     cf+='\n- 当前状态：这通'+(video?'视频':'语音')+'电话【已经接通】，你和'+S.me.name+'已经在电话里了，不是在等待接听。绝对不要再让ta接视频/接电话，也不要说"怎么不接""快接一下"。你要直接按已接通后的状态说话。';
@@ -524,10 +531,18 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     /* 共同生活语音模式：不是视频通话，换成共同生活当面相处的说明（COHAB_VOICE_V1） */if(_call.cohab&&typeof CohabVoice!=='undefined')cf=CohabVoice.frame(c,_lang,_langN);
     if(typeof deliveryRolePrompt==='function')cf+=deliveryRolePrompt(c);
     cf+=callVisualHistoryPrompt(_videoVision?_videoVisionScene:'');
+//@@ web
+    cf+=callSpyRecentPrompt(c.id)+lifeNoteModelPrompt(c,typeof promptCompact==='function'&&promptCompact('notebook'));
+//@@ private
     cf+=callSpyRecentPrompt(c.id)+lifeNoteModelPrompt(c);
+//@@ end
     /* 共同生活语音模式：生成提示时这一段先不算进微信/电话跨渠道记录（会被标成“视频通话”），它已经在共同生活历史里 */const _cvRestore=(_call.cohab&&typeof CohabVoice!=='undefined'&&CohabVoice.hideSession)?CohabVoice.hideSession(c,sess):null;
     cf+=roleSongPrompt(c,_luc&&msgToText(_luc),'call',_roleSongPlan);
+//@@ web
+    const _callQuery=(sysNote||'')+'\n'+hist.slice(-6).map(x=>x.content||'').join('\n'),_callMemory=selectRelevantMemory(c,_callQuery,5),sys=((_call.cohab&&typeof CohabVoice!=='undefined')?CohabVoice.system(c,_callQuery)+cf:buildSystem(c,{natural:wechatNaturalOn(),query:_callQuery,promptChannel:video?'video':'voice',selectiveMemory:true,memoryItems:_callMemory.items})+memoryRetrievalPrompt(c,_callMemory)+cf)+(!_videoVision&&!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion&&!_call.cohab?window.wxLoginSignal?.prompt(c,true)||'':'');
+//@@ private
     const _callQuery=(sysNote||'')+'\n'+hist.slice(-6).map(x=>x.content||'').join('\n'),_callMemory=selectRelevantMemory(c,_callQuery,5),sys=((_call.cohab&&typeof CohabVoice!=='undefined')?CohabVoice.system(c,_callQuery)+cf:buildSystem(c,{natural:wechatNaturalOn(),query:_callQuery,selectiveMemory:true,memoryItems:_callMemory.items})+memoryRetrievalPrompt(c,_callMemory)+cf)+(!_videoVision&&!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion&&!_call.cohab?window.wxLoginSignal?.prompt(c,true)||'':'');
+//@@ end
     const _wxCallScope=window.WxRoleConnection?.pairedHere(c.id)?WxRoleConnection.scope():null;
     const _md=Object.assign({diagnosticRoleId:c.id,diagnosticChannel:'call',callDiagnosticTurn:_callDiag,roleReplyLanguageGuard:true,...(_call&&_call.cohab&&typeof cohabVoiceModelOpt==='function'?cohabVoiceModelOpt(c):{routeIndex:roleChatRouteIndex(c),aux:c.model==='aux'}),complete:true,max:callReplyBudget(c),unfilteredOutput:_rawOutput},_callOpts),_videoVisionTurn=sysNote||('[视频通话当前画面]\n'+_videoVisionScene);let _activeCallMd=_md;const _callChat=(messages,routeMd)=>{const rows=messages.slice();if(_videoVisionAutomatic){const last=rows[rows.length-1];if(last&&last.role==='user')rows[rows.length-1]={role:'user',content:String(last.content||'')+'\n\n'+_videoVisionTurn};else rows.push({role:'user',content:_videoVisionTurn});}return Promise.resolve(callChatWithRetry(rows,routeMd||_activeCallMd,c)).then(t=>typeof t==='string'&&typeof roleStripReasoningBlocks==='function'?roleStripReasoningBlocks(t):t);};/* REASONING_TAGS_V2：通话（语音、视频）模型回的思考块不当台词 */
     const _ordinaryCallContinuity=!_videoVision&&!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion?roleReplyContinuityPin(c,Date.now(),_call.cohab?{channel:'cohab'}:undefined):'';
@@ -614,6 +629,14 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     content=roleSongAttachPlan(content,c.id,_roleSongPlan);
     let _callSongQuery='';content=content.replace(/\[唱歌\|([^\]\n]+)\]/g,(tag,q)=>{if(!_callSongQuery)_callSongQuery=q.trim();return '';});
     if(!_rawOutput&&_lang==='zh')content=refreshDirectClockReply(content,_luc&&msgToText(_luc),Date.now());/* CALL_DESKPET_TAG_V1：通话里也认桌宠指令，不再把 [桌宠|开心] 当台词显示 */content=typeof deskPetConsume==='function'?deskPetConsume(content,c):content;content=callStripForeignActions(content);if(!_roleSongIntroUnavailable&&!_rawOutput&&video&&!_call.cohab)content=ensureVideoCallAction(content,_callCueTag);if(_videoVision)callVideoVisionStatus('');if(screenShareReason)setTimeout(()=>callScreenShareRequest(screenShareReason),260);
+//@@ web
+    const voiceCues=new Map();let standaloneCue='';
+    if(typeof roleVoiceEnvelope==='function')content=roleVoiceEnvelope(content,'call',(cue,line)=>{
+      if(!line){standaloneCue=cue;return;}
+      if(!voiceCues.has(line))voiceCues.set(line,[]);
+      voiceCues.get(line).push(cue);
+    });
+//@@ end
     const wantHang=/\[挂断\]/.test(content);const pieces=[],_actCarry=[];const _vlang=ttsContentLang(c);
     (_rawOutput?modelUnfilteredLines(content):splitBubbles(content)).forEach(l=>{if(!_rawOutput)l=normTag(l);if(/^\[挂断\]$/.test(l))return;let mm=l.match(/^\[内心\|([^\]]*)\]$/);if(mm){if(setNaturalInnerThought(c,mm[1]))save();return;}mm=l.match(/^\[心情\|([^\]]*)\]$/);if(mm){if(!wechatNaturalOn())c.mood=moodInnerMonologue(c,honestMoodText(c,mm[1]));return;}const mvm=l.match(/^\[心情值\|([+\-]?\d{1,3})\]$/);if(mvm){adjMood(_call.id,parseInt(mvm[1],10)||0);return;}if(!_rawOutput&&LEAKRE.test(l))return;l=_rawOutput?modelUnfilteredThoughtTags(l,c):stripCallControlTags(l,c,_call.id,video);if(!l)return;
       if(_rawOutput){pieces.push(l);return;}
@@ -631,7 +654,11 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     if(_callStateStale()){_call.sub=null;updateCallSub();return;}const units=callResponseUnits(pieces,_vlang,_rawOutput);/* 角色在通话里写的中文小提示（[轻笑][叹气][温柔]…）：字幕和通话记录里不显示，交给语音去真的笑、真的叹气 */if(typeof NorthVoiceExpressive!=='undefined'){const _pend=[];for(let _i=0;_i<units.length;_i++){/* 视频通话：动作描写照常显示，里面的笑、叹气交给下一句说的话 */if(video&&callIsActionLine(units[_i].orig)){if(NorthVoiceExpressive.actionCues)_pend.push(...NorthVoiceExpressive.actionCues(units[_i].orig));units[_i].cues=[];continue;}const _vx=NorthVoiceExpressive.split(units[_i].orig,true),_names=_vx?(_vx.perf.match(/\[([^\]]+)\]/g)||[]).map(x=>x.slice(1,-1)):[];if(_vx&&!_vx.text){_pend.push(..._names);units.splice(_i--,1);continue;}if(_vx)units[_i].orig=_vx.text;units[_i].cues=_pend.splice(0).concat(_names);}}/* 内嵌翻译会拆出；同一句只认第一条翻译，多余、重复或失去原文的翻译行直接丢掉。 *//* 通话台词和翻译里不留任何语气/方位标签（原样输出模式也一样）；旧通话记录里残留的也顺手清掉，免得角色照着历史继续写 */if(typeof NorthVoiceExpressive!=='undefined'&&NorthVoiceExpressive.stripTags){units.forEach(u=>{u.orig=NorthVoiceExpressive.stripTags(u.orig);if(u.trans)u.trans=NorthVoiceExpressive.stripTags(u.trans);});let _old=false;msgs(c.id).forEach(m=>{if(m&&m._call&&typeof m.content==='string'&&/[\[【]/.test(m.content)&&NorthVoiceExpressive.stripTags(m.content)!==m.content){m.content=NorthVoiceExpressive.stripTags(m.content);if(m._callTrans)m._callTrans=NorthVoiceExpressive.stripTags(m._callTrans);_old=true;}});if(_old)save();}
 //@@ end
     /* COHAB_VOICE_ASK_V1 共同生活语音：用户这一轮说的话（让TA笑一下…）和语音条一样交给语音，只给这一轮第一句会出声的话 */const _cohabAsk=_call.cohab&&_luc&&_luc._cs===sess?String(_luc.content||''):'';let _cohabAskUsed=false;
+//@@ web
+    let _prevP='',_prefetchP='',_prefetchInterjectionUsed=false;const _speechRows=units.map(u=>{const duplicate=!_rawOutput&&u.orig===_prefetchP;_prefetchP=u.orig;const isAction=video&&callIsActionLine(u.orig),spoken=(duplicate||isAction)?'':(_rawOutput&&(!_vlang||_vlang==='zh'))?u.orig:pickSpoken(u.orig,_vlang),cues=(u.cues||[]).slice(0,2),sound=cues.find(x=>/^(轻笑|笑|叹气|叹|哽咽|哭腔)$/.test(x)),interjection=!!(spoken&&(sound||!_prefetchInterjectionUsed));if(spoken&&!sound)_prefetchInterjectionUsed=true;const diag=_callDiag&&_call.replyVoice&&!c.muted&&spoken?callDiagAudio(_callDiag):null;return{isAction,spoken,diag,cue:spoken&&cues.length?(sound||cues[0]):(_requestedVoiceCue||(voiceCues.get(u.orig)||[]).shift()||standaloneCue||_turnVoiceCue),interjection,perf:spoken&&cues.length?cues.map(x=>'['+x+']').join('')+spoken:'',inlineSound:!!(spoken&&sound),ask:spoken&&_cohabAsk&&!_cohabAskUsed?(_cohabAskUsed=true,_cohabAsk):''};});
+//@@ private
     let _prevP='',_prefetchP='',_prefetchInterjectionUsed=false;const _speechRows=units.map(u=>{const duplicate=!_rawOutput&&u.orig===_prefetchP;_prefetchP=u.orig;const isAction=video&&callIsActionLine(u.orig),spoken=(duplicate||isAction)?'':(_rawOutput&&(!_vlang||_vlang==='zh'))?u.orig:pickSpoken(u.orig,_vlang),cues=(u.cues||[]).slice(0,2),sound=cues.find(x=>/^(轻笑|笑|叹气|叹|哽咽|哭腔)$/.test(x)),interjection=!!(spoken&&(sound||!_prefetchInterjectionUsed));if(spoken&&!sound)_prefetchInterjectionUsed=true;const diag=_callDiag&&_call.replyVoice&&!c.muted&&spoken?callDiagAudio(_callDiag):null;return{isAction,spoken,diag,cue:spoken&&cues.length?(sound||cues[0]):_turnVoiceCue,interjection,perf:spoken&&cues.length?cues.map(x=>'['+x+']').join('')+spoken:'',inlineSound:!!(spoken&&sound),ask:spoken&&_cohabAsk&&!_cohabAskUsed?(_cohabAskUsed=true,_cohabAsk):''};});
+//@@ end
     const speechLive=()=>!!(_call&&_call.session===sess&&_call.state==='active'&&_call.replyVoice&&!c.muted&&!_callStateStale()&&(!_call.accountId||_call.accountId===actId()));
     if(speechLive()&&ttsApiOn(c)&&ttsProviderKind(ttsCfg(c))==='fishmcp'&&typeof AbortController==='function'){
       fishQueue=callFishQueue(_speechRows,c,speechLive,!voiceProgressiveOn());

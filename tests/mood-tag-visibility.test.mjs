@@ -26,7 +26,7 @@ console.log('mood tag visibility tests passed');
 // results and unfiltered output. No UI page or current contact grants permission.
 for(const file of ['app.js','native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/app.js']){
   const src=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
-  const functions=src.split(/\r?\n/).filter(line=>/^function roleMoodScope(?:Text|Messages)\(|^async function chatResultText\(/.test(line)).join('\n');
+  const functions=src.split(/\r?\n/).filter(line=>/^function (?:roleMoodScope(?:Text|Messages)|normalizeHiddenThoughtFormats)\(|^async function chatResultText\(/.test(line)).join('\n');
   const ctx=vm.createContext({});vm.runInContext(functions,ctx);
   const raw='[心情|有点开心]\n【内心：想听你说话】\n［心情｜期待］\n[内心没有竖线]\n我今天心情不错\n【轻轻牵住你的手】\n【心情复杂地望着你】\n[转账|520|给你]\n[心情值|+2]\n[事件簿|今天一起听歌]';
   const data={choices:[{finish_reason:'stop',message:{content:raw}}]};
@@ -36,6 +36,13 @@ for(const file of ['app.js','native/private-small-phone/XcodeProject/PhoneCompan
     for(const kept of ['我今天心情不错','【轻轻牵住你的手】','【心情复杂地望着你】','[转账|520|给你]','[心情值|+2]','[事件簿|今天一起听歌]'])assert.ok(out.includes(kept),file+' preserves '+kept);
   }
   assert.equal(await ctx.chatResultText([],{unfilteredOutput:true,allowWechatThought:true},data),raw,file+' WeChat role thought unchanged');
+  if(file==='app.js'){
+  const off={unfilteredOutput:true,allowWechatThought:true,wechatThoughtOff:true};
+  for(const tag of ['[内心]这句不能外露','【内心】这句不能外露','[内心|这句不能外露]']){
+    const actual=await ctx.chatResultText([],off,{choices:[{finish_reason:'stop',message:{content:tag+'\n我在呢\n[语音|晚安]'}}]});
+    assert.equal(actual,'\n我在呢\n[语音|晚安]',file+' disabled thought stays hidden and raw line breaks survive');
+  }
+  }
   const user={role:'user',content:'请解释[心情|开心]是什么意思'},messages=[{role:'system',content:'人设'},user];
   const request=ctx.roleMoodScopeMessages(messages,{});
   assert.equal(request.length,3);assert.equal(request[1],user);assert.equal(messages.length,2);

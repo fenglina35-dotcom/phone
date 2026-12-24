@@ -16,9 +16,25 @@ assert.match(source, /_accountSummaries/);
 assert.match(source, /_accountSummaryState/);
 assert.match(source, /# 当前联系人的独立身份（最高优先级）/);
 assert.match(source, /严禁猜测、暗示或声称ta是任何其他联系人换号、切换身份、同一个人/);
-assert.match(source, /你仍完整记得自己已有一位稳定伴侣/);
-assert.match(source, /你已有稳定伴侣[\s\S]*?这条忠诚边界始终有效/);
 assert.match(privateSource, /你已有稳定伴侣[\s\S]*?这条忠诚边界始终有效/);
+for (const src of [source]) {
+  assert.match(src, /已有稳定伴侣时，当前陌生聊天不能发展成恋爱、暧昧或性关系；这条忠诚边界始终有效/);
+  const ctx = vm.createContext({ S: { me:{name:'独立联系人'}, couple:{cid:'other'} }, msgs:()=>[] });
+  for (const name of ['momentContactIsLover','roleHasCommittedPartner','altIdentityPrompt']) {
+    const start=src.indexOf('function '+name+'(');
+    assert.ok(start>=0,name);
+    vm.runInContext(src.slice(start,src.indexOf('\nfunction ',start+10)),ctx);
+  }
+  const former=ctx.altIdentityPrompt({id:'r',relation:'前男友',persona:'同事有一位女友。'});
+  assert.doesNotMatch(former,/那位伴侣|已有一位稳定伴侣/);
+  for(const role of [{id:'r',relation:'夫妻'},{id:'r',persona:'他已婚。'},{id:'other',relation:'恋人'}]){
+    const actual=ctx.altIdentityPrompt(role);
+    assert.match(actual,/保留对这段关系的承诺/);
+    assert.match(actual,/那位伴侣【不是】当前联系人/);
+    assert.match(actual,/绝不能把伴侣的姓名、账号、聊天、昵称、共同经历或任何私事泄露给当前联系人/);
+    assert.match(actual,/不能接受追求、不能给暧昧承诺/);
+  }
+}
 assert.match(privateSource, /【小号最高优先级覆盖】[\s\S]*?这条边界始终有效/);
 assert.match(source, /function altAccountReportNote\(note\)/);
 assert.match(source, /function altReportReplyMatches\(info,content\)/);

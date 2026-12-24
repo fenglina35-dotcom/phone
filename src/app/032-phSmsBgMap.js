@@ -209,6 +209,12 @@ function phSmsVoiceLine(m){const t=String((m&&m.text)||'');
 function phSmsLineText(m){return m&&m.voice?phSmsVoiceLine(m):(m&&m.img?phSmsImgLine(m):(m&&m.text)||'');}
 function phReceiveSms(num,text,c,sk){if(phState().blocked[phNorm(num)])return;num=phDigits(num);sk=sk||num;
   /* 只有真角色那条线认语音标签：陌生号那边压根没拿到这个用法 */
+//@@ web
+  if(typeof roleVoiceEnvelope==='function'){
+    const rows=modelUnfilteredLines(roleVoiceEnvelope(text,'chat'));
+    text=c&&rows.length===1?rows[0]:roleVoiceEnvelope(text,'text');
+  }
+//@@ end
   const vt=c&&typeof parseVoiceTagLine==='function'?parseVoiceTagLine(phCleanSmsText(text)):null;
   const tag=vt?null:phFxParseTags(phCleanSmsText(text));
   if(!vt){text=tag.text.slice(0,240);if(!text)return;}

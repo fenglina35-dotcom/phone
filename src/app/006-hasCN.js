@@ -256,7 +256,7 @@ async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdateP
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
 //@@ web
-  const url='sw.js?v=1987&r=v1987-owner-todo-report-1';
+  const url='sw.js?v=1988&r=v1988-owner-todo-report-1';
 //@@ private
   const url='sw.js?v=1419&r=v1419-private-pf-role-1';
 //@@ end
@@ -410,7 +410,11 @@ async function sttTranscribe(blob,opt){const j=await sttRequest(blob,opt);return
 function sttTimedRows(j,offset){offset=Number.isFinite(+offset)?+offset:0;const rows=Array.isArray(j&&j.segments)?j.segments:Array.isArray(j&&j.chunks)?j.chunks:[];return rows.map(x=>{const ts=x.timestamp||x.timestamps||[],start=Number(x.start!=null?x.start:ts[0]),end=Number(x.end!=null?x.end:ts[1]),text=String(x.text||'').replace(/\s+/g,' ').trim();return {start:start+offset,end:end+offset,text,source:'extract'};}).filter(x=>Number.isFinite(x.start)&&Number.isFinite(x.end)&&x.end>x.start&&x.text);}
 async function sttTranscribeTimed(blob,name){const j=await sttRequest(blob,{name,timestamps:true}),rows=Array.isArray(j.segments)?j.segments:Array.isArray(j.chunks)?j.chunks:[];return rows.map(x=>{const ts=x.timestamp||x.timestamps||[],start=Number(x.start!=null?x.start:ts[0]),end=Number(x.end!=null?x.end:ts[1]),text=String(x.text||'').replace(/\s+/g,' ').trim();return {start,end,text,source:'extract'};}).filter(x=>Number.isFinite(x.start)&&Number.isFinite(x.end)&&x.end>x.start&&x.text);}
 function fmtDur(ms){const m=Math.round(ms/60000);if(m<60)return m+'分钟';const h=Math.round(m/60);if(h<24)return h+'小时';return Math.round(h/24)+'天';}
+//@@ web
+function personaPin(c){const relationPin=isMain()?(meIsAdult()?typeof promptCompact==='function'&&promptCompact('relation')?'关系以人设为主，未明确时沿用本轮关系提示。尊重意愿与边界，不确定便确认，明确拒绝就停止。':'以人设明确的双方关系为准，未写明时参考本轮关系提示和实际经历。关系不授予额外操作权限。成年不代表同意；不确定先确认，拒绝或不适立即停止。':''):'当前联系人是独立身份，只按ta的身份设定和这个聊天框的记录判断关系；绝对不要猜测ta是别人的另一个账号，也不要带入你和其他联系人的关系或回忆。';return '【保持角色】你是「'+(c.name)+'」本人，请继续完全以ta的身份、性格、口吻回应'+S.me.name+'。绝不要跳出角色、绝不要说自己是AI/人工智能/助手/语言模型，不要说教、不要无故拒绝、不要解释规则，自然沉浸地接着聊。'+relationPin;}
+//@@ private
 function personaPin(c){const relationPin=isMain()?(meIsAdult()?'你们是已确认成年、自愿的亲密关系；亲密氛围里的害羞、口头抗拒和规矩感不要误判成现实强迫，若需要收住就用你的口吻自然放慢、确认、留白或安抚。':''):'当前联系人是独立身份，只按ta的身份设定和这个聊天框的记录判断关系；绝对不要猜测ta是别人的另一个账号，也不要带入你和其他联系人的关系或回忆。';return '【保持角色】你是「'+(c.name)+'」本人，请继续完全以ta的身份、性格、口吻回应'+S.me.name+'。绝不要跳出角色、绝不要说自己是AI/人工智能/助手/语言模型，不要说教、不要无故拒绝、不要解释规则，自然沉浸地接着聊。'+relationPin;}
+//@@ end
 /* 微信文字自动翻译只看角色可见文字。网址、邮箱和很短的英文口头词不触发，
    其余常见外文书写系统统一交给当前聊天路线翻成简体中文。 */
 function roleTextLanguageStats(text){const s=String(text||'').replace(/https?:\/\/\S+|www\.\S+|\b[\w.+-]+@[\w.-]+\.\w+\b/gi,' '),count=re=>(s.match(re)||[]).length;return{han:count(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g),latin:count(/[A-Za-z\u00c0-\u024f]/g),kana:count(/[\u3040-\u30ff\u31f0-\u31ff]/g),hangul:count(/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/g),other:count(/[\u0370-\u052f\u0530-\u058f\u0590-\u08ff\u0900-\u0fff\u1000-\u109f\u10a0-\u10ff\u1200-\u18af\u1e00-\u1eff\u2c00-\u2dff\ua000-\ua4cf\ua500-\ua7ff]/g)};}
@@ -518,14 +522,25 @@ function cohabClockText(t){t=t||Date.now();return ymdFull(t)+' '+weekdayCN(t)+' 
 function cohabTimeContext(d){if(!S.settings.timeAware)return'\n时间感知已关闭：不知道共同生活开始时间、状态持续时长或最近到家时间。';const now=Date.now(),bits=['当前准确时间：'+cohabClockText(now)];if(d&&d.startedAt)bits.push('共同生活开始于：'+fmtDT(d.startedAt)+'，已经持续约'+fmtDur(Math.max(0,now-d.startedAt)));if(d&&d.phaseAt)bits.push('当前“'+cohabStatusLabel(d)+'”状态从：'+fmtDT(d.phaseAt)+'开始，已经约'+fmtDur(Math.max(0,now-d.phaseAt)));if(d&&d.returnedAt&&d.phase==='home')bits.push('最近一次真正回到家：'+fmtDT(d.returnedAt)+'，距现在约'+fmtDur(Math.max(0,now-d.returnedAt)));return'\n'+bits.join('\n');}
 function cohabRecentContext(d,c,limit){/* SYNC_ROUNDS_V1：按「线上线下互相同步」轮数带，最多 30000 字，从最新往前装 */let rows=(d&&d.msgs||[]).filter(m=>m&&m.who!=='日期'&&String(m.text||'').trim());rows=rows.slice(-Math.max(1,typeof syncSceneRowCount==='function'?syncSceneRowCount(d,syncRoundsLimit()):(+limit||10)));{let used=0,from=rows.length;for(let i=rows.length-1;i>=0;i--){used+=Math.min(320,String(rows[i].text||'').length)+20;if(used>30000&&from<rows.length)break;from=i;}rows=rows.slice(from);}if(!rows.length)return'';return'\n\n# 最近共同生活现场（隐藏背景，不复制成微信消息）\n'+rows.map((m,i)=>(i+1)+'. ['+(m.who==='me'?S.me.name:m.who==='旁白'?'现场旁白':(c.remark||c.name))+'] '+String(m.text||'').replace(/\s+/g,' ').trim().slice(0,320)).join('\n')+'\n这些内容只让你记得刚才共同生活里真实发生过什么；不要在微信里照抄旁白、伪装成刚刚发出的消息或继续面对面动作。';}
 function cohabWechatPrompt(c,d){
+//@@ web
+  const inCall=arguments[2]==='voice'||arguments[2]==='video';
+//@@ end
   if(!c||!d)return'';
   const memory=cohabMemoryPrompt(d,(msgs(c.id)||[]).slice(-cohabContextLimit(d)).map(msgToText).join('\n')),travel=cohabTripContext(c,d);
+//@@ web
+  return roleSchedulePrompt(c)+'\n\n# 共同生活实时状态（仅校准当前地点与状态，不受单次约会同步开关影响）\n只要“共同生活”开启且未暂停，你和'+S.me.name+'现在就是持续共同生活/同居状态；无论旧设定、旧总结或旧聊天曾写异地、分居、上次见面、买票、落地，那些都已经低于当前实时状态，不能拿来否定同居。当前状态是【'+cohabStatusLabel(d)+'】。'+(typeof companionRealAwayFact==='function'?companionRealAwayFact(c):'')+cohabPhaseFact(d)+cohabTimeContext(d)+'\n【关系与时间铁律】共同生活和微信永远共用同一条最新时间线：最近发生的共同生活现场、线下约会、微信消息都按真实先后承接。现在若是“在家/一起外出”，你们就是面对面在一起，不许说“最近一次见面是某天”“还在异国恋/分居”“等你落地/改签机票”等与当前同居冲突的话；若你单独上班/外出/回家路上，也只是同居中的短暂分开，不是恢复异地或分居。\n共同生活与微信使用同一个角色和同一条关系连续性，但两边的可见记录与格式仍然分开。'+(inCall?'当前正在通话，最近现场仅供承接进度，按本轮通话格式回应。':'从共同生活转到微信时，先承接面对面最后完整一轮再回当前微信；不得回到更早的微信进度。共同生活页面里的动作与对白不会复制到微信，微信消息也不会冒充面对面台词；下面只以隐藏背景提供最近现场。请保持普通微信文字格式。')+cohabRecentContext(d,c,cohabContextLimit(d))+memory+
+//@@ private
   return roleSchedulePrompt(c)+'\n\n# 共同生活实时状态（实时真相，优先级最高；不受单次约会同步开关影响）\n只要“共同生活”开启且未暂停，你和'+S.me.name+'现在就是持续共同生活/同居状态；无论旧设定、旧总结或旧聊天曾写异地、分居、上次见面、买票、落地，那些都已经低于当前实时状态，不能拿来否定同居。当前状态是【'+cohabStatusLabel(d)+'】。'+(typeof companionRealAwayFact==='function'?companionRealAwayFact(c):'')+cohabPhaseFact(d)+cohabTimeContext(d)+'\n【关系与时间铁律】共同生活和微信永远共用同一条最新时间线：最近发生的共同生活现场、线下约会、微信消息都按真实先后承接。现在若是“在家/一起外出”，你们就是面对面在一起，不许说“最近一次见面是某天”“还在异国恋/分居”“等你落地/改签机票”等与当前同居冲突的话；若你单独上班/外出/回家路上，也只是同居中的短暂分开，不是恢复异地或分居。\n共同生活与微信使用同一个角色和同一条关系连续性，但两边的可见记录与格式仍然分开。从共同生活转到微信时，先承接面对面最后完整一轮再回当前微信；不得回到更早的微信进度。共同生活页面里的动作与对白不会复制到微信，微信消息也不会冒充面对面台词；下面只以隐藏背景提供最近现场。请保持普通微信文字格式。'+cohabRecentContext(d,c,cohabContextLimit(d))+memory+
+//@@ end
   '\n- 出门、上班、开始回家以及真正到家都由你按自己的人设、职业、作息和此刻决定，不要等系统替你决定，也不要为了测试频繁切换。'+
   '\n- 你单独离开共同生活现场时才使用：[共同生活状态|外出|2至8字状态]。双方一起离开时必须改用：[共同生活状态|一起外出|准确地点]；一起外出仍是面对面共同生活，绝不能误写成你单独外出或要求切回微信。双方一起回家时使用：[共同生活状态|一起回家|玄关]。'+
   '\n- 在共同生活现场真正移动到卧室、书房、客厅、厨房、阳台或其他地点后，另起一行附加：[共同生活位置|准确地点]。只是询问、建议、想象、否定或尚未行动时不要更新位置。标签不会显示给'+S.me.name+'。'+
   '\n- 你单独行动时仍可使用：[共同生活状态|上班|预计多少分钟后下班|状态]、[共同生活状态|回家路上|预计多少分钟到家|状态]、[共同生活状态|到家|在玄关]。'+
+//@@ web
+  '\n- “准备回去、快到了、在路上”只能切到回家路上；只有你确实已经抵达、说“我到家了/进门了”时才能切到到家；只说“开门”仍表示在门外。切换聊天界面不代表移动。已在家不重复到家；只有从外面实际回到家才更新到家状态。'+
+//@@ private
   '\n- “准备回去、快到了、在路上”只能切到回家路上；只有你确实已经抵达、说“我到家了/进门了”时才能切到到家；只说“开门”仍表示在门外。你若想从微信回到面对面共同生活，必须先用“到家”标签更新状态；到家后程序会在共同生活中生成真正的进门承接。'+
+//@@ end
   roleLeaveActionPrompt()+ '\n- 决定长期调整日常作息时使用：[共同生活作息|上午上班HH:MM|上午下班HH:MM|下午上班HH:MM|下午下班HH:MM]。这些标签不会显示，但会真实更新作息表；未真正决定时不要输出，不能只在嘴上说改了却不附标签。'+
   '\n- 你可以自己选择挂什么简短状态，但不要写系统、按钮或规则说明。'+travel;
 }

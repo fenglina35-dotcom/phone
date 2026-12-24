@@ -21,7 +21,8 @@ const BUILDS = [['web', read(WEB)], ['private', read(PRIVATE)]];
 
 test('关掉共同生活之后，一起生活过的记忆仍然进提示词', () => {
   for (const [label, src] of BUILDS) {
-    assert.match(src, /if\(_cohabLive\)s\+=cohabWechatPrompt\(c,_cohabLive\);else s\+=cohabMemoryAfterPrompt\(c\);/, `${label}: 关闭分支要接上记忆`);
+    if(label==='private')assert.match(src, /if\(_cohabLive\)s\+=cohabWechatPrompt\(c,_cohabLive\);else s\+=cohabMemoryAfterPrompt\(c\);/, `${label}: 关闭分支要接上记忆`);
+    else assert.match(src, /if\(_cohabLive\)s\+=cohabWechatPrompt\(c,_cohabLive,channel\);else s\+=cohabMemoryAfterPrompt\(c\);/, `${label}: 关闭分支要接上记忆`);
     const ctx = {
       String, Object, Array, Math, Number,
       S: { cohabitation: { homes: { r1: { summaries: [{ text: '一起煮了面', imp: 4 }], settings: {} } } } },

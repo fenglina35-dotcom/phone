@@ -624,6 +624,9 @@ function renderSettings(){if(_setCategory==='code')return codeModelSettingsHTML(
     <div id="setpage2" style="display:${_setTab===2?'block':'none'}">
     ${quickJumpBar([['偏好',"settingsJump(2,'set_prefs')"],['外观',"settingsJump(2,'set_look')"],['表情/语音',"settingsJump(2,'set_media')"]])}
     <div class="section" id="set_prefs">
+//@@ web
+      ${typeof promptPreferenceBody==='function'?'<details id="promptPreferences" style="padding:0 14px">'+promptPreferenceBody()+'</details>':''}
+//@@ end
       ${typeof messageBeijingTimeSettingHTML==='function'?messageBeijingTimeSettingHTML():''}
       <div class="it"><span>带几个回合（2–100，最高100回合）<br><small style="color:#888">你发1条+角色随后回复的全部气泡=1回合；整通语音/视频算1回合；记得越多越久，但会更慢、更费输入额度</small></span><input id="s_hist" type="number" min="2" max="100" value="${S.settings.hist}" style="width:70px;text-align:right;border:1px solid #38383a;border-radius:8px;padding:5px;background:#2c2c2e;color:#eee"></div>
       <div class="it"><span>通话自动出声<br><small style="color:#888">通话时ta的话自动念出来；聊天里的语音条改成点一下才播</small></span><span class="sw ${S.settings.voiceAuto?'on':''}" onclick="S.settings.voiceAuto=!S.settings.voiceAuto;save();render()"></span></div>

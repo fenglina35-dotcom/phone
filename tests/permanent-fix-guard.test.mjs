@@ -87,6 +87,17 @@ const count = (source, marker) => source.split(marker).length - 1;
 // 'web' entry is later synced into the private bundle, move it to 'both' in the
 // same commit that syncs it.
 const PERMANENT_FIXES = [
+  {release:"web v1988",scope:"web",least:1,name:"共同生活默认使用详细分行说明",marker:"HOME_EXPRESSION_DETAILED_DEFAULT"},
+  {release:"web v1988",scope:"web",least:1,name:"提示词按项恢复原版",marker:"PROMPT_MODULE_ROLLBACK_V1"},
+  {release:"web v1988",scope:"web",least:1,name:"聊天固定说明分项精简",marker:"PROMPT_COMPACT_V2"},
+  {release:"web v1988",scope:"web",least:1,name:"按场景精简时间、记忆和日程说明",marker:"PROMPT_FIXED_TEXT_V3"},
+  {release:"web v1988",scope:"web",least:1,name:"人设关系、记忆和共同生活按场景处理",marker:"ROLE_CONTEXT_FOCUS_V1"},
+  {release:"web v1988",scope:"web",least:1,name:"微信内心跟随顶部心情开关",marker:"WECHAT_THOUGHT_SWITCH_V1"},
+  {release:"web v1988",scope:"web",least:1,name:"共同生活每轮要求旁白，台词可选",marker:"每轮至少一段【第三人称旁白】，可只写旁白"},
+  {release:"web v1988",scope:"web",least:1,name:"切换场景延续当前生活进度",marker:"换场景不等于换话题"},
+  {release:"web v1988",scope:"web",least:1,name:"任务权限不能改写角色关系",marker:"当前没有获得任务权限，不能据此判断双方关系"},
+  {release:"web v1988",scope:"web",least:1,name:"人设优先，按当前角色补充绑定或婚姻提示",marker:"ROLE_RELATION_HINT_V1"},
+  {release:"web v1988",scope:"web",least:1,name:"原样输出区分通话台词与微信语音条",marker:"RAW_VOICE_ENVELOPE_V1"},
   {release:"web v1987",scope:"both",least:1,file:"cohab-theater.js",name:"剧场每位成员独立路线和模型",marker:"THEATER_CAST_ROUTES_V1"},
   {release:"web v1987",scope:"both",least:1,name:"共同生活查看无结果后继续本轮",marker:"COHAB_INSPECTION_CONTINUE_V1"},
   {release:"web v1984",scope:"web",least:1,file:"小手机.html",name:"开屏自动更新",marker:"WEB_BOOT_UPDATE_V1"},

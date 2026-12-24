@@ -32,7 +32,7 @@ function harness(){
     document:{getElementById:id=>inputs[id]||null,createElement:()=>({}),head:{appendChild:noop}},
     cohabRepairRows:rows=>rows||[],cohabData:baseData,cohabPushMessage:basePush,cohabSystem:()=>'',cohabCurrentTurnPrompt:()=>'',
     cohabReplyCore:async()=>({items:[{id:'host-reply',who:'ta',source:'ta',text:'主角先认真回答这一句话'}],inspection:'',trips:[],travelErrors:[]}),
-    offAI:async()=>{hostCalls.push({before:home.msgs.map(x=>x.who),system:context.cohabSystem(host,home,'')});if(context.emitHost!==false)context.cohabPushMessage(home,{id:`host-${serial+1}`,who:'ta',source:'ta',text:'主角先认真回答这一句话',time:Date.now()});},offSay:noop,offReply:noop,renderCohab:()=>'<div class="offstage"><div class="cohab-meta"></div></div>',offlineMsgContent:m=>m.text,
+    offAI:async()=>{hostCalls.push({before:home.msgs.map(x=>x.who),system:context.cohabSystem(host,home,'')});if(context.emitHost!==false)context.cohabPushMessage(home,{id:`host-${serial+1}`,who:context.silentHost?'旁白':'ta',source:'ta',text:context.silentHost?'他点了点头。':'主角先认真回答这一句话',time:Date.now()});},offSay:noop,offReply:noop,renderCohab:()=>'<div class="offstage"><div class="cohab-meta"></div></div>',offlineMsgContent:m=>m.text,
     offlineSceneTimelineRows:()=>[],roleInteractionRows:()=>[],roleReplyGapFact:()=>null,roleReplyTimelinePin:()=>'',roleReplyContinuityPin:()=>'',
     roleReplyCrossChannelHandoffPrompt:()=>'',roleServerPushRecentContext:()=>'',roleDiaryRecentFacts:()=>'',
     getC:id=>id==='host'?host:id==='guest'?guest:id==='guest2-contact'?guest2:null,uid:()=>`id${++serial}`,save:noop,saveNowAsync:async()=>true,
@@ -114,6 +114,16 @@ test('active guest exit writes one attributed summary and one genuine WeChat fol
   await context.cohabTheaterRetrySummaries('host');
   assert.equal(guest.summaries.length,1);
   assert.equal(wechat.guest.length,1);
+});
+
+test('a silent host still allows a guest to speak without rewriting the host',async()=>{
+  const {context,home}=harness();
+  context.cohabTheaterSave('host');
+  await context.cohabTheaterToggle('host');
+  context.silentHost=true;
+  home.theater.addressTo='host';
+  await context.offAI();
+  assert.deepEqual(Array.from(home.msgs,x=>[x.who,x.text]),[['旁白','他点了点头。'],['guest','配角简短回答']]);
 });
 
 test('selected addressee controls queue order and support remains shorter than host',async()=>{
