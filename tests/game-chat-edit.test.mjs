@@ -155,7 +155,7 @@ test('五子棋：四个方向包含最后一手，长连只亮五颗，边界�
 });
 test('五子棋：角色自行选点，非法坐标等待重试，过时回复作废',async()=>{
  const moves=[],req=[],callbacks=[];
- const g=vm.createContext({getC:()=>({persona:'角色人设'}),actId:()=>'a',cur:()=>({p:'gomoku'}),render(){},gameModelUseAux:()=>false,roleChatRouteIndex:()=>2,
+ const g=vm.createContext({AbortController,setTimeout,clearTimeout,getC:()=>({persona:'角色人设'}),actId:()=>'a',cur:()=>({p:'gomoku'}),render(){},gameModelUseAux:()=>false,roleChatRouteIndex:()=>2,
   chatAPI:(rows,opt)=>{req.push({rows,opt});return new Promise(r=>callbacks.push(r))},gomokuMove:(i,who)=>moves.push([i,who])});
  for(const n of ['gomokuPosition','gomokuParseMove','gomokuLive','gomokuThink'])vm.runInContext(functionSource(n),g);
  const game=g._gomoku={aid:'a',cid:'r',phase:'play',turn:2,round:1,board:Array(121).fill(0)};
@@ -209,7 +209,7 @@ test('五子棋：完整棋谱按实落顺序递增，保留首手和刚下坐�
  const text=g.gomokuPosition(game);
  assert.match(text,/1\.对方黑K11 2\.你白F6 3\.对方黑A1 4\.你白D5 5\.对方黑J10/);
  assert.match(text,/对方刚下：J10/);assert.ok(text.includes('11 ..........X'));
- game.phase='result';g.gomokuAgain();
+ game.phase='result';game.undoCount=2;g.gomokuAgain();assert.equal(g._gomoku.undoCount,2);
  assert.deepEqual(Array.from(g._gomoku.moves),[]);assert.match(g.gomokuPosition(g._gomoku),/你执黑[\s\S]*尚未落子/);
  const many={round:2,board:Array(121).fill(0),moves:[]};
  for(let i=0;i<119;i++){many.board[i]=i%2?1:2;many.moves.push(i);}
@@ -221,23 +221,23 @@ test('五子棋：中途确认退出也按微信事件回复，取消不发送�
  const g=vm.createContext({stack:[{p:'chat'},{p:'gomoku'}],actId:()=>'a',cur:()=>({p:'gomoku'}),getC:()=>({}),msgs:()=>[card],
   render(){},save(){},clearTimeout(){},uiConfirm:async()=>false,scheduleReply:(...args)=>sent.push(args)});
  for(const n of ['gomokuLive','gomokuScore','gomokuExit'])vm.runInContext(functionSource(n),g);
- g._gomoku={cid:'r',aid:'a',mid:'m',phase:'play',wins:[0,1,0]};
+ g._gomoku={cid:'r',aid:'a',mid:'m',phase:'play',undoCount:2,wins:[0,1,0]};
  await g.gomokuExit();assert.equal(sent.length,0);
  g.uiConfirm=async()=>true;await g.gomokuExit();await g.gomokuExit();
  assert.equal(sent.length,1);assert.equal(card.status,'finished');assert.equal(g._gomoku,null);
- assert.match(sent[0][1],/功能事件即时反应｜五子棋结束[\s\S]*你赢0局、输1局.*中途退出.*微信私聊/);
+ assert.match(sent[0][1],/功能事件即时反应｜五子棋结束[\s\S]*你赢0局、输1局.*悔棋2次.*中途退出.*微信私聊/);
 });
 
 test('五子棋：落子和结算不发送输出上限，微信原有长度和思考预算不变',async()=>{
  const calls=[];
- const g=vm.createContext({URL,document:{querySelector:()=>null},render(){},getC:()=>({persona:'棋友'}),gomokuLive:()=>true,
+ const g=vm.createContext({AbortController,setTimeout,clearTimeout,URL,document:{querySelector:()=>null},render(){},getC:()=>({persona:'棋友'}),gomokuLive:()=>true,
   roleChatRouteIndex:()=>1,gameModelUseAux:()=>false,gomokuMove(){},chatAPI:async(rows,opt)=>{calls.push(opt);return 'F6'}});
  for(const n of ['gomokuThink','gomokuPosition','gomokuParseMove','gomokuLine','gomokuScore','updateGomokuQuote','chatCompletionBody'])vm.runInContext(functionSource(n),g);
  const state={phase:'play',turn:2,round:1,moves:[],board:Array(121).fill(0),wins:[0,1,0]};
  await g.gomokuThink(state);await g.gomokuLine({...state,phase:'result',winner:1});
  assert.equal(calls.length,2);
  for(const opt of calls){
-  assert.equal(opt.routeIndex,1);assert.equal(opt.max,undefined);assert.equal(opt.timeout,undefined);
+  assert.equal(opt.routeIndex,1);assert.equal(opt.max,undefined);assert.equal(opt.timeout,opt===calls[0]?90000:undefined);
   for(const maxTokens of [2048,4096,8192]){
    const route={maxTokens,model:'fixture',base:'https://fixture.invalid'};
    const deep={...route,base:'https://api.deepseek.com/v1',model:'deepseek-flash',reasoningEnabled:true,reasoningEffort:'high'};
@@ -289,4 +289,75 @@ test('五子棋落子固定 low，明确拒绝只回退一次，换局沿用，�
  assert.equal(g.chatCompletionBody([],{gomokuResult:true},cfg,false).thinking.type,'disabled');
  assert.equal(g.chatCompletionBody([],{},alt,false).reasoning_effort,'max');
  assert.equal(cfg.reasoningEnabled,false);assert.equal(refused.size,1);
+});
+
+test('五子棋超时兜底：攻守、断点、双威胁和边界',()=>{
+ const ctx=vm.createContext({});
+ vm.runInContext(functionSource('gomokuFallback'),ctx);
+ const index=s=>(Number(s.slice(1))-1)*11+s.charCodeAt(0)-65;
+ for(const [ours,theirs,targets] of [
+  ['','','F6'],['A1','D6 E6 F6','C6 G6'],['A1 B1','D6 E6 G6','F6'],
+  ['F2 A1','F3 F4 F5 F6','F7'],['A1 J9','C3 D4 F6 G7','E5'],
+  ['H3 G4 E6 D7','A1 B1 C1 D1','F5'],['A11 B11 C11 D11','B2','E11'],
+  ['D6 E6 G6 E5 E7','A1 B1','F6'],['E6 G6 F5 F7','A2 C4 I4','F6'],
+  ['B2 K9','E6 G6 F5 F7','F6']
+ ]){
+  const b=Array(121).fill(0);
+  for(const v of ours.split(' ').filter(Boolean))b[index(v)]=2;
+  for(const v of theirs.split(' ').filter(Boolean))b[index(v)]=1;
+  const before=b.slice(),pick=ctx.gomokuFallback(b);
+  assert(targets.split(' ').map(index).includes(pick),ours+' / '+theirs+' got '+pick);
+  assert.deepEqual(b,before);
+ }
+});
+test('五子棋：九十秒总时限只落一次，过期回复、鉴权和退出不代下',async()=>{
+ let expire,resolve,options;
+ const moves=[],ctx=vm.createContext({AbortController,setTimeout(fn,ms){assert.equal(ms,90000);expire=fn;return 1},clearTimeout(){},
+  render(){},getC:()=>({}),roleChatRouteIndex:()=>0,gameModelUseAux:()=>false,gomokuLive:g=>!g.gone,
+  gomokuMove:(i,who)=>moves.push([i,who]),chatAPI:(rows,opt)=>{options=opt;return new Promise(r=>resolve=r)}});
+ for(const n of ['gomokuThink','gomokuPosition','gomokuParseMove','gomokuFallback'])vm.runInContext(functionSource(n),ctx);
+ const state=()=>({turn:2,round:1,phase:'play',moves:[0,12,1,17,2,24,3],board:[1,1,1,1,...Array(117).fill(0)]});
+ const game=state(),job=ctx.gomokuThink(game);expire();await job;
+ assert(options.gmController.signal.aborted);assert.deepEqual(moves,[[4,2]]);
+ resolve('K11');await Promise.resolve();assert.equal(moves.length,1);
+ const old=state(),later=ctx.gomokuThink(old);old.gone=true;expire();await later;assert.equal(moves.length,1);
+ for(const status of [401,429,504]){
+  ctx.chatAPI=async()=>{throw Object.assign(Error('请求失败'),{status})};
+  await ctx.gomokuThink(state());assert.equal(moves.length,status===504?2:1);
+ }
+});
+
+test('五子棋悔棋只发人设和请求，等待时不重复，获准回到本人落子前，拒绝与过期不改棋谱',async()=>{
+ const replies=[],requests=[];
+ const ctx=vm.createContext({AbortController,setTimeout,clearTimeout,render(){},gomokuLive:g=>g===ctx._gomoku,gameModelUseAux:()=>true,
+  roleChatRouteIndex:()=>2,getC:()=>({persona:'棋手原人设',memory:['禁止发送']}),gomokuThink(){},
+  chatAPI:(rows,opt)=>{requests.push({rows,opt});return new Promise(r=>replies.push(r))}});
+ for(const n of ['gomokuUndo','gomokuMove','gomokuFive'])vm.runInContext(functionSource(n),ctx);
+ const state=()=>{const b=Array(121).fill(0);b[60]=1;b[61]=2;b[62]=1;b[63]=2;
+  return ctx._gomoku={moves:[60,61,62,63],board:b,turn:1,last:63,phase:'play',wins:[0,1,2]}};
+ const g=state(),first=ctx.gomokuUndo(g);await ctx.gomokuUndo(g);ctx.gomokuMove(54,1);
+ assert.equal(requests.length,1);assert.equal(requests[0].rows.length,2);assert.equal(requests[0].rows[0].content,'棋手原人设');
+ assert.match(requests[0].rows[1].content,/悔棋/);assert.equal(requests[0].opt.routeIndex,2);assert(requests[0].opt.aux);
+ assert(!JSON.stringify(requests[0].rows).includes('禁止发送'));
+ replies.shift()('同意。');await first;
+ assert.deepEqual(g.moves,[60,61]);assert.equal(g.last,61);assert.equal(g.turn,1);assert.equal(g.board[62]+g.board[63],0);assert.deepEqual(g.wins,[0,1,2]);assert.equal(g.undoNote,'已同意');assert.equal(g.undoCount,1);
+ for(const answer of ['拒绝','我没看清']){
+  const cur=state(),p=ctx.gomokuUndo(cur);replies.shift()(answer);await p;
+  assert.equal(cur.undoNote,answer==='拒绝'?'对方已拒绝':'未收到答复');assert.equal(cur.moves.length,4);assert.equal(cur.undoCount||0,0);
+ }
+ for(const answer of ['同意','拒绝']){
+  const cur=state();cur.moves.pop();cur.board[63]=0;cur.last=62;cur.turn=2;
+  const p=ctx.gomokuUndo(cur);ctx.gomokuMove(64,2);assert.equal(cur.moves.length,3);replies.shift()(answer);await p;
+  assert.equal(cur.turn,1);assert.equal(cur.moves.length,answer==='同意'?2:4);assert.equal(cur.board[64],answer==='同意'?0:2);
+ }
+ vm.runInContext(functionSource('gomokuResign'),ctx);
+ const active=state(),pending=ctx.gomokuUndo(active);let lines=0;
+ ctx.gomokuLine=()=>lines++;active.moveController=new AbortController();
+ const controller=active.undoController;
+ ctx.gomokuResign(active);ctx.gomokuResign(active);
+ assert(controller.signal.aborted);assert.equal(lines,1);
+ replies.shift()('同意');await pending;
+ assert.equal(active.phase,'result');assert(active.resigned);assert.equal(active.winner,2);
+ assert.deepEqual(active.wins,[0,1,3]);assert.equal(active.moves.length,4);
+ const stale=state(),p=ctx.gomokuUndo(stale);state();replies.shift()('同意');await p;assert.equal(stale.moves.length,4);
 });

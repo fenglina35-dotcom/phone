@@ -522,7 +522,7 @@ const MODEL_FEATURES=[
  ['draw_guess','你画我猜','游戏','game','跟游戏大厅右上角的模型按钮','dgEnsureChineseSpeech','dgGenerateRoleDrawing','dgAskRoleGuess','dgSubmitGuess','dgRoleHint','dgGuideRole'],
  ['word_guess','你描述我猜','游戏','game','跟游戏大厅右上角的模型按钮','wgRound','wgAIGuess'],
 //@@ web
- ['gomoku','五子棋·落子与结算','游戏','game','跟游戏大厅右上角的模型按钮','gomokuLine','gomokuThink'],
+ ['gomoku','五子棋·落子、悔棋与结算','游戏','game','跟游戏大厅右上角的模型按钮','gomokuLine','gomokuThink','gomokuUndo'],
 //@@ end
  ['heart_quiz','心动测验','游戏','game','跟游戏大厅右上角的模型按钮','heartQuizGenerate','heartQuizGenerateRoleLine'],
  ['mini_drama','小剧场房间','游戏','game','跟游戏大厅右上角的模型按钮','mgrBuildDrama','mgrRoleTurn'],

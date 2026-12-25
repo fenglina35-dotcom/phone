@@ -70,7 +70,13 @@ async function chatAPI(messages,opt){opt=opt||{};const _modelFeature=typeof mode
 //@@ web
   if(_requestDiag&&(opt.gomokuMove===true||a.tempEnabled===false))_requestDiag.temperature=null;
 //@@ end
+//@@ web
+  /* MODEL_STREAM_ISOLATION_V1 */const stream=opt.stream==null?(typeof a.streaming==='boolean'?a.streaming:S.settings.chatStreaming===true):opt.stream===true;const request=async()=>{let res;try{
+    const send=(opt.gomokuMove||opt.gomokuUndo)&&opt.gmController?(url,init)=>fetch(url,Object.assign({},init,{signal:opt.gmController.signal})):fetchT;
+    res=await send(_thinkingPlan?_thinkingPlan.url:a.base.replace(/\/+$/,'')+'/chat/completions',{method:'POST',
+//@@ private
   /* MODEL_STREAM_ISOLATION_V1 */const stream=opt.stream==null?(typeof a.streaming==='boolean'?a.streaming:S.settings.chatStreaming===true):opt.stream===true;const request=async()=>{let res;try{res=await fetchT(_thinkingPlan?_thinkingPlan.url:a.base.replace(/\/+$/,'')+'/chat/completions',{method:'POST',
+//@@ end
     headers:_thinkingPlan?_thinkingPlan.headers:{'Content-Type':'application/json','Authorization':'Bearer '+a.key},
 //@@ web
     body:JSON.stringify(_thinkingPlan?_thinkingPlan.body:chatCompletionBody(messages,opt,a,stream))},Math.max(10000,Math.min(190000,+opt.timeout||190000)));}catch(cause){const e=new Error(apiCaughtCN(cause));e.transportRaw=String(cause&&cause.message||cause||'').slice(0,500);e.transportName=String(cause&&cause.transportName||cause&&cause.name||'');e.transportTimedOut=!!(cause&&cause.transportTimedOut);e.transportTimeoutMs=Number(cause&&cause.transportTimeoutMs)||Math.max(10000,Math.min(190000,+opt.timeout||190000));throw annotateChatRequestError(e,opt,fixedRoute,a,startedAt);}

@@ -286,7 +286,7 @@ async function gomokuRequest(opt,a,request){
 function gomokuAgain(){
   const g=_gomoku;
   if(!gomokuLive(g)||g.phase!=='result')return;
-  _gomoku={cid:g.cid,aid:g.aid,mid:g.mid,gmRefused:g.gmRefused,round:g.round+1,wins:g.wins.slice(),board:Array(121).fill(0),moves:[],phase:'play',turn:g.round%2?2:1,last:-1};
+  _gomoku={cid:g.cid,aid:g.aid,mid:g.mid,gmRefused:g.gmRefused,undoCount:g.undoCount||0,round:g.round+1,wins:g.wins.slice(),board:Array(121).fill(0),moves:[],phase:'play',turn:g.round%2?2:1,last:-1};
   if(_gomoku.turn===2)void gomokuThink(_gomoku);else render();
 }
 // GOMOKU_MOVE_HISTORY_V1 只记录真正落下的棋子，重试不增加手数。
@@ -322,39 +322,198 @@ function gomokuParseMove(raw,board,detail){ detail=detail||{};
   if(board[i]!==0){detail.reason=m[1]+m[2]+' 已有棋子';return -1;}
   return i;
 }
+// GOMOKU_TIMEOUT_V1 仅在模型超时后运行。枚举所有连续五格，按攻防威胁排序后逐层搜索。
+function gomokuFallback(board){
+  const b=board.slice(),byCell=Array.from({length:121},()=>[]);
+  if(!b.includes(0))return -1;
+  if(!b.some(Boolean))return 60;
+  for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+    for(let y=0;y<11;y++)for(let x=0;x<11;x++){
+      if(x+dx*4>10||y+dy*4<0||y+dy*4>10)continue;
+      const line={cells:[],count:[0,0,0]};
+      for(let k=0;k<5;k++){
+        const i=(y+k*dy)*11+x+k*dx;
+        line.cells.push(i);line.count[b[i]]++;byCell[i].push(line);
+      }
+    }
+  }
+  function put(i,side){
+    for(const line of byCell[i]){line.count[b[i]]--;line.count[side]++;}
+    b[i]=side;
+  }
+  const win=10000000;
+  function strength(i,side){
+    let score=0,first=-1,fork=false,three=0;
+    for(const line of byCell[i]){
+      if(line.count[3-side])continue;
+      const n=line.count[side];
+      if(n===4)return win;
+      if(n===3){
+        for(const pos of line.cells)if(pos!==i&&!b[pos]){
+          if(first!==-1&&first!==pos)fork=true;
+          first=pos;
+        }
+        score+=9000;
+      }else if(n===2){three++;score+=440;}
+      else if(n===1)score+=25;
+    }
+    return score+(fork?500000:first>=0&&three>=2?30000:three>=3?4200:0);
+  }
+  function candidates(side){
+    const items=[],blocks=[];
+    for(let i=0;i<121;i++)if(!b[i]){
+      const attack=strength(i,side),defend=strength(i,3-side);
+      if(attack===win)return [{i,attack,defend,rank:win}];
+      const center=10-Math.abs(i%11-5)-Math.abs(Math.floor(i/11)-5);
+      const item={i,attack,defend,rank:attack*1.08+defend+center};
+      if(defend===win)blocks.push(item);
+      if(attack||defend)items.push(item);
+    }
+    if(blocks.length)return blocks.sort((a,b)=>b.attack-a.attack);
+    return items.sort((a,b)=>b.rank-a.rank);
+  }
+  const root=candidates(2);
+  if(!root.length)return b.indexOf(0);
+  if(root[0].attack>=500000||root[0].defend===win)return root[0].i;
+  // 自己没有冲四的先手时，优先占住对方能造活四或交叉双三的关键点。
+  if(!root.some(m=>m.attack>=9000)){
+    const fork=root.find(m=>m.defend>=500000);
+    if(fork)return fork.i;
+    const cross=root.find(m=>m.defend>=5000&&m.defend<9000);
+    if(cross&&!root.some(m=>m.attack>=5000))return cross.i;
+  }
+  const until=Date.now()+230;
+  let stop=false,visited=0,best=root[0].i;
+  function search(side,depth,alpha,beta,ply){
+    if(++visited%16===0&&Date.now()>=until){stop=true;return 0;}
+    const list=candidates(side),top=list[0];
+    if(!top)return 0;
+    if(top.attack===win)return win-ply;
+    if(top.defend===win&&list.length>1)return -win+ply+1;
+    if(top.attack>=500000&&top.defend!==win)return win-ply-2;
+    if(depth<=0&&!(top.defend===win&&ply<7)){
+      let own=0,other=0;
+      for(const m of list){own=Math.max(own,m.attack);other=Math.max(other,m.defend);}
+      return own*1.15-other;
+    }
+    let value=-Infinity;
+    for(const m of list.slice(0,ply<=2?10:6)){
+      put(m.i,side);
+      const v=-search(3-side,depth-1,-beta,-alpha,ply+1);
+      put(m.i,0);
+      if(stop)return 0;
+      value=Math.max(value,v);alpha=Math.max(alpha,v);
+      if(alpha>=beta)break;
+    }
+    return value;
+  }
+  for(let depth=2;depth<=5;depth++){
+    let value=-Infinity,pick=best;
+    for(const m of root.slice(0,14)){
+      put(m.i,2);
+      const v=-search(1,depth-1,-Infinity,-value,1);
+      put(m.i,0);
+      if(stop)break;
+      if(v>value){value=v;pick=m.i;}
+    }
+    if(stop)break;
+    best=pick;
+    if(value>win-10)break;
+  }
+  return best;
+}
+// GOMOKU_UNDO_V1 只撤回到本人上一次落子前。等待裁决时先保留同回合已返回的落点。
+async function gomokuUndo(g){
+  if(!gomokuLive(g)||g.phase!=='play'||g.undoBusy||g.closing)return;
+  const c=getC(g.cid);
+  if(!c||c.deleted||c.blocked)return;
+  const cut=g.moves.length-(g.turn===1?2:1);
+  if(cut<0||g.board[g.moves[cut]]!==1)return;
+  const undoMoveCount=g.moves.length,controller=new AbortController();
+  g.undoBusy=true;g.undoNote='';g.undoController=controller;
+  let timer,answer='';
+  try{
+    render();
+    const text='五子棋第'+g.round+'局。'+(g.undoCount?'我本次已悔棋'+g.undoCount+'次。':'')+'我想悔棋，能让我重新下刚才那一步吗？只回复「同意」或「拒绝」。';
+    const wait=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('悔棋等待超时'));},90000)});
+    const request=chatAPI([{role:'system',content:String(c.persona||c.name||'')},{role:'user',content:text}],
+      {routeIndex:roleChatRouteIndex(c),aux:gameModelUseAux(),independentRoleModel:true,gomokuResult:true,gomokuUndo:true,gmController:controller,timeout:90000});
+    const raw=await Promise.race([request,wait]);
+    answer=String(raw||'').trim().replace(/^[「“【\[*"\s]+|[」”】\]*"。！!.\s]+$/g,'');
+  }catch(_){answer='';}
+  finally{clearTimeout(timer);g.undoBusy=false;g.undoController=null;}
+  if(!gomokuLive(g)||g.phase!=='play'||g.moves.length!==undoMoveCount)return;
+  const held=g.undoHeld;g.undoHeld=null;
+  if(answer==='同意'){
+    if(g.moveController)g.moveController.abort();
+    g.moveController=null;g.thinking=false;
+    for(const i of g.moves.splice(cut))g.board[i]=0;
+    g.last=g.moves.length?g.moves[g.moves.length-1]:-1;
+    g.turn=1;g.run=[];g.invalidMove='';g.moveError='';g.systemMove=false;
+    g.undoCount=(g.undoCount||0)+1;g.undoNote='已同意';
+  }else{
+    g.undoNote=answer==='拒绝'?'对方已拒绝':'未收到答复';
+    if(Number.isInteger(held)){gomokuMove(held,2);return;}
+  }
+  render();
+}
+function gomokuResign(g){
+  if(!gomokuLive(g)||g.phase!=='play'||g.closing||g.timeoutDemo)return;
+  g.phase='result';g.resigned=true;g.winner=2;g.wins[2]++;
+  if(g.moveController)g.moveController.abort();
+  if(g.undoController)g.undoController.abort();
+  g.moveController=null;g.undoHeld=null;g.thinking=false;g.undoBusy=false;
+  render();void gomokuLine(g);
+}
 async function gomokuThink(g){
-  if(!gomokuLive(g)||g.turn!==2||g.phase!=='play'||g.thinking)return;
+  if(!gomokuLive(g)||g.turn!==2||g.phase!=='play'||g.thinking||g.undoBusy)return;
   const c=getC(g.cid);
   let prompt=gomokuPosition(g);
   if(g.invalidMove){
     const free=g.board.map((v,i)=>v===0?'ABCDEFGHIJK'[i%11]+(1+Math.floor(i/11)):'').filter(Boolean);
     prompt+='\n上次'+g.invalidMove+'，请从下列空位重新选一个，只回坐标。\n可选空位：'+free.join(' ');
   }
-  g.thinking=true;g.moveError='';
+  g.thinking=true;g.moveError='';g.systemMove=false;
+  const controller=new AbortController(),start=Date.now();
+  const active=()=>gomokuLive(g)&&g.phase==='play'&&g.turn===2&&g.moveController===controller;
+  g.moveController=controller;
+  let timer,expired=false;
   try{
     render();
     if(!c||c.deleted||c.blocked){g.moveError='角色不可用';return;}
-    const raw=await chatAPI([{role:'user',content:prompt}],
+    const deadline=new Promise((_,reject)=>{
+      timer=setTimeout(()=>{expired=true;reject(Error('落子超时'));controller.abort();},90000);
+    });
+    const request=chatAPI([{role:'user',content:prompt}],
       {routeIndex:roleChatRouteIndex(c),aux:gameModelUseAux(),independentRoleModel:true,gomokuResult:true,gomokuMove:true,
-       gmRefused:g.gmRefused||(g.gmRefused=new Set()),gmActive:()=>gomokuLive(g)&&g.phase==='play'&&g.turn===2});
-    if(!gomokuLive(g)||g.turn!==2||g.phase!=='play')return;
+       timeout:90000,gmController:controller,gmRefused:g.gmRefused||(g.gmRefused=new Set()),gmActive:()=>active()&&!controller.signal.aborted&&Date.now()-start<90000});
+    const raw=await Promise.race([request,deadline]);
+    if(!active())return;
+    if(Date.now()-start>=90000){expired=true;throw Error('落子超时');}
     const detail={},i=gomokuParseMove(raw,g.board,detail);
     if(i<0){g.moveError=g.invalidMove=detail.reason;return;}
     g.invalidMove='';
     gomokuMove(i,2);
   }catch(e){
-    if(gomokuLive(g)&&g.turn===2&&g.phase==='play'){
+    if(active()){
       const status=Number(e&&e.status);
-      g.moveError=status>=400&&status<600?'接口错误 '+status:e&&e.code==='reasoning-budget'?'额度耗尽无正文':e&&e.code==='reasoning-only'?'只有思考无正文':/timeout|超时/i.test(String(e))?'请求超时':'请求失败';
+      if(expired||status===408||status===504||status===524||(!status&&((e&&e.transportTimedOut)||/timeout|timed out|超时/i.test(String(e))))){
+        controller.abort();
+        const i=gomokuFallback(g.board);
+        if(active()&&i>=0){g.invalidMove='';g.systemMove=true;gomokuMove(i,2);}
+      }else g.moveError=status>=400&&status<600?'接口错误 '+status:e&&e.code==='reasoning-budget'?'额度耗尽无正文':e&&e.code==='reasoning-only'?'只有思考无正文':'请求失败';
     }
   }finally{
-    g.thinking=false;
+    clearTimeout(timer);
+    if(g.moveController===controller){g.moveController=null;g.thinking=false;}
     if(gomokuLive(g)&&g.turn===2&&g.phase==='play'&&g.moveError)render();
   }
 }
 function gomokuMove(i,who){
   const g=_gomoku;
   if(!gomokuLive(g)||g.phase!=='play'||g.turn!==who||!Number.isInteger(i)||g.board[i]!==0)return;
+  if(g.undoBusy){if(who===2)g.undoHeld=i;return;}
+  if(who===1)g.undoNote='';
   g.board[i]=who;g.moves.push(i);g.last=i;g.run=gomokuFive(g.board,i);
   if(!g.run.length&&g.board.includes(0)){
     g.turn=3-who;if(g.turn===2)void gomokuThink(g);else render();return;
@@ -370,7 +529,7 @@ function gomokuRetryText(content){
   return String(content||'').replace(/[\[【]\s*发朋友圈\s*[|｜:：][^\]】\n]*[\]】]/g,'').replace(/[\[【]\s*发朋友圈\s*[\]】][^\n]*/g,'').trim();
 }
 function gomokuScore(g){
-  return '你赢'+g.wins[2]+'局、输'+g.wins[1]+'局'+'，对方赢'+g.wins[1]+'局、输'+g.wins[2]+'局'+(g.wins[0]?'，平局'+g.wins[0]+'局':'');
+  return '你赢'+g.wins[2]+'局、输'+g.wins[1]+'局'+'，对方赢'+g.wins[1]+'局、输'+g.wins[2]+'局'+(g.wins[0]?'，平局'+g.wins[0]+'局':'')+(g.undoCount?'，对方悔棋'+g.undoCount+'次':'');
 }
 function gomokuQuote(g){
   return g.line?esc(g.line):g.failed?'<button onclick="gomokuLine(_gomoku)">没收到回应，点此重试</button>':'<small>正在想怎么说…</small>';
@@ -384,7 +543,7 @@ async function gomokuLine(g){
   if(!gomokuLive(g)||g.phase!=='result'||g.busy||g.line)return;
   const c=getC(g.cid);if(!c||c.deleted||c.blocked)return;
   g.busy=true;g.failed=false;updateGomokuQuote(g);
-  const text='五子棋第'+g.round+'局结束，'+['平局','你输了','你赢了'][g.winner]+'。本次共'+gomokuScore(g)+'。';
+  const text='五子棋第'+g.round+'局结束，'+(g.resigned?'对方认输，你赢了':['平局','你输了','你赢了'][g.winner])+'。本次共'+gomokuScore(g)+'。';
   try{
     const raw=await chatAPI([{role:'system',content:String(c.persona||c.name||'')},{role:'user',content:text}],
       {routeIndex:roleChatRouteIndex(c),aux:gameModelUseAux(),independentRoleModel:true,gomokuResult:true});
@@ -403,9 +562,9 @@ async function gomokuExit(toHome=false){
     const ok=await uiConfirm('退出五子棋？未下完的这局不计胜负。');
     g.closing=false;if(!ok||!gomokuLive(g))return;
   }
-  clearTimeout(g.timer);_gomoku=null;
+  clearTimeout(g.timer);if(g.moveController)g.moveController.abort();if(g.undoController)g.undoController.abort();_gomoku=null;
   const c=getC(g.cid),count=g.wins.reduce((a,b)=>a+b,0);
-  const report='五子棋已结束，'+(count?'共下完'+count+'局，'+gomokuScore(g):'没有下完任何一局')+(g.phase==='play'?'，本局中途退出，不计胜负':'')+'。';
+  const report='五子棋已结束，'+(count?'共下完'+count+'局，'+gomokuScore(g):'没有下完任何一局'+(g.undoCount?'，对方悔棋'+g.undoCount+'次':''))+(g.resigned?'，最后一局对方认输':'')+(g.phase==='play'?'，本局中途退出，不计胜负':'')+'。';
   if(stack.length>1)stack.pop();else stack=[{p:'home'}];
   if(toHome)stack=[{p:'home'}];
   if(c&&!c.blocked&&!c.deleted){
@@ -426,6 +585,20 @@ function gomokuStyle(){
 .gm-stage{position:relative;background:#050506;flex:1;min-height:0;width:100%;height:100%;container-type:size;overflow:hidden;isolation:isolate;user-select:none}
 .gm-game{height:100%;display:flex;flex-direction:column;align-items:center;padding:6px 0 max(10px,env(safe-area-inset-bottom))}
 .gm-seat{display:flex;align-items:center;gap:16px;flex:1;min-height:0;width:min(100%,590px);padding:0 7%}
+.gm-seat>div:not(.gm-face){min-width:0}
+.gm-seat .gm-undo{position:relative;flex:none;margin-left:auto;display:flex;align-items:center;gap:10px}
+.gm-stage .gm-undo button{position:relative;display:flex;align-items:center;justify-content:center;gap:4px;color:var(--ice);border:1px solid currentColor;border-radius:22px;font-size:14px;padding:0 10px;height:35px;white-space:nowrap}
+.gm-undo button:after{content:"";position:absolute;inset:-5px 0}
+.gm-undo button:disabled{opacity:.52}
+.gm-seat .gm-undo small{position:absolute;right:0;bottom:calc(100% + 6px);color:var(--ice);white-space:nowrap;font-size:13px}
+.gm-seat .gm-undo small.yes{color:#58acff}
+
+.gm-stage .gm-undo .gm-resign{color:#58acff}
+.gm-seat:not(.top){gap:clamp(9px,3vw,16px)}
+.gm-seat:not(.top) b{max-width:100%}
+.gm-seat:not(.top) small{white-space:nowrap}
+@container (max-width:355px) and (min-height:600px){.gm-seat .gm-undo{flex-direction:column;gap:10px}.gm-stage .gm-undo button{width:74px}.gm-seat .gm-undo small{bottom:calc(100% + 3px)}}
+@container (max-height:590px){.gm-seat:not(.top){padding:0 3%;gap:8px}.gm-stage .gm-undo button{height:30px;padding:0 8px;font-size:13px}.gm-seat .gm-undo small{bottom:calc(100% + 1px);font-size:11px}.gm-round{bottom:4px}}
 .gm-seat.top{justify-content:flex-end;text-align:right}
 .gm-face{position:relative;flex:none}
 .gm-stage .gm-face .avatar{display:flex;overflow:hidden;width:clamp(40px,9cqh,78px)!important;height:clamp(40px,9cqh,78px)!important;border-radius:50%!important;align-items:center;justify-content:center;background:#24252a;box-shadow:0 0 0 1px #ffffff29;font-size:26px}
@@ -495,15 +668,21 @@ function renderGomoku(){
   const names=['',esc(S.me.name||'我'),esc(c.remark||c.name||'对方')];
   const face=n=>`<div class="gm-face">${av(n===1?S.me.avatar:c.avatar)}</div>`;
   const stone=n=>`<i class="gm-stone ${n===g.round%2+1?'':'black'}"></i>`;
+  const undo=()=>{
+    if(g.phase!=='play'||g.timeoutDemo)return '';
+    const disabled=g.undoBusy||!g.moves.some(i=>g.board[i]===1);
+    return `<div class="gm-undo"><small role="status" class="${g.undoNote==='已同意'?'yes':''}">${esc(g.undoNote||'')}</small><button type="button" onclick="gomokuUndo(_gomoku)" ${disabled?'disabled':''}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round"><path d="M7 3 2 8l5 5M3 8h8a6 6 0 0 1 6 6v2"/></svg>${g.undoBusy?'等待中':'悔棋'}</button><button type="button" class="gm-resign" onclick="gomokuResign(_gomoku)">认输</button></div>`;
+  };
   const seat=n=>{
     const active=g.phase==='play'?g.turn===n:g.winner===n;
-    const status=n===2&&g.moveError?`<button type="button" style="min-height:44px;padding:0 4px" onclick="gomokuThink(_gomoku)">${esc(g.moveError)} · 点此重试</button>`:g.phase==='reveal'?(g.winner?active?'五子连珠':'本局结束':'平局'):active?(n===1?'该你落子':'思考中…'):(n===1?'你':'对方');
-    return `<div class="gm-seat ${n===2?'top':''} ${active?'gm-active':''}">${n===1?face(n):''}<div><b>${names[n]}</b><small>${stone(n)}${status} · ${g.wins[n]} 胜</small></div>${n===2?face(n):''}</div>`;
+    const status=n===2&&g.systemMove?'超时 · 系统落子':n===2&&g.moveError?`<button type="button" style="min-height:44px;padding:0 4px" onclick="gomokuThink(_gomoku)">${esc(g.moveError)} · 点此重试</button>`:g.phase==='reveal'?(g.winner?active?'五子连珠':'本局结束':'平局'):active?(n===1?'该你落子':'思考中…'):(n===1?'你':'对方');
+    return `<div class="gm-seat ${n===2?'top':''} ${active?'gm-active':''}">${n===1?face(n):''}<div><b>${names[n]}</b><small>${stone(n)}${status} · ${g.wins[n]} 胜</small></div>${n===2?face(n):undo()}</div>`;
   };
   if(g.phase==='result')return `<div class="gm-stage"><div class="gm-result">
-    ${face(2)}<small>第 ${g.round} 局　·　${names[2]}</small><h2>${['和棋','你赢了','对方获胜'][g.winner]}</h2>
+    ${face(2)}<small>第 ${g.round} 局　·　${names[2]}</small><h2>${g.resigned?'你已认输':['和棋','你赢了','对方获胜'][g.winner]}</h2>
     <div class="gm-score"><span>${names[1]}</span><b>${g.wins[1]} : ${g.wins[2]}</b><span>${names[2]}</span></div>
     ${g.wins[0]?`<small>另有 ${g.wins[0]} 局平局</small>`:''}
+    ${g.undoCount?'<small>累计悔棋 '+g.undoCount+' 次</small>':''}
     <div class="gm-quote" aria-live="polite">${gomokuQuote(g)}</div>
     <button class="gm-more" onclick="gomokuAgain()">再来一局</button><button class="gm-leave" onclick="gomokuExit()">结束游戏</button>
     </div></div>`;
@@ -512,7 +691,7 @@ function renderGomoku(){
   const grid=Array.from({length:11},(_,i)=>`M5 ${5+i*10}h100M${5+i*10} 5v100`).join('');
   const cells=g.board.map((n,i)=>{
     const j=run.indexOf(i),black=n===(g.round%2?1:2);
-    return `<button aria-label="${String.fromCharCode(65+i%11)}${1+Math.floor(i/11)}${n?black?' 黑子':' 白子':''}" ${n||g.turn!==1||g.phase!=='play'?'disabled':''} onclick="gomokuMove(${i},1)">${n?`<i class="gm-stone ${black?'black':''} ${j>=0?'gm-lit':run.length?'gm-muted':i===g.last?'gm-last':''}" style="--lag:${j*200-elapsed}ms"></i>`:''}</button>`;
+    return `<button aria-label="${String.fromCharCode(65+i%11)}${1+Math.floor(i/11)}${n?black?' 黑子':' 白子':''}" ${n||g.undoBusy||g.turn!==1||g.phase!=='play'?'disabled':''} onclick="gomokuMove(${i},1)">${n?`<i class="gm-stone ${black?'black':''} ${j>=0?'gm-lit':run.length?'gm-muted':i===g.last?'gm-last':''}" style="--lag:${j*200-elapsed}ms"></i>`:''}</button>`;
   }).join('');
   return `<div class="gm-stage"><div class="gm-game"><button class="gm-x" aria-label="退出五子棋" onclick="gomokuExit()" ${g.phase==='reveal'?'disabled':''}>‹</button>
     ${seat(2)}<div class="gm-table"><svg class="gm-grid" viewBox="0 0 110 110"><path d="${grid}" stroke="#88888e" stroke-width=".29" stroke-linecap="square"/></svg>
