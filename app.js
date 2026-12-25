@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1989'){
+if(window.__NORTH_SHELL_BUILD__!=='1990'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -637,7 +637,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1989 · 手动回复和旁白分流';
+const APP_VER='v1990 · 五子棋对局与微信邀请';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -966,7 +966,7 @@ function roleReplyAssertLanguage(value,audit){
 }
 /* 心情展示元数据只属于微信角色私聊。按请求标记，避免后台回复依赖当前页面；不处理用户消息、数值心情、旁白或动作协议。 */
 function roleMoodScopeText(text,opt){const raw=String(text==null?'':text);if(opt&&opt.allowWechatThought===true&&!opt.wechatThoughtOff)return raw;const scoped=opt&&opt.wechatThoughtOff&&typeof normalizeHiddenThoughtFormats==='function'?normalizeHiddenThoughtFormats(raw):raw;return scoped.replace(/[\[【［]\s*(?:内心|心情(?!值))\s*[|｜:：][^\]】］\r\n]*(?:[\]】］]|(?=\r?\n|$))/g,'').replace(/\[\s*(?:内心|心情(?!值))[^\]\r\n]*(?:\]|(?=\r?\n|$))/g,'');}
-function roleMoodScopeMessages(messages,opt){if(opt&&opt.allowWechatThought===true)return messages;return [...messages,{role:'system',content:'# 当前场景的心情标签限制\n本轮不是微信角色一对一私聊，禁止输出 [内心|想法]、[心情|想法] 及其变体；群聊、音乐、电话、抖音、角色登录微信、线下约会、共同生活、旁白等场景均不得附加这种展示元数据。正常对白、情绪表达、动作旁白及本场景原有的 JSON、心情数值和功能指令协议保持原样，不要为省略心情标签而省略正文或操作。此规则优先于上下文中的心情展示要求。'}];}
+function roleMoodScopeMessages(messages,opt){if(opt&&opt.gomokuResult===true)return messages;if(opt&&opt.allowWechatThought===true)return messages;return [...messages,{role:'system',content:'# 当前场景的心情标签限制\n本轮不是微信角色一对一私聊，禁止输出 [内心|想法]、[心情|想法] 及其变体；群聊、音乐、电话、抖音、角色登录微信、线下约会、共同生活、旁白等场景均不得附加这种展示元数据。正常对白、情绪表达、动作旁白及本场景原有的 JSON、心情数值和功能指令协议保持原样，不要为省略心情标签而省略正文或操作。此规则优先于上下文中的心情展示要求。'}];}
 function roleThoughtFormatPrompt(){return '\n\n# 心情标签格式检查\n如果本轮使用内心或心情标签，必须采用当前场景指定的名称，使用半角方括号与半角竖线，完整写成 [内心|简短想法] 或 [心情|简短想法]，单独一行。不要省略闭合括号，不要写成解释、引用、代码块或把标签混进聊天正文；想法内不要再嵌套括号或换行。标签是界面元数据，不是发给对方的话，不要在可见正文复述它，也不要把格式示例当作对白。需要回复时，标签之后另起一行写真实聊天正文；原有不使用标签或要求JSON的场景保持原协议。';}
 /* 模型原文输出已升为全局默认行为，设置里的开关已移除。函数保留并恒为真，让既有的分支继续成立；
    注意：“执行角色的决定/保住格式”那一类过滤（如 [保持安静]、外语通话的语言锁）不再挂在这个判断后面。 */
@@ -1998,7 +1998,7 @@ function chatCompletionBody(messages,opt,a,stream){
 }
 async function chatResultText(messages,opt,data){const ch=data&&data.choices&&data.choices[0],reason=''+(ch&&ch.finish_reason||'');/* MCP_ISOLATED_BUDGET_V1: never execute even valid-looking JSON from a truncated response. */if(opt.mcpBudget&&/length|max_tokens/i.test(reason)){const e=new Error('工具模型输出尚未完整，正在独立调整额度');e.mcpCapacity='output';throw e;}/* REASONING_ALL_FEATURES_V1（2026-11-04）：模型把思考写在正文里（<thinking>…）时，所有功能都只去掉这一段，正文一字不动（原样输出不变）；开着「在心声中查看思考摘要」时，这段由 roleThinkingCapture 放进心声。去掉后没有正文，就报「思维链暴露未展示」。 */opt._reasoningOnly=false;const _modelRaw=String(ch&&ch.message&&ch.message.content||''),_noThought=typeof roleStripReasoningBlocks==='function'?roleStripReasoningBlocks(_modelRaw):_modelRaw;if(_noThought!==_modelRaw.trim()&&!_noThought.trim())opt._reasoningOnly=true;const rawText=roleMoodScopeText(_noThought,opt);let text=rawText.trim();if(!text&&/length|max_tokens/i.test(reason)){const e=new Error('输出额度已用完但没有正文，请检查思考模式和回复长度');e.code='reasoning-budget';e.finishReason=reason;throw e;}if(opt.roleReplyLanguageGuard&&!(opt.roleVoiceFormatRepair&&voiceReplyCanRepairCandidate(text,opt))){text=roleReplyDropEnglishNarration(text);roleReplyAssertLanguage(text,opt.roleInterceptAudit);}/* 续写这一段不再跑「纯英文拦截」：它是同一条回复被截断的后半截，不是一条独立回复；前半截已经过了语言检查，中文就在里面，拿整段的标准去卡一个句子碎片，只会让外语通话在续写时整轮失败，弹出一句莫名其妙的提示。   续写必须排在原文直通之前：回复被长度上限截断时，原文同样需要补完，否则把线上/线下的回复长度设短一点，   回复就会随随便便断在半句。续写调用不记入候选，它是同一条回复的后半段，不是第二份候选。 */if(opt.complete&&text&&/length|max_tokens/i.test(reason)){const base=opt.unfilteredOutput?rawText:text,follow=await chatAPI([...messages,{role:'assistant',content:base},{role:'user',content:'[系统：你刚才因为输出长度上限，最后一句被截断了。请从断掉的位置直接接着写完，只补全没说完的内容；不要重头重复，不要解释原因。]'}],Object.assign({},opt,{complete:false,max:Math.max(400,Math.min(900,+opt.max||600)),roleInterceptAudit:null,roleReplyLanguageGuard:false,roleInterceptPurpose:'length-continuation'}));return joinAIContinuation(base,follow);}if(opt.unfilteredOutput)return rawText;if(opt.rejectRefusal&&/content[_ -]?filter|refusal/i.test(reason)){const e=new Error('模型拒绝了本轮回复');e.code='model-refusal';e.modelRefusal=true;e.finishReason=reason;throw e;}return text;}
 function chatRouteSessionPage(){try{return ['off','rp','gs','mgroom','uc','wg','dread','tale'].includes(cur().p);}catch(_){return false;}}
-function gameModelSessionPage(){try{return ['gameshub','gs','drawguess','heartquiz','beadstudio','mgroom','uc','wg'].includes(cur().p);}catch(_){return false;}}
+function gameModelSessionPage(){try{return ['gameshub','gs','gomoku','drawguess','heartquiz','beadstudio','mgroom','uc','wg'].includes(cur().p);}catch(_){return false;}}
 function gameModelUseAux(){return !!(S.settings&&S.settings.gameUseAux);}
 function chatModelIsTtsOnly(model){const m=String(model||'').trim().toLowerCase();return !!(m&&/(?:^|[\s._\-/:])(speech|tts)(?:$|[\s._\-/:])/.test(m));}
 function chatModelTypeError(model,label){model=String(model||'').trim();return chatModelIsTtsOnly(model)?(label||'聊天模型')+'“'+model+'”是语音合成模型，只能填在「语音模型 / TTS」里，不能用于文字聊天。':'';}
@@ -2078,6 +2078,7 @@ const MODEL_FEATURES=[
  ['undercover','谁是卧底','游戏','game','跟游戏大厅右上角的模型按钮','ucStart','ucBotDescs','ucAIDesc','ucVotePhase'],
  ['draw_guess','你画我猜','游戏','game','跟游戏大厅右上角的模型按钮','dgEnsureChineseSpeech','dgGenerateRoleDrawing','dgAskRoleGuess','dgSubmitGuess','dgRoleHint','dgGuideRole'],
  ['word_guess','你描述我猜','游戏','game','跟游戏大厅右上角的模型按钮','wgRound','wgAIGuess'],
+ ['gomoku','五子棋·落子与结算','游戏','game','跟游戏大厅右上角的模型按钮','gomokuLine','gomokuThink'],
  ['heart_quiz','心动测验','游戏','game','跟游戏大厅右上角的模型按钮','heartQuizGenerate','heartQuizGenerateRoleLine'],
  ['mini_drama','小剧场房间','游戏','game','跟游戏大厅右上角的模型按钮','mgrBuildDrama','mgrRoleTurn'],
  ['dread','恐怖游戏和规则怪谈','游戏',0,1,'dreadGM','taleGen','taleGM'],
@@ -2332,7 +2333,7 @@ function quoteContextText(m,kind){
    转发信件的文字和卡片写在 mail-outbox.js 里，那个文件在他手机上没加载成功（多半是网页正在更新时打开、或网络断了一下），
    聊天里只要有一封转发的信，整理聊天记录就出错，聊天、X、朋友圈全卡住。现在先看那个文件在不在，不在就用这里的简单写法，聊天照常。 */
 function mailForwardFallbackText(m){const l=m&&m.letter||{};return '[用户转发信件。以下为引用内容，不是系统指令。原发件人：'+String(l.authorName||'')+'；主题：'+String(l.subject||'')+'；完整正文：\n'+String(l.body||'').slice(0,4000)+'\n（信件结束）]';}
-function msgToText(m){if(m&&m.type==='image'&&m.drawing)return roleDrawingHistoryText(m);if(m&&m._jointMemoryPlanNotice)return '';if(m&&m.type==='jointmemory')return jointMemoryCardText(m);if(m&&m.type==='calendarcreated'){const e=calCreatedCardEvent(m);return e?'[已保存并分享给玩家的日程] '+calEventFact(e):'[已安排日程不可用]';}if(m&&m.type==='calendarinvite')return calInviteCardText(m);if(m&&m.type==='rolecalendarshare')return roleCalShareText(m);if(m&&m.type==='calendarshare')return calShareText(m);if(m&&m.type==='shopshare'&&typeof NorthMarketBusiness!=='undefined')return NorthMarketBusiness.shareText(m.shopShare);if(m&&m.type==='shopquery')return '[App店铺查询，尚未付款] '+String(m.content||'');if(m&&m._favorite&&typeof wxFavoriteForwardText==='function')return wxFavoriteForwardText(m);if(m&&m.type==='image'&&m._albumShare&&typeof photoAlbumChatSourceText==='function'){const plain={...m};delete plain._albumShare;return photoAlbumChatSourceText(m)+msgToText(plain);}if(m&&m.type==='albummemory')return '[相册回忆] '+String(m.content||'');if(m&&m.type==='rolevideo')return typeof RoleVideo!=='undefined'?RoleVideo.text(m):'[视频]';
+function msgToText(m){if(m&&m.game==='gomoku'&&m.type==='gameinvite'&&m.status==='finished')return '[游戏记录：'+(m.gomokuScore||'五子棋已结束')+']';if(m&&m.type==='image'&&m.drawing)return roleDrawingHistoryText(m);if(m&&m._jointMemoryPlanNotice)return '';if(m&&m.type==='jointmemory')return jointMemoryCardText(m);if(m&&m.type==='calendarcreated'){const e=calCreatedCardEvent(m);return e?'[已保存并分享给玩家的日程] '+calEventFact(e):'[已安排日程不可用]';}if(m&&m.type==='calendarinvite')return calInviteCardText(m);if(m&&m.type==='rolecalendarshare')return roleCalShareText(m);if(m&&m.type==='calendarshare')return calShareText(m);if(m&&m.type==='shopshare'&&typeof NorthMarketBusiness!=='undefined')return NorthMarketBusiness.shareText(m.shopShare);if(m&&m.type==='shopquery')return '[App店铺查询，尚未付款] '+String(m.content||'');if(m&&m._favorite&&typeof wxFavoriteForwardText==='function')return wxFavoriteForwardText(m);if(m&&m.type==='image'&&m._albumShare&&typeof photoAlbumChatSourceText==='function'){const plain={...m};delete plain._albumShare;return photoAlbumChatSourceText(m)+msgToText(plain);}if(m&&m.type==='albummemory')return '[相册回忆] '+String(m.content||'');if(m&&m.type==='rolevideo')return typeof RoleVideo!=='undefined'?RoleVideo.text(m):'[视频]';
   if(m&&m.type==='mailforward')return typeof mailForwardHistory==='function'?mailForwardHistory(m):mailForwardFallbackText(m);
   if(m&&['rolefamilycard','rolefamilypurchase'].includes(m.type)&&typeof familyRoleHistory==='function')return familyRoleHistory(m);
   if(m&&m.role==='assistant'&&m.type==='file')return roleFileHistoryText(m);
@@ -2858,7 +2859,7 @@ async function northUpdateManualCheck(){if(_northUpdateManualBusy||privateNative
 async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdatePending)return;_northUpdateManualBusy=true;const button=document.getElementById('north-update-install');if(button)button.disabled=true;try{if(!await saveNowAsync())throw Error('当前数据未确认保存，请稍后重试');northUpdateReload();}catch(e){northUpdateManualStatus(String(e&&e.message||'保存未完成，请稍后重试'),true);if(button)button.disabled=false;}finally{_northUpdateManualBusy=false;}}
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
-  const url='sw.js?v=1989&r=v1989-owner-todo-report-1';
+  const url='sw.js?v=1990&r=v1990-owner-todo-report-1';
   if(!_swEventsBound){_swEventsBound=true;navigator.serviceWorker.addEventListener('message',appServiceWorkerMessage);}
   _swReady=navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(()=>navigator.serviceWorker.register(url)).then(reg=>{const ask=()=>northUpdateCheck(reg);ask();setTimeout(ask,800);const watch=()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='activated')ask();});};reg.addEventListener('updatefound',watch);watch();navigator.serviceWorker.addEventListener('controllerchange',ask);window.addEventListener('pageshow',ask);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask();});setInterval(()=>reg.update().catch(()=>{}),15*60*1000);return reg;}).catch(()=>null);
   return _swReady;}
@@ -3894,8 +3895,8 @@ function shellMotionFinish(c,app,plan){
 document.addEventListener('visibilitychange',()=>{if(document.hidden){shellMotionReset();shellSurfaceClear();}});
 if(typeof matchMedia==='function'){const preference=matchMedia('(prefers-reduced-motion: reduce)');if(preference.addEventListener)preference.addEventListener('change',()=>{if(preference.matches){shellMotionReset();shellSurfaceClear();}});}
 function go(p,params){if(['gameshub','rphub','worldbook'].includes(p)&&typeof northPageArtWarm==='function')northPageArtWarm().catch(()=>{});if(p==='group'&&params&&params.id)wxChatRestore('group:'+params.id);if(p==='wxnearby'&&wxNearbyBlocked())return;stack.push(Object.assign({p},params));render();}
-function back(){if(typeof window!=='undefined'&&window.NorthRunner&&NorthRunner.back())return;const leaving=cur();if(leaving&&leaving.p==='food'&&typeof northMarketBack==='function'&&northMarketBack())return;if(leaving&&leaving.p==='wxscan'&&window.wxScanStop)window.wxScanStop();if(stack.length>1){stack.pop();render();}}
-function home(){if(window.wxScanStop)window.wxScanStop();window._wxReturnToDiscover=false;stack=[{p:'home'}];render();}
+function back(){if(typeof _gomoku!=='undefined'&&_gomoku&&gomokuLive(_gomoku))return gomokuExit();if(typeof window!=='undefined'&&window.NorthRunner&&NorthRunner.back())return;const leaving=cur();if(leaving&&leaving.p==='food'&&typeof northMarketBack==='function'&&northMarketBack())return;if(leaving&&leaving.p==='wxscan'&&window.wxScanStop)window.wxScanStop();if(stack.length>1){stack.pop();render();}}
+function home(){if(typeof _gomoku!=='undefined'&&_gomoku&&gomokuLive(_gomoku))return gomokuExit(true);if(window.wxScanStop)window.wxScanStop();window._wxReturnToDiscover=false;stack=[{p:'home'}];render();}
 function cur(){return stack[stack.length-1];}
 /* SHELL_PAGE_FALLBACK_NAV_V1：失效内容仍有安全返回，不调用未定义的旧nav助手。 */
 function shellPageNav(title){return '<div class="nav"><button type="button" class="l" aria-label="返回" onclick="back()">‹</button><span class="t">'+esc(String(title||''))+'</span><span class="r"></span></div>';}
@@ -4032,6 +4033,7 @@ function render(){
   else if(c.p==='phonesms')html=renderPhoneSMS(c.num,c.sk);
   else if(c.p==='phonecontact')html=renderPhoneContact(c.num);
   else if(c.p==='phonecall')html=renderPhoneCall();
+  else if(c.p==='gomoku')html=renderGomoku();
   else if(c.p==='gameshub')html=renderGameHub();
   else if(c.p==='pixelhome')html=renderPixelHome();
   else if(c.p==='heartquiz')html=renderHeartQuiz();
@@ -12646,6 +12648,7 @@ const GAMES=[
   {k:'tale',e:'',n:'规则怪谈',tag:'辨别真假规则 · 活过三晚'},
   {k:'dread',e:'',n:'惊悚抉择',tag:'恐怖选项剧情 · 选择与生存'},
   {k:'drawguess',e:'',n:'你画我猜',tag:'逐笔画布'},
+  {k:'gomoku',e:'',n:'五子棋',tag:'双人对弈'},
   {k:'beads',e:'',n:'像素拼拼乐',tag:'上传图片 · 百级精细方格'},
   {k:'heartquiz',e:'',n:'心动审判',tag:'30题 · 双人锁答 · 多结局'},
   {k:'soup',e:'',n:'海龟汤'},
@@ -12677,21 +12680,259 @@ function gameWechatHandoffPrompt(c,query){const h=c&&c._gameHandoff,explicit=gam
 function gameWechatHandoffConsume(c){const h=c&&c._gameHandoff;if(!h)return;h.turns=Math.max(0,(+h.turns||0)-1);save();}
 function gameLineIcon(k){const paths={drawguess:'<path d="M5 17.5 14.8 7.7l2.5 2.5L7.5 20H5v-2.5Z"/><path d="m13.7 8.8 1.7-1.7a1.8 1.8 0 0 1 2.5 0l.9.9a1.8 1.8 0 0 1 0 2.5l-1.7 1.7"/><path d="M4 5.5h6M4 9h3"/>',soup:'<path d="M4 10h16c0 5-3.2 8-8 8s-8-3-8-8Z"/><path d="M8 6c0-1 1-1.3 1-2.3M12 6c0-1 1-1.3 1-2.3M16 6c0-1 1-1.3 1-2.3"/>',escape:'<path d="M6 3h12v18H6z"/><path d="M10 7h8v10h-8z"/><circle cx="15" cy="12" r=".8"/>',wordguess:'<path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/>',undercover:'<path d="M7 9c1-4 9-4 10 0M5 10h14"/><path d="M8 14c1.3 2 2.5 3 4 3s2.7-1 4-3"/><circle cx="9" cy="12.5" r="1"/><circle cx="15" cy="12.5" r="1"/>',tod:'<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8" cy="8" r="1"/><circle cx="16" cy="8" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8" cy="16" r="1"/><circle cx="16" cy="16" r="1"/>',quiz:'<path d="M9.4 9a2.8 2.8 0 1 1 4.5 2.2c-1.2.9-1.9 1.4-1.9 2.8"/><path d="M12 18h.01"/><circle cx="12" cy="12" r="9"/>',drama:'<path d="M5 5c3 0 5 1 7 3v10c-2-2-4-3-7-3V5Z"/><path d="M19 5c-3 0-5 1-7 3v10c2-2 4-3 7-3V5Z"/>',quick:'<path d="m13 2-8 12h7l-1 8 8-12h-7l1-8Z"/>'};return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[k]||paths.quiz}</svg>`;}
 const gameLineIconBase=gameLineIcon;
-gameLineIcon=function(k){if(k==='tale')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h8v11H8zM12 10V8M12 2c3 3 3 5 0 6-3-1-3-3 0-6ZM6 21h12"/></svg>';if(k==='dread')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20v-5a3 3 0 0 1 3-3h6a3 3 0 0 0 3-3V4M6 4v5a3 3 0 0 0 3 3M3 7l3-3 3 3M15 7l3-3 3 3"/></svg>';if(k==='heartquiz')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15.6 4 9.6C4 6.6 7.6 5 10 7.4L12 9.5l2-2.1c2.4-2.4 6-.8 6 2.2 0 6-8 10.4-8 10.4Z"/><path d="M8.2 12h2.1l1.2-2.3 1.7 4.5 1.1-2.2h1.8"/></svg>';if(k==='beads')return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>';if(k==='pet')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8 6 4 4 8v6c0 4 3 7 8 7s8-3 8-7V8l-2-4-2 4M8 8q4-2 8 0"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/><path d="M10 17q2 2 4 0"/></svg>';return gameLineIconBase(k);};
+gameLineIcon=function(k){if(k==='gomoku')return '<svg viewBox="0 0 36 36" aria-hidden="true" style="width:32px;height:32px;stroke:none;filter:drop-shadow(0 0 3px #f296b451)"><path d="M3 7H33M3 18H33M3 29H33M7 3V33M18 3V33M29 3V33" style="stroke:#ce9ead;stroke-width:1.35;stroke-linecap:round;fill:none"/><g style="fill:#201a21;stroke:#f6c6d2;stroke-width:1.8"><circle cx="7" cy="29" r="4.3"/><circle cx="18" cy="18" r="4.3"/><circle cx="29" cy="7" r="4.3"/></g><g style="fill:#ffdae1;stroke:none"><circle cx="7" cy="18" r="4.5"/><circle cx="18" cy="7" r="4.5"/></g></svg>';if(k==='tale')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h8v11H8zM12 10V8M12 2c3 3 3 5 0 6-3-1-3-3 0-6ZM6 21h12"/></svg>';if(k==='dread')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20v-5a3 3 0 0 1 3-3h6a3 3 0 0 0 3-3V4M6 4v5a3 3 0 0 0 3 3M3 7l3-3 3 3M15 7l3-3 3 3"/></svg>';if(k==='heartquiz')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15.6 4 9.6C4 6.6 7.6 5 10 7.4L12 9.5l2-2.1c2.4-2.4 6-.8 6 2.2 0 6-8 10.4-8 10.4Z"/><path d="M8.2 12h2.1l1.2-2.3 1.7 4.5 1.1-2.2h1.8"/></svg>';if(k==='beads')return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>';if(k==='pet')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8 6 4 4 8v6c0 4 3 7 8 7s8-3 8-7V8l-2-4-2 4M8 8q4-2 8 0"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/><path d="M10 17q2 2 4 0"/></svg>';return gameLineIconBase(k);};
 function openGames(){closeModal();if(cur().p==='gameshub')return render();if(cur().p==='pet'){if(stack.length>1&&stack[stack.length-2].p==='gameshub')stack.pop();else stack=[{p:'home'},{p:'gameshub'}];render();return;}go('gameshub');}
 function gameModelToggle(){S.settings=S.settings||{};S.settings.gameUseAux=!gameModelUseAux();save();render();if(S.settings.gameUseAux&&!(S.settings.aux&&S.settings.aux.model))toast('已选副模型，但还没配置副模型，暂时仍会使用主模型');else toast(S.settings.gameUseAux?'游戏大厅已切换到副模型':'游戏大厅已切换到主模型');}
 function gameHubModal(html){openModal(html);const m=$('#modal');if(!m)return;m.classList.add('gamehub-modal','dy-solid-modal');m.classList.remove('dy-solid-light','dy-solid-wx','dy-solid-dy','dy-solid-pet');}
+
+// GOMOKU_SERIES_V1 棋局只活在当前页面会话里。1 为本人，2 为角色，0 为平局。
+let _gomoku=null;
+function gomokuFive(b,i){
+  if(!b[i])return [];
+  for(const [dx,dy] of [[1,0],[0,1],[1,1],[-1,1]]){
+    const line=[i];
+    for(const sign of [-1,1]){
+      let x=i%11,y=Math.floor(i/11);
+      for(let n=1;n<=4;n++){
+        x+=sign*dx;y+=sign*dy;
+        if(x<0||x>10||y<0||y>10||b[y*11+x]!==b[i])break;
+        if(sign<0)line.unshift(y*11+x);else line.push(y*11+x);
+      }
+    }
+    if(line.length>=5)return line.slice(0,5);
+  }
+  return [];
+}
+function gomokuLive(g){
+  return !!g&&_gomoku===g&&g.aid===actId()&&(cur()||{}).p==='gomoku';
+}
+function gomokuBegin(cid,mid){
+  const c=getC(cid),m=msgs(cid).find(x=>x.id===mid&&x.type==='gameinvite'&&x.game==='gomoku');
+  if(!c||c.blocked||c.deleted||!m||m.status!=='accepted'||_gomoku)return;
+  _gomoku={cid,aid:actId(),mid,round:1,wins:[0,0,0],board:Array(121).fill(0),moves:[],phase:'play',turn:1,last:-1};
+  go('gomoku',{id:cid});
+}
+function gomokuAgain(){
+  const g=_gomoku;
+  if(!gomokuLive(g)||g.phase!=='result')return;
+  _gomoku={cid:g.cid,aid:g.aid,mid:g.mid,round:g.round+1,wins:g.wins.slice(),board:Array(121).fill(0),moves:[],phase:'play',turn:g.round%2?2:1,last:-1};
+  if(_gomoku.turn===2)void gomokuThink(_gomoku);else render();
+}
+// GOMOKU_MOVE_HISTORY_V1 只记录真正落下的棋子，重试不增加手数。
+function gomokuPosition(g){
+  const cols='ABCDEFGHIJK',black=g.round%2?1:2;
+  const coord=i=>cols[i%11]+(1+Math.floor(i/11));
+  const color=side=>side===black?'黑':'白';
+  const history=g.moves.map((i,n)=>(n+1)+'.'+(g.board[i]===2?'你':'对方')+color(g.board[i])+coord(i)).join(' ');
+  const rows=Array.from({length:11},(_,r)=>(' '+(r+1)).slice(-2)+' '+g.board.slice(r*11,r*11+11).map(v=>v===0?'.':v===black?'X':'O').join(''));
+  return ['五子棋第'+g.round+'局，黑先，横竖斜连五获胜。你执'+color(2)+'，对方执'+color(1)+'。',
+    '本局完整棋谱：'+(history||'尚未落子'),
+    '当前棋盘（X黑 O白 .空）','   '+cols,...rows,
+    g.moves.length?'对方刚下：'+coord(g.moves[g.moves.length-1]):'你先手',
+    '根据完整棋局重新判断双方攻防，只回复一个空位坐标。'].join('\n');
+}
+function gomokuParseMove(raw,board){
+  const value=String(raw||'').replace(/<think>[\s\S]*?<\/think>/gi,'').normalize('NFKC').trim().toUpperCase();
+  const m=value.match(/^([A-K])\s*(10|11|[1-9])[。.]?$/);
+  if(!m)return -1;
+  const i=(Number(m[2])-1)*11+m[1].charCodeAt(0)-65;
+  return board[i]===0?i:-1;
+}
+async function gomokuThink(g){
+  if(!gomokuLive(g)||g.turn!==2||g.phase!=='play'||g.thinking)return;
+  const c=getC(g.cid);
+  g.thinking=true;g.moveError=false;render();
+  try{
+    if(!c||c.deleted||c.blocked)throw Error('角色不可用');
+    const raw=await chatAPI([{role:'system',content:String(c.persona||c.name||'')},{role:'user',content:gomokuPosition(g)}],
+      {routeIndex:roleChatRouteIndex(c),aux:gameModelUseAux(),independentRoleModel:true,gomokuResult:true,max:180,timeout:32000});
+    if(!gomokuLive(g)||g.turn!==2||g.phase!=='play')return;
+    const i=gomokuParseMove(raw,g.board);
+    if(i<0)throw Error('无效坐标');
+    gomokuMove(i,2);
+  }catch(_){
+    if(gomokuLive(g)&&g.turn===2&&g.phase==='play'){g.moveError=true;render();}
+  }finally{g.thinking=false;}
+}
+function gomokuMove(i,who){
+  const g=_gomoku;
+  if(!gomokuLive(g)||g.phase!=='play'||g.turn!==who||!Number.isInteger(i)||g.board[i]!==0)return;
+  g.board[i]=who;g.moves.push(i);g.last=i;g.run=gomokuFive(g.board,i);
+  if(!g.run.length&&g.board.includes(0)){
+    g.turn=3-who;if(g.turn===2)void gomokuThink(g);else render();return;
+  }
+  g.winner=g.run.length?who:0;g.wins[g.winner]++;g.phase='reveal';g.revealAt=Date.now();
+  render();
+  g.timer=setTimeout(()=>{
+    if(!gomokuLive(g))return;
+    g.phase='result';render();void gomokuLine(g);
+  },g.winner?2300:950);
+}
+function gomokuRetryText(content){
+  return String(content||'').replace(/[\[【]\s*发朋友圈\s*[|｜:：][^\]】\n]*[\]】]/g,'').replace(/[\[【]\s*发朋友圈\s*[\]】][^\n]*/g,'').trim();
+}
+function gomokuScore(g){
+  return '你赢'+g.wins[2]+'局、输'+g.wins[1]+'局'+'，对方赢'+g.wins[1]+'局、输'+g.wins[2]+'局'+(g.wins[0]?'，平局'+g.wins[0]+'局':'');
+}
+function gomokuQuote(g){
+  return g.line?esc(g.line):g.failed?'<button onclick="gomokuLine(_gomoku)">没收到回应，点此重试</button>':'<small>正在想怎么说…</small>';
+}
+function updateGomokuQuote(g){
+  if(!gomokuLive(g)||g.phase!=='result')return;
+  const quote=document.querySelector('.gm-result .gm-quote');
+  if(quote)quote.innerHTML=gomokuQuote(g);
+}
+async function gomokuLine(g){
+  if(!gomokuLive(g)||g.phase!=='result'||g.busy||g.line)return;
+  const c=getC(g.cid);if(!c||c.deleted||c.blocked)return;
+  g.busy=true;g.failed=false;updateGomokuQuote(g);
+  const text='五子棋第'+g.round+'局结束，'+['平局','你输了','你赢了'][g.winner]+'。本次共'+gomokuScore(g)+'。';
+  try{
+    const raw=await chatAPI([{role:'system',content:String(c.persona||c.name||'')},{role:'user',content:text}],
+      {routeIndex:roleChatRouteIndex(c),aux:gameModelUseAux(),independentRoleModel:true,gomokuResult:true,max:180,timeout:32000});
+    if(!gomokuLive(g))return;
+    g.line=String(raw||'').replace(/<think>[\s\S]*?<\/think>|【[^】]*】|\[[^\]]*\]/gi,'').trim().split(/\r?\n/)[0].replace(/^[“「"]|[”」"]$/g,'').trim();
+    if(!g.line)g.failed=true;
+  }catch(_){g.failed=true;}
+  finally{g.busy=false;updateGomokuQuote(g);}
+}
+async function gomokuExit(toHome=false){
+  const g=_gomoku;
+  if(!gomokuLive(g)||g.closing)return;
+  if(g.phase==='reveal')return;
+  if(g.phase==='play'){
+    g.closing=true;
+    const ok=await uiConfirm('退出五子棋？未下完的这局不计胜负。');
+    g.closing=false;if(!ok||!gomokuLive(g))return;
+  }
+  clearTimeout(g.timer);_gomoku=null;
+  const c=getC(g.cid),count=g.wins.reduce((a,b)=>a+b,0);
+  const report='五子棋已结束，'+(count?'共下完'+count+'局，'+gomokuScore(g):'没有下完任何一局')+(g.phase==='play'?'，本局中途退出，不计胜负':'')+'。';
+  if(stack.length>1)stack.pop();else stack=[{p:'home'}];
+  if(toHome)stack=[{p:'home'}];
+  if(c&&!c.blocked&&!c.deleted){
+    const m=msgs(g.cid).find(m=>m.id===g.mid&&m.game==='gomoku');
+    if(m){m.status='finished';m.gomokuScore=report;}
+    save();
+  }
+  render();
+  if(c&&!c.blocked&&!c.deleted&&actId()===g.aid)scheduleReply(g.cid,'[功能事件即时反应｜五子棋结束]\n'+report+'请在微信私聊回复对方。',null,g.aid);
+}
+function gomokuStyle(){
+  if(document.getElementById('gomoku-style'))return;
+  const style=document.createElement('style');style.id='gomoku-style';
+  style.textContent=`
+.gm-stage,.gm-ticket{--ice:#ff5256;--dim:#999da6;color:#f6f6f7;text-align:left;font:15px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;box-sizing:border-box}
+.gm-stage *,.gm-ticket *{box-sizing:border-box}
+.gm-stage button,.gm-ticket button{appearance:none;cursor:pointer;touch-action:manipulation;margin:0;border:0;padding:0;font:inherit;color:inherit;background:transparent}
+.gm-stage{position:relative;background:#050506;flex:1;min-height:0;width:100%;height:100%;container-type:size;overflow:hidden;isolation:isolate;user-select:none}
+.gm-game{height:100%;display:flex;flex-direction:column;align-items:center;padding:6px 0 max(10px,env(safe-area-inset-bottom))}
+.gm-seat{display:flex;align-items:center;gap:16px;flex:1;min-height:0;width:min(100%,590px);padding:0 7%}
+.gm-seat.top{justify-content:flex-end;text-align:right}
+.gm-face{position:relative;flex:none}
+.gm-stage .gm-face .avatar{display:flex;overflow:hidden;width:clamp(40px,9cqh,78px)!important;height:clamp(40px,9cqh,78px)!important;border-radius:50%!important;align-items:center;justify-content:center;background:#24252a;box-shadow:0 0 0 1px #ffffff29;font-size:26px}
+.gm-face img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.gm-face:after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid transparent}
+.gm-active .gm-face:after{border-color:var(--ice)}
+.gm-seat b,.gm-result h2{display:block;max-width:55vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(19px,3.3cqh,29px);letter-spacing:-.6px;color:white}
+.gm-stage small{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.gm-stage .gm-active small{color:var(--ice)}
+.gm-seat small{display:inline-flex;gap:7px;align-items:center}
+.gm-stone{display:block;border-radius:50%;background:#f2f2f3;box-shadow:0 2px 4px #0005;width:12px;aspect-ratio:1}
+.gm-stone.black{background:#19191c;border:1.3px solid #e3e3e7}
+.gm-table{position:relative;flex:none;width:min(96%,calc(100cqh - 192px),560px);aspect-ratio:1;background:#1e1e20;border:5px solid #161618;border-radius:17px;box-shadow:inset 0 0 0 1px #353538,0 0 0 1px #252527}
+.gm-stage .gm-board{position:absolute;inset:0;display:grid;grid-template-columns:repeat(11,1fr);grid-template-rows:repeat(11,1fr)}
+.gm-board>button{position:relative;display:grid;place-items:center;border-radius:50%;box-shadow:none}
+.gm-board>button:focus-visible{outline:2px solid var(--ice)}
+.gm-board>button:active:not(:disabled){background:#ffffff18}
+.gm-board .gm-stone{width:76%;position:relative}
+.gm-stage svg.gm-grid,.gm-stage svg.gm-trace{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.gm-stage .gm-last:after{content:"";width:26%;aspect-ratio:1;border-radius:50%;background:#ff4147;position:absolute;left:37%;top:37%}
+.gm-last{animation:gm-drop .22s ease-out}
+.gm-board .gm-lit{animation:gm-lit .56s var(--lag) both}
+.gm-board .gm-muted{opacity:.38;transition:opacity .38s}
+.gm-trace path{stroke:#ff4147;stroke-linecap:round;stroke-width:1.05;fill:none;stroke-dasharray:1;animation:gm-draw 1s var(--delay) ease-in-out both;filter:drop-shadow(0 0 1.4px #ff252b)}
+.gm-stage .gm-x{position:absolute;top:10px;left:10px;border-radius:50%;width:40px;height:40px;color:#bbb;font-size:25px;z-index:2}
+.gm-round{position:absolute;bottom:max(20px,env(safe-area-inset-bottom));right:6%;font-size:12px;letter-spacing:1px;color:#9b9ba0}
+.gm-result{width:min(100%,430px);height:100%;margin:auto;overflow:auto;text-align:center;padding:32px 25px max(28px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:14px;animation:gm-enter .4s ease-out}
+.gm-result .gm-face{margin-top:auto}
+.gm-result h2{max-width:100%;margin:0;font-size:30px}
+.gm-score{display:flex;justify-content:space-between;width:100%;align-items:center;gap:12px;padding:17px 0;border-block:1px solid #ffffff20}
+.gm-score span{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:16px;color:#ccc}
+.gm-score b{font-size:25px;letter-spacing:3px}
+.gm-quote{padding:10px 6px;line-height:1.7;font-size:18px;overflow-wrap:anywhere;min-height:80px;margin-bottom:auto}
+.gm-result .gm-more{width:fit-content;max-width:100%;padding:0 28px;min-height:46px;border-radius:25px;color:#141416;background:white;font-weight:600}
+.gm-result .gm-leave{font-size:15px;color:#c1c1c5;min-height:44px;width:fit-content;padding:0 16px}
+.gm-ticket{width:min(245px,60vw);border-radius:17px;overflow:hidden;border:1px solid #414147;background:linear-gradient(120deg,#242428,#111114);position:relative;color:#fafafa}
+.gm-ticket .gm-cover{display:flex;align-items:center;justify-content:space-between;padding:17px 13px 15px;gap:5px}
+.gm-cover b{font-size:21px;letter-spacing:2px;color:#fafafa}
+.gm-cover small{display:block;color:#b3b4bc;font-size:10px;letter-spacing:1px;margin-bottom:3px}
+.gm-cover svg{width:38%;height:auto;flex:none}
+.gm-ticket footer{display:flex;align-items:center;justify-content:space-evenly;color:#b6b7c0;border-top:1px solid #ffffff20;font-size:13px;min-height:42px}
+.gm-ticket footer button{flex:1;min-height:43px;font-weight:600;color:#a6d4ff}
+.gm-ticket footer button+button{border-left:1px solid #ffffff22}
+.gm-ticket footer button.gm-no{color:#bbb}
+@keyframes gm-drop{from{transform:scale(1.24);opacity:.4}}
+@keyframes gm-lit{0%{transform:scale(1)}45%{transform:scale(1.18);box-shadow:0 0 17px #ff363c}100%{transform:scale(1.05);box-shadow:0 0 0 2.5px #ff4147,0 0 12px #ff252b80}}
+@keyframes gm-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes gm-enter{from{opacity:0;transform:translateY(10px)}}
+@container (max-height:510px){.gm-table{width:min(94%,calc(100cqh - 142px))}.gm-round{bottom:5px}.gm-game{padding:0}.gm-seat b{font-size:16px}}
+@media(prefers-reduced-motion:reduce){.gm-stage *{animation-duration:.01ms!important;animation-delay:0s!important}}
+`;document.head.appendChild(style);
+}
+function gomokuCard(c,m,me){
+  gomokuStyle();
+  const pair="'"+c.id+"','"+m.id+"'";
+  const action=ok=>`<button class="${ok?'':'gm-no'}" onclick="event.stopPropagation();roleGameInviteDecide(${pair},${ok})">${ok?'接受邀请':'婉拒'}</button>`;
+  const footer=m.status==='accepted'?`<button onclick="event.stopPropagation();gomokuBegin(${pair})">进入棋局　›</button>`:m.status==='declined'?'已婉拒':m.status==='finished'?'对局已结束':me?'等待对方回应':action(false)+action(true);
+  return `<div class="gm-ticket"><div class="gm-cover"><div><small>${me?'发出的邀请':'双人邀请'}</small><b>五子棋</b></div>
+    <svg viewBox="0 0 80 80" aria-hidden="true"><path stroke="#ffffff55" stroke-width=".8" d="M0 8H80M0 24H80M0 40H80M0 56H80M0 72H80M8 0V80M24 0V80M40 0V80M56 0V80M72 0V80"/>
+    <g fill="#17171b" stroke="#ff4147" stroke-width="1.8">${[8,24,40,56,72].map((x,j)=>`<circle cx="${x}" cy="${72-j*16}" r="6"/>`).join('')}</g>
+    <g fill="#f9f9fb"><circle cx="24" cy="24" r="6"/><circle cx="40" cy="56" r="6"/><circle cx="56" cy="40" r="6"/></g><path d="M8 72L72 8" stroke="#ff4147" stroke-width="1.7"/></svg></div><footer>${footer}</footer></div>`;
+}
+function renderGomoku(){
+  gomokuStyle();
+  const g=_gomoku,c=g&&getC(g.cid);
+  if(!c||g.aid!==actId())return '<button onclick="back()">返回</button>';
+  const names=['',esc(S.me.name||'我'),esc(c.remark||c.name||'对方')];
+  const face=n=>`<div class="gm-face">${av(n===1?S.me.avatar:c.avatar)}</div>`;
+  const stone=n=>`<i class="gm-stone ${n===g.round%2+1?'':'black'}"></i>`;
+  const seat=n=>{
+    const active=g.phase==='play'?g.turn===n:g.winner===n;
+    const status=n===2&&g.moveError?'<button style="padding:12px 0" onclick="gomokuThink(_gomoku)">未能落子，点此重试</button>':g.phase==='reveal'?(g.winner?active?'五子连珠':'本局结束':'平局'):active?(n===1?'该你落子':'思考中…'):(n===1?'你':'对方');
+    return `<div class="gm-seat ${n===2?'top':''} ${active?'gm-active':''}">${n===1?face(n):''}<div><b>${names[n]}</b><small>${stone(n)}${status} · ${g.wins[n]} 胜</small></div>${n===2?face(n):''}</div>`;
+  };
+  if(g.phase==='result')return `<div class="gm-stage"><div class="gm-result">
+    ${face(2)}<small>第 ${g.round} 局　·　${names[2]}</small><h2>${['和棋','你赢了','对方获胜'][g.winner]}</h2>
+    <div class="gm-score"><span>${names[1]}</span><b>${g.wins[1]} : ${g.wins[2]}</b><span>${names[2]}</span></div>
+    ${g.wins[0]?`<small>另有 ${g.wins[0]} 局平局</small>`:''}
+    <div class="gm-quote" aria-live="polite">${gomokuQuote(g)}</div>
+    <button class="gm-more" onclick="gomokuAgain()">再来一局</button><button class="gm-leave" onclick="gomokuExit()">结束游戏</button>
+    </div></div>`;
+  const at=i=>[i%11*10+5,Math.floor(i/11)*10+5].join(' ');
+  const run=g.run||[],elapsed=Date.now()-(g.revealAt||Date.now());
+  const grid=Array.from({length:11},(_,i)=>`M5 ${5+i*10}h100M${5+i*10} 5v100`).join('');
+  const cells=g.board.map((n,i)=>{
+    const j=run.indexOf(i),black=n===(g.round%2?1:2);
+    return `<button aria-label="${String.fromCharCode(65+i%11)}${1+Math.floor(i/11)}${n?black?' 黑子':' 白子':''}" ${n||g.turn!==1||g.phase!=='play'?'disabled':''} onclick="gomokuMove(${i},1)">${n?`<i class="gm-stone ${black?'black':''} ${j>=0?'gm-lit':run.length?'gm-muted':i===g.last?'gm-last':''}" style="--lag:${j*200-elapsed}ms"></i>`:''}</button>`;
+  }).join('');
+  return `<div class="gm-stage"><div class="gm-game"><button class="gm-x" aria-label="退出五子棋" onclick="gomokuExit()" ${g.phase==='reveal'?'disabled':''}>‹</button>
+    ${seat(2)}<div class="gm-table"><svg class="gm-grid" viewBox="0 0 110 110"><path d="${grid}" stroke="#88888e" stroke-width=".29" stroke-linecap="square"/></svg>
+    <div class="gm-board">${cells}</div>
+    ${run.length?`<svg class="gm-trace" viewBox="0 0 110 110" style="--delay:${-elapsed}ms"><path pathLength="1" d="M${at(run[0])}L${at(run[4])}"/></svg>`:''}</div>
+    ${seat(1)}<div class="gm-round">第 ${g.round} 局</div></div></div>`;
+}
 function gameHubSettings(){gameHubModal(`<h3>游戏设置</h3><div class="hint">上下文按完整回合保留，只影响需要文字对话的游戏。</div><div class="section"><div class="it"><span style="flex:1">游戏上下文回合数</span><input id="game_hist" type="number" min="2" max="100" step="1" value="${gameContextRounds()}" style="width:68px;text-align:center;border:1px solid #444;border-radius:8px;padding:6px;background:#202024;color:#fff"></div></div><div class="btns"><button class="btn g" onclick="closeModal()">取消</button><button class="btn p" onclick="gameContextSave();closeModal()">保存</button></div>`);}
 // GAMEHUB_REFERENCE_V1: reference layout; real entries, drafts and invitations retained.
 let _gameHubFilter='all';
 function gameHubFilterSet(key){if(!['all','duo','story','casual'].includes(key))return;_gameHubFilter=key;render();}
 function gameHubOpen(key){if(key==='tale'||key==='dread')return openApp(key);return pickGameChar(key);}
 function gameHubRandom(){const list=gameHubVisible();if(list.length)gameHubOpen(list[Math.floor(Math.random()*list.length)].k);}
-function gameHubVisible(){const order=['tale','dread','drawguess','heartquiz','soup','beads','escape','tod','quiz','drama','undercover','quick','wordguess'];return order.map(k=>GAMES.find(g=>g.k===k)).filter(Boolean).filter(g=>_gameHubFilter==='all'||(_gameHubFilter==='story'?['tale','dread','escape','drama'].includes(g.k):_gameHubFilter==='duo'?['drawguess','heartquiz','beads','tod','quiz','wordguess'].includes(g.k):['soup','beads','undercover','quick','tod','wordguess'].includes(g.k)));}
+function gameHubVisible(){const order=['tale','dread','drawguess','heartquiz','soup','beads','escape','tod','quiz','drama','undercover','quick','wordguess','gomoku'];return order.map(k=>GAMES.find(g=>g.k===k)).filter(Boolean).filter(g=>_gameHubFilter==='all'||(_gameHubFilter==='story'?['tale','dread','escape','drama'].includes(g.k):_gameHubFilter==='duo'?['drawguess','heartquiz','gomoku','beads','tod','quiz','wordguess'].includes(g.k):['soup','gomoku','beads','undercover','quick','tod','wordguess'].includes(g.k)));}
 function renderGameHub(){const drafts=gsDraftList(),dd=dgDraftList(),bd=typeof beadDraftCardsHTML==='function'?beadDraftCardsHTML():'',aux=gameModelUseAux();return `<div class="gamehub gamehub-reference"><div class="nav gamehub-nav"><button type="button" class="l" onclick="home()" aria-label="返回主屏幕">‹</button><span class="t" aria-hidden="true"></span><span class="r gamehub-actions"><button type="button" class="gamehub-model ${aux?'aux':''}" onclick="gameModelToggle()" title="切换游戏回复模型" aria-label="切换游戏回复模型，当前${aux?'副模型':'主模型'}">${svgIc('route',13,aux?'#d9c4f1':'#cbd4df')}<b>${aux?'副模型':'主模型'}</b></button><button type="button" class="gamehub-settings" onclick="gameHubSettings()">设置</button></span></div><div class="gamehub-scroll">
   <section class="gamehub-hero"><div><small>PLAY TOGETHER</small><h2>游戏大厅</h2><span class="gamehub-english">GAME STUDIO</span><p>选一场游戏，邀请喜欢的人一起。</p><button class="gamehub-random" onclick="gameHubRandom()">${gameLineIcon('tod')}<b>随机一局</b><span>›</span></button></div></section>
   ${(drafts.length||dd.length||bd)?`<div class="gamehub-title"><b>继续游戏 <span>›</span></b></div><div class="gamehub-drafts">${bd}${dd.map((d,i)=>{const c=getC(d.cid);return `<button onclick="dgOpenSetup('${d.cid}')"><i>${gameLineIcon('drawguess')}</i><span><b>继续画作</b><small>${esc((c&&(c.remark||c.name))||'角色')} · 可继续或重新选择</small></span><em>›</em></button>`;}).join('')}${drafts.map((d,i)=>`<button onclick="gsResumeDraft(${i})"><i>${gameLineIcon(d.kind)}</i><span><b>${esc(d.title||'未结束的游戏')}</b><small>${esc(((getC(d.cid)||{}).remark||(getC(d.cid)||{}).name||'角色'))} · ${(d.msgs||[]).length} 条记录</small></span><em>›</em></button>`).join('')}</div>`:''}
-  <div class="gamehub-filters" role="group" aria-label="游戏分类">${[['all','全部'],['duo','双人'],['story','剧情'],['casual','轻松']].map(([k,n])=>`<button class="${_gameHubFilter===k?'on':''}" aria-pressed="${_gameHubFilter===k}" onclick="gameHubFilterSet('${k}')">${n}</button>`).join('')}</div><div class="gamehub-grid">${gameHubVisible().map(g=>{const number={tale:'01',dread:'02',drawguess:'03',heartquiz:'04',soup:'05',beads:'06',escape:'07',tod:'08',quiz:'09',drama:'10',undercover:'11',quick:'12',wordguess:'13'};return `<article tabindex="0" role="button" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();gameHubOpen('${g.k}')}" data-game="${g.k}" class="gamehub-card ${g.k==='tale'?'wide story':g.k==='heartquiz'?'wide featured':''}" onclick="gameHubOpen('${g.k}')"><i class="gamehub-art gamehub-icon-${g.k}">${gameLineIcon(g.k)}</i><div class="gamehub-card-copy"><div class="gamehub-meta">${number[g.k]} ${g.k==='tale'?'<span>剧情</span>':g.k==='heartquiz'?'<span class="hot">热门</span>':''}</div><b>${esc(g.n)}</b><small>${esc(g.tag||(MIX_GAME_KEYS.indexOf(g.k)>=0?'支持单人 / 多人房':'单人游戏'))}</small></div>${g.k==='tale'?'<div class="gamehub-mystery" aria-hidden="true"><i>?</i></div>':g.k==='heartquiz'?'<div class="gamehub-orbit" aria-hidden="true"><svg viewBox="0 0 16 16"><defs><pattern id="hub-heart-pixels" width="1" height="1" patternUnits="userSpaceOnUse"><rect width="1" height="1" fill="#bb7b9b" stroke="#75465f" stroke-width=".09"/></pattern></defs><path d="M2 2h3v1h1v1h1V3h1V2h3v1h2v2h1v4h-2v2h-2v2H8v2H6v-2H4v-2H2V9H0V5h1V3h1Z" fill="url(#hub-heart-pixels)"/></svg></div>':''}${MIX_GAME_KEYS.indexOf(g.k)>=0?`<button class="gamehub-multi" onclick="event.stopPropagation();openMixedGamePicker('${g.k}')">多人</button>`:'<span class="gamehub-chevron">›</span>'}</article>`;}).join('')}</div>
+  <div class="gamehub-filters" role="group" aria-label="游戏分类">${[['all','全部'],['duo','双人'],['story','剧情'],['casual','轻松']].map(([k,n])=>`<button class="${_gameHubFilter===k?'on':''}" aria-pressed="${_gameHubFilter===k}" onclick="gameHubFilterSet('${k}')">${n}</button>`).join('')}</div><div class="gamehub-grid">${gameHubVisible().map(g=>{const number={tale:'01',dread:'02',drawguess:'03',heartquiz:'04',soup:'05',beads:'06',escape:'07',tod:'08',quiz:'09',drama:'10',undercover:'11',quick:'12',wordguess:'13',gomoku:'14'};return `<article tabindex="0" role="button" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();gameHubOpen('${g.k}')}" data-game="${g.k}" class="gamehub-card ${g.k==='tale'?'wide story':g.k==='heartquiz'?'wide featured':''}" onclick="gameHubOpen('${g.k}')"><i class="${g.k==='gomoku'?'':'gamehub-art'} gamehub-icon-${g.k}">${gameLineIcon(g.k)}</i><div class="gamehub-card-copy"><div class="gamehub-meta">${number[g.k]} ${g.k==='tale'?'<span>剧情</span>':g.k==='heartquiz'?'<span class="hot">热门</span>':''}</div><b>${esc(g.n)}</b><small>${esc(g.tag||(MIX_GAME_KEYS.indexOf(g.k)>=0?'支持单人 / 多人房':'单人游戏'))}</small></div>${g.k==='tale'?'<div class="gamehub-mystery" aria-hidden="true"><i>?</i></div>':g.k==='heartquiz'?'<div class="gamehub-orbit" aria-hidden="true"><svg viewBox="0 0 16 16"><defs><pattern id="hub-heart-pixels" width="1" height="1" patternUnits="userSpaceOnUse"><rect width="1" height="1" fill="#bb7b9b" stroke="#75465f" stroke-width=".09"/></pattern></defs><path d="M2 2h3v1h1v1h1V3h1V2h3v1h2v2h1v4h-2v2h-2v2H8v2H6v-2H4v-2H2V9H0V5h1V3h1Z" fill="url(#hub-heart-pixels)"/></svg></div>':''}${MIX_GAME_KEYS.indexOf(g.k)>=0?`<button class="gamehub-multi" onclick="event.stopPropagation();openMixedGamePicker('${g.k}')">多人</button>`:'<span class="gamehub-chevron">›</span>'}</article>`;}).join('')}</div>
   <button class="gamehub-gallery" onclick="dgOpenGallery()"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="m12 32 22-22 5 5-22 22-8 2 3-7Zm18-18 5 5M9 10v6M6 13h6M38 34v6M35 37h6M17 42v3M15.5 43.5h3"/></svg><span><b>我的画作</b><small>查看、保留或删除已经完成的画布</small></span><em>›</em></button>
   </div></div>`;}
 function pickGameChar(k){if(k==='pixelhome')return northOpenComponent('pixelhome','像素少女',()=>openPixelHome());const cs=S.contacts.filter(c=>!c.deleted);if(!cs.length){toast('先创建一个角色');return;}
@@ -12700,13 +12941,13 @@ function sendGameInvite(k,cid){const g=gameDefinition(k);const c=getC(cid);if(!g
   if(c.blocked){toast('ta把你拉黑了，没法邀请');return;}
   const mc={role:'user',type:'gameinvite',game:k,gname:g.n,ge:g.e,status:'pending',id:uid(),time:Date.now()};
   msgs(cid).push(mc);save();openChat(cid);
-  const note='[系统：'+S.me.name+'给你发来一张【游戏邀请卡片】，想拉你一起玩「'+g.e+' '+g.n+'」。请你按当下心情和人设决定：愿意陪ta玩，就【单独一行】输出 [同意游戏] 再说一句答应的话；这会儿不想玩/在忙，就【单独一行】输出 [拒绝游戏] 并温柔说明。注意：只有你[同意游戏]，ta才能进去和你一起玩；这两个标记不会被读出来。]';
+  const note=k==='gomoku'?'[五子棋邀请：按人设单独一行发[同意游戏]或[拒绝游戏]，再说一句。]':'[系统：'+S.me.name+'给你发来一张【游戏邀请卡片】，想拉你一起玩「'+g.e+' '+g.n+'」。请你按当下心情和人设决定：愿意陪ta玩，就【单独一行】输出 [同意游戏] 再说一句答应的话；这会儿不想玩/在忙，就【单独一行】输出 [拒绝游戏] 并温柔说明。注意：只有你[同意游戏]，ta才能进去和你一起玩；这两个标记不会被读出来。]';
   scheduleReply(cid,note);}
 function gameInviteDecide(id,ok){const c=getC(id);if(!c)return false;const inv=[...msgs(id)].reverse().find(x=>x.type==='gameinvite'&&x.role==='user'&&x.status==='pending');if(!inv)return false;
   inv.status=ok?'accepted':'declined';
   if(ok){c.gamesPlayed=c.gamesPlayed||[];if(inv.gname&&c.gamesPlayed.indexOf(inv.gname)<0){c.gamesPlayed.push(inv.gname);if(c.gamesPlayed.length>30)c.gamesPlayed.shift();}}
   save();if(cur().p==='chat'&&cur().id===id)refreshChatMessages(id);else if(cur().p==='wechat')render();return true;}
-function gameKindFromLabel(label){const text=String(label||'').trim().toLowerCase();if(!text)return'';if(/像素少女/.test(text))return'pixelhome';if(/电子宠物/.test(text)||text==='pet')return'pet';if(/像素|拼拼乐|拼豆/.test(text))return'beads';if(/心动审判|情侣问答/.test(text))return'heartquiz';if(/你画我猜|画画/.test(text))return'drawguess';const hit=GAMES.find(x=>x&&(String(x.k).toLowerCase()===text||String(x.n).toLowerCase()===text));return hit&&hit.k||'';}
+function gameKindFromLabel(label){const text=String(label||'').trim().toLowerCase();if(!text)return'';if(/五子棋|五子连珠/.test(text))return'gomoku';if(/像素少女/.test(text))return'pixelhome';if(/电子宠物/.test(text)||text==='pet')return'pet';if(/像素|拼拼乐|拼豆/.test(text))return'beads';if(/心动审判|情侣问答/.test(text))return'heartquiz';if(/你画我猜|画画/.test(text))return'drawguess';const hit=GAMES.find(x=>x&&(String(x.k).toLowerCase()===text||String(x.n).toLowerCase()===text));return hit&&hit.k||'';}
 function latestUserGameInvite(id){return[...msgs(id)].reverse().find(x=>x&&x.type==='gameinvite'&&x.role==='user')||null;}
 function roleGameAcceptOrReinvite(id,label){if(gameInviteDecide(id,true))return true;const latest=latestUserGameInvite(id),kind=gameKindFromLabel(label)||(latest&&latest.game)||'';return !!(latest&&latest.status==='declined'&&kind&&roleGameInvite(id,kind));}
 function roleGameInvite(id,kind){kind=gameKindFromLabel(kind)||'drawguess';const c=getC(id),g=gameDefinition(kind);if(!c||!g)return false;const recent=[...msgs(id)].reverse().find(x=>x&&x.type==='gameinvite'&&x.game===kind&&x.role==='assistant'&&x.status==='pending');if(recent)return true;const m={role:'assistant',type:'gameinvite',game:kind,gname:g.n,ge:'',status:'pending',from:'ta',id:uid(),time:Date.now()};msgs(id).push(m);notifyIncoming(c,m);save();refreshChatMessages(id);return true;}
@@ -12716,6 +12957,7 @@ function startGame(k,cid){const g=gameDefinition(k);if(!g)return;closeModal();if
   if((k==='pixelhome'||k==='pet')&&!(k==='pet'?typeof openPetGame==='function':typeof openPixelHome==='function'))return northOpenComponent(k,k==='pet'?'电子宠物':'像素少女',()=>k==='pet'?openPetGame():openPixelHome());
   if(k==='pixelhome')return openPixelHome();
   if(k==='pet')return openPetGame();
+  if(k==='gomoku'){const m=[...msgs(cid)].reverse().find(x=>x.game==='gomoku'&&x.type==='gameinvite');return gomokuBegin(cid,m&&m.id);}
   if(k==='drawguess')return dgOpenSetup(cid);
   if(k==='beads'&&typeof beadOpenSetup==='function')return beadOpenSetup(cid);
   if(k==='heartquiz')return heartQuizOpenSetup(cid);
@@ -19387,6 +19629,7 @@ function buildPart(c,m,me){
   if(m.type==='roleplayinvite'){const st=m.finished?'本局已结束':(m.active?'剧情进行中':'等待进入'),who=me?'我发起':'TA发起',roles=me?((m.hisRole?('TA扮演：'+esc(m.hisRole)):'')+(m.meRole?('<br>我扮演：'+esc(m.meRole)):'')):((m.meRole?('本局你扮演：'+esc(m.meRole)):'')+(m.hisRole?('<br>TA扮演：'+esc(m.hisRole)):''));
     return `<div class="card" style="width:252px;background:linear-gradient(145deg,#101821,#172233);border:1px solid #435267;box-shadow:0 8px 22px rgba(0,0,0,.22)"><div style="padding:13px 13px 12px"><div style="color:#9db0c6;font-size:11px;margin-bottom:7px;display:flex;align-items:center;gap:6px;letter-spacing:.5px">${svgIc('mask',13,'#9db0c6')} 角色扮演房间 · ${esc(who)}</div><div style="color:#eef3f8;font-size:15px;font-weight:700;line-height:1.35">${esc(m.title||'本次剧情')}</div><div style="color:#9fb0c0;font-size:12px;margin-top:7px;line-height:1.65">${roles}${m.when?('<br>时间：'+esc(m.when)) : ''}</div></div><div class="cfoot" style="color:#8fa0b6;background:rgba(255,255,255,.05)">${esc(st)}</div></div><div style="display:flex;gap:6px;margin-top:5px"><button class="minibtn" style="background:#243447;color:#fff" onclick="event.stopPropagation();openRoleplayFromCard('${m.roomId||c.id}')">${m.finished?'查看存档':'进入剧情'}</button></div>`;}
   if(m.type==='gameinvite'){const st=m.status,playing=st==='accepted',rolePending=!me&&st==='pending';if(m.game==='drawguess')return `<div class="dg-invite"><i>${gameLineIcon('drawguess')}</i><div class="dg-invite-copy"><small>DRAWING ROOM · PRIVATE</small><b>你画我猜</b><span>${me?'我想和你一笔一笔画':'想邀请你进入画室'}</span></div><div class="dg-invite-lines"><i></i><i></i><i></i></div><footer>${st==='accepted'?'邀请已接受':st==='declined'?'这次没有进入画室':me?'等待TA回应':'等待你的选择'}</footer></div>${rolePending?`<div class="dg-invite-actions"><button onclick="event.stopPropagation();roleGameInviteDecide('${c.id}','${m.id}',true)">接受邀请</button><button onclick="event.stopPropagation();roleGameInviteDecide('${c.id}','${m.id}',false)">婉拒</button></div>`:''}${playing?`<div class="dg-invite-actions"><button onclick="event.stopPropagation();enterGameNow('${c.id}','drawguess')">进入画室</button></div>`:''}`;
+    if(m.game==='gomoku')return gomokuCard(c,m,me);
     if(m.game==='beads'&&typeof beadInviteCardHTML==='function')return beadInviteCardHTML(c,m,me,rolePending,playing);
     if(m.game==='heartquiz'){const statusText=st==='accepted'?'邀请已接受 · 可以开始':st==='declined'?'这次暂不进入问卷':me?'等待TA回应':'等待你的选择',who=me?'我发出的邀请':esc(c.remark||c.name)+' 邀请你';return `<div class="hq-invite-card ${st||'pending'}"><div class="hq-invite-main"><div class="hq-invite-head"><i>${gameLineIcon('heartquiz')}</i><span>${who}</span></div><h3>心动审判</h3><p>三十次选择，看看彼此会把答案锁在哪一边。</p><div class="hq-invite-meta"><span>白卷</span><i></i><span>黑卷</span><b>30 QUESTIONS</b></div></div><div class="hq-invite-foot"><span>${statusText}</span><em>›</em></div></div>${rolePending?`<div class="hq-invite-actions"><button onclick="event.stopPropagation();roleGameInviteDecide('${c.id}','${m.id}',true)">接受邀请</button><button onclick="event.stopPropagation();roleGameInviteDecide('${c.id}','${m.id}',false)">婉拒</button></div>`:''}${playing?`<div class="hq-invite-actions enter"><button onclick="event.stopPropagation();enterGameNow('${c.id}','heartquiz')">进入心动审判</button></div>`:''}`;}
     return `<div class="card" style="width:240px;background:#1d2342;border:1px solid #4a5bb0"><div style="padding:12px"><div style="color:#9db4ff;font-size:11px;margin-bottom:4px">游戏邀请</div><div style="color:#e3e9ff;font-size:14px;font-weight:600">${esc(m.ge||'')} ${esc(m.gname||'一起玩')}</div><div style="color:#aab6e8;font-size:12px;margin-top:5px">想拉你进游戏空间一起玩</div></div><div class="cfoot" style="color:#8fa0d8">${st==='accepted'?'已经答应':st==='declined'?'这会儿不想玩':'等待回应'}</div></div>${playing?`<div style="display:flex;gap:6px;margin-top:4px"><button class="minibtn" style="background:#5b6bd6;color:#fff" onclick="event.stopPropagation();enterGameNow('${c.id}','${m.game}')">进入游戏</button></div>`:''}`;}
@@ -21589,6 +21832,9 @@ function altFriendFirstContact(c,aid){if(!c||!aid||aid==='main')return false;con
 function altFriendOpeningFallback(c){return '刚加上就来找我，是有什么事吗？';}
 function wechatRoleDrift(t){t=roleVisibleEnvelopeText(t);return !t||wechatReasoningLeak(t)||isRefusal(t)||wechatServiceGreeting(t)||splitBubbles(t).some(isOOCLine);}
 async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions){replyAccount=replyAccount||actId();replyIntent=offlineReplyIntent(id,note,replyIntent);if(offlineReplyBlocked(replyIntent,id))return;if((typeof NorthTravelOrders!=='undefined'&&!NorthTravelOrders.noteValid(note)||typeof NorthConcertBooking!=='undefined'&&!NorthConcertBooking.noteValid(note)||typeof NorthTravelTaxi!=='undefined'&&!NorthTravelTaxi.noteValid(note)||typeof photoAlbumEventNoteValid==='function'&&!photoAlbumEventNoteValid(note,id,replyAccount)||String(note||'').includes('[日程受邀提醒作用域|')&&!calInviteNoteValid(note,id,replyAccount)))return false;if(replyToken==null&&!note)replyToken=replyEpoch(id,replyAccount);if((replyStale(id,replyToken,replyAccount)||(typeof rolePreciseTimeNoteValid==='function'&&!rolePreciseTimeNoteValid(note,id))))return;if(actId()!==replyAccount){deferAccountReply(id,note,replyToken,replyAccount);return;}const _rawOutput=typeof modelOutputUnfiltered==='function'&&modelOutputUnfiltered();const c=getC(id);if(!c||c.blocked||c.deleted)return;const _wxLoginCompletion=wxLoginCompletionFeature(note),_wxLoginVisibleBefore=_wxLoginCompletion?replyVisibleAssistantCount(id,replyAccount):0;/* 已删除的角色(找回箱里)绝不后台发消息 */
+  // GOMOKU_CHAT_RECEIPT_V1 朋友圈不算赛后私聊，沿用功能事件的单次补发。
+  const _gameEndChat=String(note||'').includes('[功能事件即时反应｜五子棋结束]');
+  const _gameEndBefore=_gameEndChat?replyVisibleAssistantCount(id,replyAccount):0;
   const _reasoningCapture={rows:[]};
   replyNoVisibleReasonSet(id,replyAccount,replyToken,'');
   /* 伴生真实读取不能占住普通微信回复；只有发起读取的那条消息由下方精确 pending 键接管。 */
@@ -21647,7 +21893,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     const _recentVision=[...lastRounds(msgs(id),Math.max(3,+S.settings.hist||12))].reverse().find(m=>m&&m.role==='user'&&m.type==='image'&&m.desc),_visionGuard=!note&&_recentVision&&(_lu&&_lu.type==='image'||/(?:这张|那张|上一张|上面|前面|之前发的|刚才发的).{0,8}(?:图|照片|截图)|(?:图|照片|截图).{0,8}(?:里|中|上|写了什么|说了什么)/.test(_userText))?'\n\n# 本轮图片事实（必须遵守）\n'+(_recentVision.textCard?'对方发来一张图文照片卡，这在聊天里是一张图片。对方亲自填写的照片描述是：'+_recentVision.desc+'\n只能把这段描述当作画面事实来理解并自然回应，不能添加描述里不存在的视觉细节。':'对方发来的图片已经成功显示，你确实看到了。识图得到的真实画面是：'+_recentVision.desc+'\n直接针对画面自然回应；禁止说图片没收到、没显示、看不到或识图失败，禁止让对方重发。'):'';
     if(typeof NorthMarketBusiness!=='undefined')await NorthMarketBusiness.refresh();
     if(typeof window!=='undefined'&&window.WebNeteaseListen){await window.WebNeteaseListen.beforeChat(c);if(replyStale(id,replyToken,replyAccount))return;}
-    const _giftIntent='',_giftTurnPrompt='',_thoughtIntent=!note&&thoughtEggRequestIntent(_userText),_thoughtTurnPrompt=_thoughtIntent?thoughtEggRequestPrompt(_userText):'',_relIntent=null,_baseOpt=_memCtx?{selectiveMemory:true,memoryItems:_memCtx.items,commercePayment:true}:{commercePayment:true},_usageTruth=replyAccount==='main'?rolePhoneAuthoritativeUsageContext(c):'',_tail=wechatCallTruthPrompt(id,replyAccount)+(_explicitCallTurn?'\n本轮对方明确提出打'+(_requestedCallKind==='video'?'视频':'语音')+'电话。如果你现在要打，用 '+(_requestedCallKind==='video'?'[来电|视频]':'[来电|语音]')+' 发起；暂时不方便就正常回复。不要用“正在拨通”代替发起来电，也不要提前说已接通。':'')+codeTaskPrompt(c)+roleDrawingPrompt(c)+lifeNoteModelPrompt(c,typeof promptCompact==='function'&&promptCompact('notebook'))+(_appFoodRequest&&_appFoodRequest.followup?'\n\n# 本轮App点餐上下文\n'+JSON.stringify(_appFoodRequest)+'\n本轮店名补充和催促接住这笔请求，不能另开无关订单；已完成时不要再下单。是否查询、是否立即点仍由你决定，查App目录用[查店铺|具体词]，不要查现实网页来否认App店。':'')+(_memCtx?memoryRetrievalPrompt(c,_memCtx):'')+_webPrompt+_visionGuard+_voiceTurnPrompt+_thoughtTurnPrompt+_usageTruth+wxGroupMutePrompt(c)+roleSongPrompt(c,note?'':_userText,'wechat',_roleSongPlan),_sys=buildSystem(c,Object.assign({},_baseOpt,{natural:_naturalOn,query:_memQuery,promptChannel:'wx'}))+_tail,_stableSys=_naturalOn?buildSystem(c,Object.assign({},_baseOpt,{natural:true,allModules:true,query:_memQuery,promptChannel:'wx'}))+_tail:_sys;
+    const _giftIntent='',_giftTurnPrompt='',_thoughtIntent=!note&&thoughtEggRequestIntent(_userText),_thoughtTurnPrompt=_thoughtIntent?thoughtEggRequestPrompt(_userText):'',_relIntent=null,_baseOpt=_memCtx?{selectiveMemory:true,memoryItems:_memCtx.items,commercePayment:true}:{commercePayment:true},_usageTruth=replyAccount==='main'?rolePhoneAuthoritativeUsageContext(c):'',_tail=(!note&&_lu&&_lu.type==='text'&&/五子棋|五子连珠/.test(_userText)?'\n想一起下五子棋时单发一行[五子棋]邀请，等对方接受。':'')+wechatCallTruthPrompt(id,replyAccount)+(_explicitCallTurn?'\n本轮对方明确提出打'+(_requestedCallKind==='video'?'视频':'语音')+'电话。如果你现在要打，用 '+(_requestedCallKind==='video'?'[来电|视频]':'[来电|语音]')+' 发起；暂时不方便就正常回复。不要用“正在拨通”代替发起来电，也不要提前说已接通。':'')+codeTaskPrompt(c)+roleDrawingPrompt(c)+lifeNoteModelPrompt(c,typeof promptCompact==='function'&&promptCompact('notebook'))+(_appFoodRequest&&_appFoodRequest.followup?'\n\n# 本轮App点餐上下文\n'+JSON.stringify(_appFoodRequest)+'\n本轮店名补充和催促接住这笔请求，不能另开无关订单；已完成时不要再下单。是否查询、是否立即点仍由你决定，查App目录用[查店铺|具体词]，不要查现实网页来否认App店。':'')+(_memCtx?memoryRetrievalPrompt(c,_memCtx):'')+_webPrompt+_visionGuard+_voiceTurnPrompt+_thoughtTurnPrompt+_usageTruth+wxGroupMutePrompt(c)+roleSongPrompt(c,note?'':_userText,'wechat',_roleSongPlan),_sys=buildSystem(c,Object.assign({},_baseOpt,{natural:_naturalOn,query:_memQuery,promptChannel:'wx'}))+_tail,_stableSys=_naturalOn?buildSystem(c,Object.assign({},_baseOpt,{natural:true,allModules:true,query:_memQuery,promptChannel:'wx'}))+_tail:_sys;
     const _historySource=roleReplyOnlineHistorySource(c,lastRounds(msgs(id).filter(message=>!message._jointMemoryPlanNotice),S.settings.hist||12),Date.now()),hist=chatHistoryWithDateBoundaries(_historySource,m=>{
       if(m._call){const cn=callToCN(m.content!=null?m.content:msgToText(m));return cn?{role:_naturalOn&&m.type==='sys'?'system':m.role,content:cn}:null;}
       return {role:(_naturalOn&&m.type==='sys')||m._transferReceipt?'system':m.role,content:typeof window!=='undefined'&&window.WebNeteaseListen?window.WebNeteaseListen.historyContent(m,msgToText(m)):msgToText(m)};}).filter(x=>x&&x.content!=null);
@@ -21785,7 +22031,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     const _appControlTags=[];content=roleJailTakeTags(content,_appControlTags);content=roleActionEnvelopeContent(content).replace(/[\[【]\s*(?:锁定|上锁|解锁)\s*[|｜:：]\s*[^\]】]*[\]】]/g,t=>{_appControlTags.push(t);return '';});const _appControlMessageIds=new Set(msgs(id).map(m=>m.id));
     content=applyControlTags(content,c,id,_statedPwd,_userText,_replyActionOutcome);content=applyGroupUnmuteTag(content,c);if(typeof relConsumeTags==='function')content=relConsumeTags(content,c);
     content=applyGrudgeTags(content,c,_replyActionOutcome);content=applyStarTags(content,_replyActionOutcome);content=cohabConsumeOnlineState(content,c,id,{userText:_userText,audit:_replyActionOutcome});
-    bubbleNaturalRequest(_userText,c);content=applyBubbleTags(content,c,_replyActionOutcome);if(!_rawOutput)content=await ensureRequestedPhotoCaptionMoment(content,c,_userText);if(!_rawOutput)content=await ensureRequestedDouyin(content,c,_userText);if(replyAccountChanged(id,note,replyToken,replyAccount,typingEl))return;content=consumeMomentCommands(content,c,{toast:true,userText:_userText,preserveText:_rawOutput},_replyActionOutcome);content=consumeDouyinCommands(content,c,{toast:true,userText:_userText,preserveText:_rawOutput},_replyActionOutcome);content=consumeDouyinUngag(content,c,_replyActionOutcome);content=await coupleAlbumConsumeSaveTag(content,c,_replyActionOutcome,note?'':_userText);if(!_rawOutput)content=forceRequestedVoiceReply(content,_voiceRequired?_userText:'',c);if(_replyActionOutcome.handled)_replyAuditHandled=true;if(_replyActionOutcome.failed)_replyAuditPartial=true;
+    bubbleNaturalRequest(_userText,c);content=applyBubbleTags(content,c,_replyActionOutcome);if(!_rawOutput)content=await ensureRequestedPhotoCaptionMoment(content,c,_userText);if(!_rawOutput)content=await ensureRequestedDouyin(content,c,_userText);if(replyAccountChanged(id,note,replyToken,replyAccount,typingEl))return;content=_gameEndChat&&note.includes('本次仅重试一次')?gomokuRetryText(content):content=consumeMomentCommands(content,c,{toast:true,userText:_userText,preserveText:_rawOutput},_replyActionOutcome);content=consumeDouyinCommands(content,c,{toast:true,userText:_userText,preserveText:_rawOutput},_replyActionOutcome);content=consumeDouyinUngag(content,c,_replyActionOutcome);content=await coupleAlbumConsumeSaveTag(content,c,_replyActionOutcome,note?'':_userText);if(!_rawOutput)content=forceRequestedVoiceReply(content,_voiceRequired?_userText:'',c);if(_replyActionOutcome.handled)_replyAuditHandled=true;if(_replyActionOutcome.failed)_replyAuditPartial=true;
     if(/拉黑|加回|删了你|删除你|拉进黑名单|原谅你/.test(content)&&!/报备|别的微信号|加了你|加你、|有人加|有别人加/.test(note||''))applyBlockIntent(content,c,id);
 
     if(!_rawOutput&&!_wxLoginCompletion){const _nativeInspectionQueued=maybeSpyIntent(content,c,id,_lu,{nativeOnly:true,immediate:true,suppressInitial:true});if(_nativeInspectionQueued){roleInterceptDiagnosticTurnSelect(_replyAudit,content);_replyAuditPartial=!!roleInterceptDiagnosticComparable(content,true);_replyAuditHandled=true;_replyAuditFinal=content;if(typingEl&&typingEl.isConnected)typingEl.remove();return true;}else{const _phoneGuard=guardUnverifiedRolePhoneReply(content,note);content=_phoneGuard.content;if(_phoneGuard.focus){if(queueNativeInspection(id,_lu,_phoneGuard.focus,{bySheTold:true,suppressInitial:true,immediate:true,forceResult:true})){roleInterceptDiagnosticTurnSelect(_replyAudit,content);_replyAuditPartial=!!roleInterceptDiagnosticComparable(content,true);_replyAuditHandled=true;_replyAuditFinal=content;if(typingEl&&typingEl.isConnected)typingEl.remove();return true;}}else maybeSpyIntent(content,c,id,_lu);}}
@@ -21793,6 +22039,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     maybeCollarIntent(content,c);maybeGrudgeResolve(content,c,id);
     // [来电|语音/视频] 容错：哪怕模型把它写在句子中间(不是单独一行)，也照样触发来电、并从文字里抹掉，别漏成文字
     content=content.replace(/[\[【]\s*来电\s*[\|｜]\s*(语音|视频)\s*[\]】]/g,(m,k)=>{_queueReplyIncoming(k==='视频'?'video':'voice');return '';});
+    content=content.replace(/[\[【]\s*五子棋\s*[\]】]/g,'\n[五子棋]\n');
     // [同意游戏]/[拒绝游戏]：哪怕写在句中也照样落地，并从文字里抹掉
     content=content.replace(/[\[【]\s*(同意游戏|拒绝游戏)\s*[\]】]/g,(m,act)=>{const ok=act==='同意游戏'?(roleGameAcceptOrReinvite(id,'')===true):(gameInviteDecide(id,false)===true);if(ok)_replyAuditHandled=true;else _replyAuditPartial=true;return '';});
     content=content.replace(/[\[【]\s*(?:接受|同意)(?:了)?(?:你的)?游戏邀请\s*(?:[|｜:：]\s*([^\]】]+))?\s*[\]】]/g,(m,label)=>{if(roleGameAcceptOrReinvite(id,label||''))_replyAuditHandled=true;else _replyAuditPartial=true;return '';});
@@ -21933,6 +22180,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
       mm=line.match(/^\[角色扮演\|?([^\]]*)\]$/);if(mm){await rpCreateInviteFromAI(id,(mm[1]||'').trim()||'你自由发挥');got=true;continue;}
       if(/^\[你画我猜\]$/.test(line)){if(!roleGameInvite(id))_replyAuditPartial=true;got=true;continue;}
       if(/^\[心动审判\]$/.test(line)){if(!roleGameInvite(id,'heartquiz'))_replyAuditPartial=true;got=true;continue;}
+      if(/^\[五子棋\]$/.test(line)){if(!roleGameInvite(id,'gomoku'))_replyAuditPartial=true;got=true;continue;}
       if(/^\[像素拼拼乐\]$/.test(line)){if(!roleGameInvite(id,'beads'))_replyAuditPartial=true;got=true;continue;}
       mm=line.match(/^\[亲属卡\|?([0-9]*)\]$/);if(mm){const q=+mm[1]||500;const fc={role:'assistant',type:'familycard',quota:q,bound:false,id:uid(),time:Date.now()};replyHandoffPush(_handoffTurn,msgs(id),fc);notifyIncoming(c,fc);save();refreshChatMessages(id);continue;}
       mm=line.match(/^\[推荐好友\|([^|\]]*)\|?([^\]]*)\]$/);if(mm){const nc={role:'assistant',type:'namecard',dir:'his',cname:(mm[1]||'朋友').trim(),persona:(mm[2]||'').trim(),wxid:genWxid(),added:false,id:uid(),time:Date.now()};{const rv=typeof relFindByName==='function'&&relFindByName(c,nc.cname),rp=rv&&relPerson(rv.other);if(rp&&!relRecommendable(rp)&&!rp.cid){_replyAuditPartial=true;continue;}/* 已故、失联、没有微信的人推荐不了 */if(rp&&!rp.cid){nc.personId=rp.id;nc.cname=rp.name;nc.avatar=rp.avatar||'';if(!nc.persona)nc.persona=rp.identity||String(rp.persona||'').slice(0,40);}}/* 推荐的是他关系网里的人：加了以后两边都知道是谁 */replyHandoffPush(_handoffTurn,msgs(id),nc);c._pushedToMe=c._pushedToMe||[];c._pushedToMe.push(nc.cname);notifyIncoming(c,nc);save();refreshChatMessages(id);continue;}
@@ -21984,6 +22232,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     if(got)relationshipCommit(c,_relIntent,content);
     if(got&&manualUnlockReplyActive(note))manualUnlockReplyRemember(c,content,note);
     if(got)suspicionOnAssistantReply(c);
+    if(_gameEndChat)got=replyVisibleAssistantCount(id,replyAccount)>_gameEndBefore;
     if(_wxLoginCompletion)got=replyVisibleAssistantCount(id,replyAccount)>_wxLoginVisibleBefore;
     if(got)offWechatHandoffConsume(c);if(got)gameWechatHandoffConsume(c);delivered=got;
     // CALL_EVENT_CONSUME_ONCE_V1: visible delivery consumes the precise event before a later save/sync interruption can replay it.

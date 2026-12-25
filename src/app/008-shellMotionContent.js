@@ -83,8 +83,13 @@ function shellMotionFinish(c,app,plan){
 document.addEventListener('visibilitychange',()=>{if(document.hidden){shellMotionReset();shellSurfaceClear();}});
 if(typeof matchMedia==='function'){const preference=matchMedia('(prefers-reduced-motion: reduce)');if(preference.addEventListener)preference.addEventListener('change',()=>{if(preference.matches){shellMotionReset();shellSurfaceClear();}});}
 function go(p,params){if(['gameshub','rphub','worldbook'].includes(p)&&typeof northPageArtWarm==='function')northPageArtWarm().catch(()=>{});if(p==='group'&&params&&params.id)wxChatRestore('group:'+params.id);if(p==='wxnearby'&&wxNearbyBlocked())return;stack.push(Object.assign({p},params));render();}
+//@@ web
+function back(){if(typeof _gomoku!=='undefined'&&_gomoku&&gomokuLive(_gomoku))return gomokuExit();if(typeof window!=='undefined'&&window.NorthRunner&&NorthRunner.back())return;const leaving=cur();if(leaving&&leaving.p==='food'&&typeof northMarketBack==='function'&&northMarketBack())return;if(leaving&&leaving.p==='wxscan'&&window.wxScanStop)window.wxScanStop();if(stack.length>1){stack.pop();render();}}
+function home(){if(typeof _gomoku!=='undefined'&&_gomoku&&gomokuLive(_gomoku))return gomokuExit(true);if(window.wxScanStop)window.wxScanStop();window._wxReturnToDiscover=false;stack=[{p:'home'}];render();}
+//@@ private
 function back(){if(typeof window!=='undefined'&&window.NorthRunner&&NorthRunner.back())return;const leaving=cur();if(leaving&&leaving.p==='food'&&typeof northMarketBack==='function'&&northMarketBack())return;if(leaving&&leaving.p==='wxscan'&&window.wxScanStop)window.wxScanStop();if(stack.length>1){stack.pop();render();}}
 function home(){if(window.wxScanStop)window.wxScanStop();window._wxReturnToDiscover=false;stack=[{p:'home'}];render();}
+//@@ end
 function cur(){return stack[stack.length-1];}
 /* SHELL_PAGE_FALLBACK_NAV_V1：失效内容仍有安全返回，不调用未定义的旧nav助手。 */
 function shellPageNav(title){return '<div class="nav"><button type="button" class="l" aria-label="返回" onclick="back()">‹</button><span class="t">'+esc(String(title||''))+'</span><span class="r"></span></div>';}
@@ -233,6 +238,10 @@ function render(){
   else if(c.p==='phonesms')html=renderPhoneSMS(c.num,c.sk);
   else if(c.p==='phonecontact')html=renderPhoneContact(c.num);
   else if(c.p==='phonecall')html=renderPhoneCall();
+//@@ web
+  else if(c.p==='gomoku')html=renderGomoku();
+//@@ private
+//@@ end
   else if(c.p==='gameshub')html=renderGameHub();
   else if(c.p==='pixelhome')html=renderPixelHome();
 //@@ private

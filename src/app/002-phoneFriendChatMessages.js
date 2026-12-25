@@ -243,7 +243,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
 //@@ web
-const APP_VER='v1989 · 手动回复和旁白分流';
+const APP_VER='v1990 · 五子棋对局与微信邀请';
 //@@ private
 const APP_VER='v1951 · 手动更新与重生成、拉黑追联修复';
 //@@ end

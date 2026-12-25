@@ -136,3 +136,84 @@ test('solo game exit preserves the draft while end clears it',()=>{
   assert.equal(endContext.handoff,true);
   assert.equal(endContext._gs,null);
 });
+
+test('五子棋：四个方向包含最后一手，长连只亮五颗，边界不串行',()=>{
+ const g=vm.createContext({Math});
+ for(const n of ['gomokuFive','gomokuParseMove'])vm.runInContext(functionSource(n),g);
+ for(const d of [1,11,10,12]){
+  const b=Array(121).fill(0),a=d===10?9:1;
+  for(let j=0;j<6;j++)b[a+j*d]=1;
+  const run=g.gomokuFive(b,a+5*d);
+  assert.deepEqual(Array.from(run),[1,2,3,4,5].map(i=>a+i*d));
+ }
+ const b=Array(121).fill(0);for(let i=8;i<13;i++)b[i]=2;
+ assert.equal(g.gomokuFive(b,12).length,0);
+ for(const bad of ['B2','A0','L1','A12','A1 B1',''])assert.equal(g.gomokuParseMove(bad,b),-1);
+ assert.equal(g.gomokuParseMove('k11',b),120);
+});
+test('五子棋：角色自行选点，非法坐标等待重试，过时回复作废',async()=>{
+ const moves=[],req=[],callbacks=[];
+ const g=vm.createContext({getC:()=>({persona:'角色人设'}),actId:()=>'a',cur:()=>({p:'gomoku'}),render(){},gameModelUseAux:()=>false,roleChatRouteIndex:()=>2,
+  chatAPI:(rows,opt)=>{req.push({rows,opt});return new Promise(r=>callbacks.push(r))},gomokuMove:(i,who)=>moves.push([i,who])});
+ for(const n of ['gomokuPosition','gomokuParseMove','gomokuLive','gomokuThink'])vm.runInContext(functionSource(n),g);
+ const game=g._gomoku={aid:'a',cid:'r',phase:'play',turn:2,round:1,board:Array(121).fill(0)};
+ game.board[60]=1;game.moves=[60];
+ const first=g.gomokuThink(game);await g.gomokuThink(game);assert.equal(req.length,1);
+ assert.equal(req[0].opt.routeIndex,2);assert.equal(req[0].opt.aux,false);assert.match(req[0].rows[1].content,/执白[\s\S]*对方刚下：F6/);
+ callbacks.shift()('F6');await first;assert.ok(game.moveError);assert.equal(moves.length,0);
+ const retry=g.gomokuThink(game);callbacks.shift()('K11');await retry;assert.deepEqual(moves,[[120,2]]);
+ const old=g.gomokuThink(game);g._gomoku=null;callbacks.shift()('B4');await old;assert.equal(moves.length,1);
+});
+test('五子棋：结算只带人设和本次胜负，旧局回复不能串进新局',async()=>{
+ const requests=[],callbacks=[],c={id:'r',persona:'【人设样例】',memory:['不应发送的记忆']};
+ const quote={};
+ const g=vm.createContext({document:{querySelector:()=>quote},esc:x=>x,getC:()=>c,actId:()=>'a',cur:()=>({p:'gomoku'}),render(){assert.fail('台词不应重绘结算页')},gameModelUseAux:()=>false,roleChatRouteIndex:()=>0,
+  chatAPI:async rows=>{requests.push(rows);return new Promise(r=>callbacks.push(r))}});
+ for(const n of ['gomokuQuote','updateGomokuQuote','gomokuScore','gomokuLine','gomokuLive'])vm.runInContext(functionSource(n),g);
+ const old=g._gomoku={cid:'r',aid:'a',round:1,wins:[0,1,0],winner:1,phase:'result'};
+ const first=g.gomokuLine(old);
+ const current=g._gomoku={...old,busy:false,round:2,wins:[0,1,1],winner:2};
+ const second=g.gomokuLine(current);
+ assert.equal(requests[0][0].content,c.persona);assert.equal(requests[0].length,2);
+ assert.match(requests[0][1].content,/第1局.*你输了/);
+ assert.match(requests[1][1].content,/第2局.*你赢了.*你赢1局.*输1局/);
+ assert.ok(!JSON.stringify(requests).includes(c.memory[0]));
+ callbacks[1]('下局见。');await second;callbacks[0]('过时。');await first;
+ assert.equal(current.line,'下局见。');assert.equal(quote.innerHTML,current.line);
+ assert.equal(requests[1][1].content,'五子棋第2局结束，你赢了。本次共你赢1局、输1局，对方赢1局、输1局。');
+});
+
+test('五子棋：赛后私聊补发保留原话，不再次发布朋友圈',()=>{
+ const g=vm.createContext({});
+ vm.runInContext(functionSource('gomokuRetryText'),g);
+ assert.equal(g.gomokuRetryText('【发朋友圈｜一比一】\n再下一局吗？'),'再下一局吗？');
+ assert.equal(g.gomokuRetryText('[发朋友圈]今天平手。'),'');
+ assert.equal(g.gomokuRetryText('我看到了你的朋友圈。'),'我看到了你的朋友圈。');
+});
+
+test('五子棋：完整棋谱按实落顺序递增，保留首手和刚下坐标，换局清空',()=>{
+ const g=vm.createContext({render(){},gomokuThink(){},gomokuLive:()=>true});
+ for(const n of ['gomokuMove','gomokuFive','gomokuPosition','gomokuAgain'])vm.runInContext(functionSource(n),g);
+ const game=g._gomoku={moves:[],board:Array(121).fill(0),turn:1,round:1,wins:[0,0,0],phase:'play'};
+ for(const i of [120,60,120,0,47,108])g.gomokuMove(i,game.turn);
+ const text=g.gomokuPosition(game);
+ assert.match(text,/1\.对方黑K11 2\.你白F6 3\.对方黑A1 4\.你白D5 5\.对方黑J10/);
+ assert.match(text,/对方刚下：J10/);assert.ok(text.includes('11 ..........X'));
+ game.phase='result';g.gomokuAgain();
+ assert.deepEqual(Array.from(g._gomoku.moves),[]);assert.match(g.gomokuPosition(g._gomoku),/你执黑[\s\S]*尚未落子/);
+ const many={round:2,board:Array(121).fill(0),moves:[]};
+ for(let i=0;i<119;i++){many.board[i]=i%2?1:2;many.moves.push(i);}
+ assert.match(g.gomokuPosition(many),/1\.你黑A1[\s\S]*119\.你黑I11/);
+});
+
+test('五子棋：中途确认退出也按微信事件回复，取消不发送，未下完不计胜负',async()=>{
+ const card={id:'m',game:'gomoku',status:'accepted'},sent=[];
+ const g=vm.createContext({stack:[{p:'chat'},{p:'gomoku'}],actId:()=>'a',cur:()=>({p:'gomoku'}),getC:()=>({}),msgs:()=>[card],
+  render(){},save(){},clearTimeout(){},uiConfirm:async()=>false,scheduleReply:(...args)=>sent.push(args)});
+ for(const n of ['gomokuLive','gomokuScore','gomokuExit'])vm.runInContext(functionSource(n),g);
+ g._gomoku={cid:'r',aid:'a',mid:'m',phase:'play',wins:[0,1,0]};
+ await g.gomokuExit();assert.equal(sent.length,0);
+ g.uiConfirm=async()=>true;await g.gomokuExit();await g.gomokuExit();
+ assert.equal(sent.length,1);assert.equal(card.status,'finished');assert.equal(g._gomoku,null);
+ assert.match(sent[0][1],/功能事件即时反应｜五子棋结束[\s\S]*你赢0局、输1局.*中途退出.*微信私聊/);
+});

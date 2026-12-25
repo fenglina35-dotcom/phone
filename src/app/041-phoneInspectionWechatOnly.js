@@ -436,6 +436,12 @@ function wechatRoleDrift(t){t=roleVisibleEnvelopeText(t);return !t||wechatReason
 async function skyPrepareBeforeReply(c,ms){if(typeof NorthSkyRoleSync==='undefined'||!NorthSkyRoleSync||typeof NorthSkyRoleSync.preparePhone!=='function')return 'none';let timer;const work=Promise.resolve().then(()=>NorthSkyRoleSync.preparePhone(c)).then(()=>'ok',()=>'failed');try{return await Promise.race([work,new Promise(res=>{timer=setTimeout(()=>res('timeout'),Math.max(0,ms==null?4000:+ms));})]);}finally{clearTimeout(timer);}}
 //@@ end
 async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions){replyAccount=replyAccount||actId();replyIntent=offlineReplyIntent(id,note,replyIntent);if(offlineReplyBlocked(replyIntent,id))return;if((typeof NorthTravelOrders!=='undefined'&&!NorthTravelOrders.noteValid(note)||typeof NorthConcertBooking!=='undefined'&&!NorthConcertBooking.noteValid(note)||typeof NorthTravelTaxi!=='undefined'&&!NorthTravelTaxi.noteValid(note)||typeof photoAlbumEventNoteValid==='function'&&!photoAlbumEventNoteValid(note,id,replyAccount)||String(note||'').includes('[日程受邀提醒作用域|')&&!calInviteNoteValid(note,id,replyAccount)))return false;if(replyToken==null&&!note)replyToken=replyEpoch(id,replyAccount);if((replyStale(id,replyToken,replyAccount)||(typeof rolePreciseTimeNoteValid==='function'&&!rolePreciseTimeNoteValid(note,id))))return;if(actId()!==replyAccount){deferAccountReply(id,note,replyToken,replyAccount);return;}const _rawOutput=typeof modelOutputUnfiltered==='function'&&modelOutputUnfiltered();const c=getC(id);if(!c||c.blocked||c.deleted)return;const _wxLoginCompletion=wxLoginCompletionFeature(note),_wxLoginVisibleBefore=_wxLoginCompletion?replyVisibleAssistantCount(id,replyAccount):0;/* 已删除的角色(找回箱里)绝不后台发消息 */
+//@@ web
+  // GOMOKU_CHAT_RECEIPT_V1 朋友圈不算赛后私聊，沿用功能事件的单次补发。
+  const _gameEndChat=String(note||'').includes('[功能事件即时反应｜五子棋结束]');
+  const _gameEndBefore=_gameEndChat?replyVisibleAssistantCount(id,replyAccount):0;
+//@@ private
+//@@ end
   const _reasoningCapture={rows:[]};
   replyNoVisibleReasonSet(id,replyAccount,replyToken,'');
   /* 伴生真实读取不能占住普通微信回复；只有发起读取的那条消息由下方精确 pending 键接管。 */
@@ -517,7 +523,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     if(typeof NorthMarketBusiness!=='undefined')await NorthMarketBusiness.refresh();
 //@@ web
     if(typeof window!=='undefined'&&window.WebNeteaseListen){await window.WebNeteaseListen.beforeChat(c);if(replyStale(id,replyToken,replyAccount))return;}
-    const _giftIntent='',_giftTurnPrompt='',_thoughtIntent=!note&&thoughtEggRequestIntent(_userText),_thoughtTurnPrompt=_thoughtIntent?thoughtEggRequestPrompt(_userText):'',_relIntent=null,_baseOpt=_memCtx?{selectiveMemory:true,memoryItems:_memCtx.items,commercePayment:true}:{commercePayment:true},_usageTruth=replyAccount==='main'?rolePhoneAuthoritativeUsageContext(c):'',_tail=wechatCallTruthPrompt(id,replyAccount)+(_explicitCallTurn?'\n本轮对方明确提出打'+(_requestedCallKind==='video'?'视频':'语音')+'电话。如果你现在要打，用 '+(_requestedCallKind==='video'?'[来电|视频]':'[来电|语音]')+' 发起；暂时不方便就正常回复。不要用“正在拨通”代替发起来电，也不要提前说已接通。':'')+codeTaskPrompt(c)+roleDrawingPrompt(c)+lifeNoteModelPrompt(c,typeof promptCompact==='function'&&promptCompact('notebook'))+(_appFoodRequest&&_appFoodRequest.followup?'\n\n# 本轮App点餐上下文\n'+JSON.stringify(_appFoodRequest)+'\n本轮店名补充和催促接住这笔请求，不能另开无关订单；已完成时不要再下单。是否查询、是否立即点仍由你决定，查App目录用[查店铺|具体词]，不要查现实网页来否认App店。':'')+(_memCtx?memoryRetrievalPrompt(c,_memCtx):'')+_webPrompt+_visionGuard+_voiceTurnPrompt+_thoughtTurnPrompt+_usageTruth+wxGroupMutePrompt(c)+roleSongPrompt(c,note?'':_userText,'wechat',_roleSongPlan),_sys=buildSystem(c,Object.assign({},_baseOpt,{natural:_naturalOn,query:_memQuery,promptChannel:'wx'}))+_tail,_stableSys=_naturalOn?buildSystem(c,Object.assign({},_baseOpt,{natural:true,allModules:true,query:_memQuery,promptChannel:'wx'}))+_tail:_sys;
+    const _giftIntent='',_giftTurnPrompt='',_thoughtIntent=!note&&thoughtEggRequestIntent(_userText),_thoughtTurnPrompt=_thoughtIntent?thoughtEggRequestPrompt(_userText):'',_relIntent=null,_baseOpt=_memCtx?{selectiveMemory:true,memoryItems:_memCtx.items,commercePayment:true}:{commercePayment:true},_usageTruth=replyAccount==='main'?rolePhoneAuthoritativeUsageContext(c):'',_tail=(!note&&_lu&&_lu.type==='text'&&/五子棋|五子连珠/.test(_userText)?'\n想一起下五子棋时单发一行[五子棋]邀请，等对方接受。':'')+wechatCallTruthPrompt(id,replyAccount)+(_explicitCallTurn?'\n本轮对方明确提出打'+(_requestedCallKind==='video'?'视频':'语音')+'电话。如果你现在要打，用 '+(_requestedCallKind==='video'?'[来电|视频]':'[来电|语音]')+' 发起；暂时不方便就正常回复。不要用“正在拨通”代替发起来电，也不要提前说已接通。':'')+codeTaskPrompt(c)+roleDrawingPrompt(c)+lifeNoteModelPrompt(c,typeof promptCompact==='function'&&promptCompact('notebook'))+(_appFoodRequest&&_appFoodRequest.followup?'\n\n# 本轮App点餐上下文\n'+JSON.stringify(_appFoodRequest)+'\n本轮店名补充和催促接住这笔请求，不能另开无关订单；已完成时不要再下单。是否查询、是否立即点仍由你决定，查App目录用[查店铺|具体词]，不要查现实网页来否认App店。':'')+(_memCtx?memoryRetrievalPrompt(c,_memCtx):'')+_webPrompt+_visionGuard+_voiceTurnPrompt+_thoughtTurnPrompt+_usageTruth+wxGroupMutePrompt(c)+roleSongPrompt(c,note?'':_userText,'wechat',_roleSongPlan),_sys=buildSystem(c,Object.assign({},_baseOpt,{natural:_naturalOn,query:_memQuery,promptChannel:'wx'}))+_tail,_stableSys=_naturalOn?buildSystem(c,Object.assign({},_baseOpt,{natural:true,allModules:true,query:_memQuery,promptChannel:'wx'}))+_tail:_sys;
 //@@ private
     const _giftIntent='',_giftTurnPrompt='',_thoughtIntent=!note&&thoughtEggRequestIntent(_userText),_thoughtTurnPrompt=_thoughtIntent?thoughtEggRequestPrompt(_userText):'',_relIntent=null,_baseOpt=_memCtx?{selectiveMemory:true,memoryItems:_memCtx.items,commercePayment:true}:{commercePayment:true},_usageTruth=replyAccount==='main'?rolePhoneAuthoritativeUsageContext(c):'',_tail=wechatCallTruthPrompt(id,replyAccount)+(_explicitCallTurn?'\n本轮对方明确提出打'+(_requestedCallKind==='video'?'视频':'语音')+'电话。如果你现在要打，用 '+(_requestedCallKind==='video'?'[来电|视频]':'[来电|语音]')+' 发起；暂时不方便就正常回复。不要用“正在拨通”代替发起来电，也不要提前说已接通。':'')+codeTaskPrompt(c)+roleDrawingPrompt(c)+lifeNoteModelPrompt(c)+(_appFoodRequest&&_appFoodRequest.followup?'\n\n# 本轮App点餐上下文\n'+JSON.stringify(_appFoodRequest)+'\n本轮店名补充和催促接住这笔请求，不能另开无关订单；已完成时不要再下单。是否查询、是否立即点仍由你决定，查App目录用[查店铺|具体词]，不要查现实网页来否认App店。':'')+(_memCtx?memoryRetrievalPrompt(c,_memCtx):'')+_webPrompt+_visionGuard+_voiceTurnPrompt+_thoughtTurnPrompt+_usageTruth+wxGroupMutePrompt(c)+roleSongPrompt(c,note?'':_userText,'wechat',_roleSongPlan),_sys=buildSystem(c,Object.assign({},_baseOpt,{natural:_naturalOn,query:_memQuery}))+_tail,_stableSys=_naturalOn?buildSystem(c,Object.assign({},_baseOpt,{natural:true,allModules:true,query:_memQuery}))+_tail:_sys;
 //@@ end
@@ -704,7 +710,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
 //@@ web
     content=applyControlTags(content,c,id,_statedPwd,_userText,_replyActionOutcome);content=applyGroupUnmuteTag(content,c);if(typeof relConsumeTags==='function')content=relConsumeTags(content,c);
     content=applyGrudgeTags(content,c,_replyActionOutcome);content=applyStarTags(content,_replyActionOutcome);content=cohabConsumeOnlineState(content,c,id,{userText:_userText,audit:_replyActionOutcome});
-    bubbleNaturalRequest(_userText,c);content=applyBubbleTags(content,c,_replyActionOutcome);if(!_rawOutput)content=await ensureRequestedPhotoCaptionMoment(content,c,_userText);if(!_rawOutput)content=await ensureRequestedDouyin(content,c,_userText);if(replyAccountChanged(id,note,replyToken,replyAccount,typingEl))return;content=consumeMomentCommands(content,c,{toast:true,userText:_userText,preserveText:_rawOutput},_replyActionOutcome);content=consumeDouyinCommands(content,c,{toast:true,userText:_userText,preserveText:_rawOutput},_replyActionOutcome);content=consumeDouyinUngag(content,c,_replyActionOutcome);content=await coupleAlbumConsumeSaveTag(content,c,_replyActionOutcome,note?'':_userText);if(!_rawOutput)content=forceRequestedVoiceReply(content,_voiceRequired?_userText:'',c);if(_replyActionOutcome.handled)_replyAuditHandled=true;if(_replyActionOutcome.failed)_replyAuditPartial=true;
+    bubbleNaturalRequest(_userText,c);content=applyBubbleTags(content,c,_replyActionOutcome);if(!_rawOutput)content=await ensureRequestedPhotoCaptionMoment(content,c,_userText);if(!_rawOutput)content=await ensureRequestedDouyin(content,c,_userText);if(replyAccountChanged(id,note,replyToken,replyAccount,typingEl))return;content=_gameEndChat&&note.includes('本次仅重试一次')?gomokuRetryText(content):content=consumeMomentCommands(content,c,{toast:true,userText:_userText,preserveText:_rawOutput},_replyActionOutcome);content=consumeDouyinCommands(content,c,{toast:true,userText:_userText,preserveText:_rawOutput},_replyActionOutcome);content=consumeDouyinUngag(content,c,_replyActionOutcome);content=await coupleAlbumConsumeSaveTag(content,c,_replyActionOutcome,note?'':_userText);if(!_rawOutput)content=forceRequestedVoiceReply(content,_voiceRequired?_userText:'',c);if(_replyActionOutcome.handled)_replyAuditHandled=true;if(_replyActionOutcome.failed)_replyAuditPartial=true;
 //@@ private
     content=applyControlTags(content,c,id,_statedPwd,_userText);content=applyGroupUnmuteTag(content,c);if(typeof relConsumeTags==='function')content=relConsumeTags(content,c);
     content=applyGrudgeTags(content,c);content=applyStarTags(content);content=cohabConsumeOnlineState(content,c,id,{userText:_userText});
@@ -721,6 +727,10 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     maybeCollarIntent(content,c);maybeGrudgeResolve(content,c,id);
     // [来电|语音/视频] 容错：哪怕模型把它写在句子中间(不是单独一行)，也照样触发来电、并从文字里抹掉，别漏成文字
     content=content.replace(/[\[【]\s*来电\s*[\|｜]\s*(语音|视频)\s*[\]】]/g,(m,k)=>{_queueReplyIncoming(k==='视频'?'video':'voice');return '';});
+//@@ web
+    content=content.replace(/[\[【]\s*五子棋\s*[\]】]/g,'\n[五子棋]\n');
+//@@ private
+//@@ end
     // [同意游戏]/[拒绝游戏]：哪怕写在句中也照样落地，并从文字里抹掉
 //@@ web
     content=content.replace(/[\[【]\s*(同意游戏|拒绝游戏)\s*[\]】]/g,(m,act)=>{const ok=act==='同意游戏'?(roleGameAcceptOrReinvite(id,'')===true):(gameInviteDecide(id,false)===true);if(ok)_replyAuditHandled=true;else _replyAuditPartial=true;return '';});
@@ -935,6 +945,7 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
 //@@ web
       if(/^\[你画我猜\]$/.test(line)){if(!roleGameInvite(id))_replyAuditPartial=true;got=true;continue;}
       if(/^\[心动审判\]$/.test(line)){if(!roleGameInvite(id,'heartquiz'))_replyAuditPartial=true;got=true;continue;}
+      if(/^\[五子棋\]$/.test(line)){if(!roleGameInvite(id,'gomoku'))_replyAuditPartial=true;got=true;continue;}
       if(/^\[像素拼拼乐\]$/.test(line)){if(!roleGameInvite(id,'beads'))_replyAuditPartial=true;got=true;continue;}
 //@@ private
       if(/^\[你画我猜\]$/.test(line)){roleGameInvite(id);got=true;continue;}
@@ -1030,6 +1041,10 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     if(got)relationshipCommit(c,_relIntent,content);
     if(got&&manualUnlockReplyActive(note))manualUnlockReplyRemember(c,content,note);
     if(got)suspicionOnAssistantReply(c);
+//@@ web
+    if(_gameEndChat)got=replyVisibleAssistantCount(id,replyAccount)>_gameEndBefore;
+//@@ private
+//@@ end
     if(_wxLoginCompletion)got=replyVisibleAssistantCount(id,replyAccount)>_wxLoginVisibleBefore;
     if(got)offWechatHandoffConsume(c);if(got)gameWechatHandoffConsume(c);delivered=got;
     // CALL_EVENT_CONSUME_ONCE_V1: visible delivery consumes the precise event before a later save/sync interruption can replay it.

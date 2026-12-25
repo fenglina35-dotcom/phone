@@ -8,7 +8,7 @@
 header,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}a{color:#ddd;text-decoration:none;padding:9px 0}small{font-size:12px;color:#83dcb0;background:#183229;padding:4px 11px;border-radius:24px}h1{font-size:27px;letter-spacing:1px;margin:22px 0 4px}h2{font-size:17px;margin:0}p{color:#b6bbc1;font-size:14px;margin:5px 0 13px}section{background:#1c1e21;border:1px solid #303337;border-radius:18px;padding:18px;margin:17px 0}button{font:inherit;font-weight:600;width:100%;color:#8ae1b4;background:#18332a;border:1px solid #377459;border-radius:12px;padding:10px;cursor:pointer}button:active{opacity:.68}button:disabled{opacity:.5}button.primary{background:#8ee0b5;color:#0c3221;border:0}.row{border-top:1px solid #34363a;padding:13px 0}.row p{font-size:13px;margin:2px 0}.row button{margin-top:9px;font-size:14px;padding:7px}.muted,footer{color:#989fa8;font-size:13px}.ok{color:#87dfb2}.warn{color:#f6be85}.line span{font-size:13px}#progress{overflow-wrap:anywhere;margin-top:10px;font-size:14px}footer{text-align:center}
 </style>
 <main>
-<header><a href="../小手机.html?reload=1989">‹ 返回小手机</a><small>仅在本机处理</small></header>
+<header><a href="../小手机.html?reload=1990">‹ 返回小手机</a><small>仅在本机处理</small></header>
 <h1>紧急恢复</h1><p>先检查存档，再决定保留哪份。检查不会改写原数据。</p>
 <section hidden id="slots"></section>
 <section><h2>本机原存档</h2><p>检查这个浏览器里的主存档、历史副本和聊天记录。</p>
@@ -152,7 +152,7 @@ function activate(id){
  if(id&&!validSlot(id))throw Error('副本编号无效');
  if(id)localStorage.setItem(activeKey,id);else localStorage.removeItem(activeKey);
  if((localStorage.getItem(activeKey)||'')!==id)throw Error('切换失败');
- location.replace('../小手机.html?open='+Date.now()+'&north_update=1989');
+ location.replace('../小手机.html?open='+Date.now()+'&north_update=1990');
 }
 function slots(){
  const box=$('slots');box.textContent='';

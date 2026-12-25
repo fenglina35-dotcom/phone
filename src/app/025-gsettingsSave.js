@@ -189,6 +189,10 @@ const GAMES=[
   {k:'tale',e:'',n:'规则怪谈',tag:'辨别真假规则 · 活过三晚'},
   {k:'dread',e:'',n:'惊悚抉择',tag:'恐怖选项剧情 · 选择与生存'},
   {k:'drawguess',e:'',n:'你画我猜',tag:'逐笔画布'},
+//@@ web
+  {k:'gomoku',e:'',n:'五子棋',tag:'双人对弈'},
+//@@ private
+//@@ end
   {k:'beads',e:'',n:'像素拼拼乐',tag:'上传图片 · 百级精细方格'},
   {k:'heartquiz',e:'',n:'心动审判',tag:'30题 · 双人锁答 · 多结局'},
   {k:'soup',e:'',n:'海龟汤'},
@@ -224,21 +228,274 @@ function gameWechatHandoffPrompt(c,query){const h=c&&c._gameHandoff,explicit=gam
 function gameWechatHandoffConsume(c){const h=c&&c._gameHandoff;if(!h)return;h.turns=Math.max(0,(+h.turns||0)-1);save();}
 function gameLineIcon(k){const paths={drawguess:'<path d="M5 17.5 14.8 7.7l2.5 2.5L7.5 20H5v-2.5Z"/><path d="m13.7 8.8 1.7-1.7a1.8 1.8 0 0 1 2.5 0l.9.9a1.8 1.8 0 0 1 0 2.5l-1.7 1.7"/><path d="M4 5.5h6M4 9h3"/>',soup:'<path d="M4 10h16c0 5-3.2 8-8 8s-8-3-8-8Z"/><path d="M8 6c0-1 1-1.3 1-2.3M12 6c0-1 1-1.3 1-2.3M16 6c0-1 1-1.3 1-2.3"/>',escape:'<path d="M6 3h12v18H6z"/><path d="M10 7h8v10h-8z"/><circle cx="15" cy="12" r=".8"/>',wordguess:'<path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/>',undercover:'<path d="M7 9c1-4 9-4 10 0M5 10h14"/><path d="M8 14c1.3 2 2.5 3 4 3s2.7-1 4-3"/><circle cx="9" cy="12.5" r="1"/><circle cx="15" cy="12.5" r="1"/>',tod:'<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8" cy="8" r="1"/><circle cx="16" cy="8" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8" cy="16" r="1"/><circle cx="16" cy="16" r="1"/>',quiz:'<path d="M9.4 9a2.8 2.8 0 1 1 4.5 2.2c-1.2.9-1.9 1.4-1.9 2.8"/><path d="M12 18h.01"/><circle cx="12" cy="12" r="9"/>',drama:'<path d="M5 5c3 0 5 1 7 3v10c-2-2-4-3-7-3V5Z"/><path d="M19 5c-3 0-5 1-7 3v10c2-2 4-3 7-3V5Z"/>',quick:'<path d="m13 2-8 12h7l-1 8 8-12h-7l1-8Z"/>'};return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[k]||paths.quiz}</svg>`;}
 const gameLineIconBase=gameLineIcon;
+//@@ web
+gameLineIcon=function(k){if(k==='gomoku')return '<svg viewBox="0 0 36 36" aria-hidden="true" style="width:32px;height:32px;stroke:none;filter:drop-shadow(0 0 3px #f296b451)"><path d="M3 7H33M3 18H33M3 29H33M7 3V33M18 3V33M29 3V33" style="stroke:#ce9ead;stroke-width:1.35;stroke-linecap:round;fill:none"/><g style="fill:#201a21;stroke:#f6c6d2;stroke-width:1.8"><circle cx="7" cy="29" r="4.3"/><circle cx="18" cy="18" r="4.3"/><circle cx="29" cy="7" r="4.3"/></g><g style="fill:#ffdae1;stroke:none"><circle cx="7" cy="18" r="4.5"/><circle cx="18" cy="7" r="4.5"/></g></svg>';if(k==='tale')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h8v11H8zM12 10V8M12 2c3 3 3 5 0 6-3-1-3-3 0-6ZM6 21h12"/></svg>';if(k==='dread')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20v-5a3 3 0 0 1 3-3h6a3 3 0 0 0 3-3V4M6 4v5a3 3 0 0 0 3 3M3 7l3-3 3 3M15 7l3-3 3 3"/></svg>';if(k==='heartquiz')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15.6 4 9.6C4 6.6 7.6 5 10 7.4L12 9.5l2-2.1c2.4-2.4 6-.8 6 2.2 0 6-8 10.4-8 10.4Z"/><path d="M8.2 12h2.1l1.2-2.3 1.7 4.5 1.1-2.2h1.8"/></svg>';if(k==='beads')return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>';if(k==='pet')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8 6 4 4 8v6c0 4 3 7 8 7s8-3 8-7V8l-2-4-2 4M8 8q4-2 8 0"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/><path d="M10 17q2 2 4 0"/></svg>';return gameLineIconBase(k);};
+//@@ private
 gameLineIcon=function(k){if(k==='tale')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h8v11H8zM12 10V8M12 2c3 3 3 5 0 6-3-1-3-3 0-6ZM6 21h12"/></svg>';if(k==='dread')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20v-5a3 3 0 0 1 3-3h6a3 3 0 0 0 3-3V4M6 4v5a3 3 0 0 0 3 3M3 7l3-3 3 3M15 7l3-3 3 3"/></svg>';if(k==='heartquiz')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15.6 4 9.6C4 6.6 7.6 5 10 7.4L12 9.5l2-2.1c2.4-2.4 6-.8 6 2.2 0 6-8 10.4-8 10.4Z"/><path d="M8.2 12h2.1l1.2-2.3 1.7 4.5 1.1-2.2h1.8"/></svg>';if(k==='beads')return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>';if(k==='pet')return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8 6 4 4 8v6c0 4 3 7 8 7s8-3 8-7V8l-2-4-2 4M8 8q4-2 8 0"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/><path d="M10 17q2 2 4 0"/></svg>';return gameLineIconBase(k);};
+//@@ end
 function openGames(){closeModal();if(cur().p==='gameshub')return render();if(cur().p==='pet'){if(stack.length>1&&stack[stack.length-2].p==='gameshub')stack.pop();else stack=[{p:'home'},{p:'gameshub'}];render();return;}go('gameshub');}
 function gameModelToggle(){S.settings=S.settings||{};S.settings.gameUseAux=!gameModelUseAux();save();render();if(S.settings.gameUseAux&&!(S.settings.aux&&S.settings.aux.model))toast('已选副模型，但还没配置副模型，暂时仍会使用主模型');else toast(S.settings.gameUseAux?'游戏大厅已切换到副模型':'游戏大厅已切换到主模型');}
 function gameHubModal(html){openModal(html);const m=$('#modal');if(!m)return;m.classList.add('gamehub-modal','dy-solid-modal');m.classList.remove('dy-solid-light','dy-solid-wx','dy-solid-dy','dy-solid-pet');}
+//@@ web
+
+// GOMOKU_SERIES_V1 棋局只活在当前页面会话里。1 为本人，2 为角色，0 为平局。
+let _gomoku=null;
+function gomokuFive(b,i){
+  if(!b[i])return [];
+  for(const [dx,dy] of [[1,0],[0,1],[1,1],[-1,1]]){
+    const line=[i];
+    for(const sign of [-1,1]){
+      let x=i%11,y=Math.floor(i/11);
+      for(let n=1;n<=4;n++){
+        x+=sign*dx;y+=sign*dy;
+        if(x<0||x>10||y<0||y>10||b[y*11+x]!==b[i])break;
+        if(sign<0)line.unshift(y*11+x);else line.push(y*11+x);
+      }
+    }
+    if(line.length>=5)return line.slice(0,5);
+  }
+  return [];
+}
+function gomokuLive(g){
+  return !!g&&_gomoku===g&&g.aid===actId()&&(cur()||{}).p==='gomoku';
+}
+function gomokuBegin(cid,mid){
+  const c=getC(cid),m=msgs(cid).find(x=>x.id===mid&&x.type==='gameinvite'&&x.game==='gomoku');
+  if(!c||c.blocked||c.deleted||!m||m.status!=='accepted'||_gomoku)return;
+  _gomoku={cid,aid:actId(),mid,round:1,wins:[0,0,0],board:Array(121).fill(0),moves:[],phase:'play',turn:1,last:-1};
+  go('gomoku',{id:cid});
+}
+function gomokuAgain(){
+  const g=_gomoku;
+  if(!gomokuLive(g)||g.phase!=='result')return;
+  _gomoku={cid:g.cid,aid:g.aid,mid:g.mid,round:g.round+1,wins:g.wins.slice(),board:Array(121).fill(0),moves:[],phase:'play',turn:g.round%2?2:1,last:-1};
+  if(_gomoku.turn===2)void gomokuThink(_gomoku);else render();
+}
+// GOMOKU_MOVE_HISTORY_V1 只记录真正落下的棋子，重试不增加手数。
+function gomokuPosition(g){
+  const cols='ABCDEFGHIJK',black=g.round%2?1:2;
+  const coord=i=>cols[i%11]+(1+Math.floor(i/11));
+  const color=side=>side===black?'黑':'白';
+  const history=g.moves.map((i,n)=>(n+1)+'.'+(g.board[i]===2?'你':'对方')+color(g.board[i])+coord(i)).join(' ');
+  const rows=Array.from({length:11},(_,r)=>(' '+(r+1)).slice(-2)+' '+g.board.slice(r*11,r*11+11).map(v=>v===0?'.':v===black?'X':'O').join(''));
+  return ['五子棋第'+g.round+'局，黑先，横竖斜连五获胜。你执'+color(2)+'，对方执'+color(1)+'。',
+    '本局完整棋谱：'+(history||'尚未落子'),
+    '当前棋盘（X黑 O白 .空）','   '+cols,...rows,
+    g.moves.length?'对方刚下：'+coord(g.moves[g.moves.length-1]):'你先手',
+    '根据完整棋局重新判断双方攻防，只回复一个空位坐标。'].join('\n');
+}
+function gomokuParseMove(raw,board){
+  const value=String(raw||'').replace(/<think>[\s\S]*?<\/think>/gi,'').normalize('NFKC').trim().toUpperCase();
+  const m=value.match(/^([A-K])\s*(10|11|[1-9])[。.]?$/);
+  if(!m)return -1;
+  const i=(Number(m[2])-1)*11+m[1].charCodeAt(0)-65;
+  return board[i]===0?i:-1;
+}
+async function gomokuThink(g){
+  if(!gomokuLive(g)||g.turn!==2||g.phase!=='play'||g.thinking)return;
+  const c=getC(g.cid);
+  g.thinking=true;g.moveError=false;render();
+  try{
+    if(!c||c.deleted||c.blocked)throw Error('角色不可用');
+    const raw=await chatAPI([{role:'system',content:String(c.persona||c.name||'')},{role:'user',content:gomokuPosition(g)}],
+      {routeIndex:roleChatRouteIndex(c),aux:gameModelUseAux(),independentRoleModel:true,gomokuResult:true,max:180,timeout:32000});
+    if(!gomokuLive(g)||g.turn!==2||g.phase!=='play')return;
+    const i=gomokuParseMove(raw,g.board);
+    if(i<0)throw Error('无效坐标');
+    gomokuMove(i,2);
+  }catch(_){
+    if(gomokuLive(g)&&g.turn===2&&g.phase==='play'){g.moveError=true;render();}
+  }finally{g.thinking=false;}
+}
+function gomokuMove(i,who){
+  const g=_gomoku;
+  if(!gomokuLive(g)||g.phase!=='play'||g.turn!==who||!Number.isInteger(i)||g.board[i]!==0)return;
+  g.board[i]=who;g.moves.push(i);g.last=i;g.run=gomokuFive(g.board,i);
+  if(!g.run.length&&g.board.includes(0)){
+    g.turn=3-who;if(g.turn===2)void gomokuThink(g);else render();return;
+  }
+  g.winner=g.run.length?who:0;g.wins[g.winner]++;g.phase='reveal';g.revealAt=Date.now();
+  render();
+  g.timer=setTimeout(()=>{
+    if(!gomokuLive(g))return;
+    g.phase='result';render();void gomokuLine(g);
+  },g.winner?2300:950);
+}
+function gomokuRetryText(content){
+  return String(content||'').replace(/[\[【]\s*发朋友圈\s*[|｜:：][^\]】\n]*[\]】]/g,'').replace(/[\[【]\s*发朋友圈\s*[\]】][^\n]*/g,'').trim();
+}
+function gomokuScore(g){
+  return '你赢'+g.wins[2]+'局、输'+g.wins[1]+'局'+'，对方赢'+g.wins[1]+'局、输'+g.wins[2]+'局'+(g.wins[0]?'，平局'+g.wins[0]+'局':'');
+}
+function gomokuQuote(g){
+  return g.line?esc(g.line):g.failed?'<button onclick="gomokuLine(_gomoku)">没收到回应，点此重试</button>':'<small>正在想怎么说…</small>';
+}
+function updateGomokuQuote(g){
+  if(!gomokuLive(g)||g.phase!=='result')return;
+  const quote=document.querySelector('.gm-result .gm-quote');
+  if(quote)quote.innerHTML=gomokuQuote(g);
+}
+async function gomokuLine(g){
+  if(!gomokuLive(g)||g.phase!=='result'||g.busy||g.line)return;
+  const c=getC(g.cid);if(!c||c.deleted||c.blocked)return;
+  g.busy=true;g.failed=false;updateGomokuQuote(g);
+  const text='五子棋第'+g.round+'局结束，'+['平局','你输了','你赢了'][g.winner]+'。本次共'+gomokuScore(g)+'。';
+  try{
+    const raw=await chatAPI([{role:'system',content:String(c.persona||c.name||'')},{role:'user',content:text}],
+      {routeIndex:roleChatRouteIndex(c),aux:gameModelUseAux(),independentRoleModel:true,gomokuResult:true,max:180,timeout:32000});
+    if(!gomokuLive(g))return;
+    g.line=String(raw||'').replace(/<think>[\s\S]*?<\/think>|【[^】]*】|\[[^\]]*\]/gi,'').trim().split(/\r?\n/)[0].replace(/^[“「"]|[”」"]$/g,'').trim();
+    if(!g.line)g.failed=true;
+  }catch(_){g.failed=true;}
+  finally{g.busy=false;updateGomokuQuote(g);}
+}
+async function gomokuExit(toHome=false){
+  const g=_gomoku;
+  if(!gomokuLive(g)||g.closing)return;
+  if(g.phase==='reveal')return;
+  if(g.phase==='play'){
+    g.closing=true;
+    const ok=await uiConfirm('退出五子棋？未下完的这局不计胜负。');
+    g.closing=false;if(!ok||!gomokuLive(g))return;
+  }
+  clearTimeout(g.timer);_gomoku=null;
+  const c=getC(g.cid),count=g.wins.reduce((a,b)=>a+b,0);
+  const report='五子棋已结束，'+(count?'共下完'+count+'局，'+gomokuScore(g):'没有下完任何一局')+(g.phase==='play'?'，本局中途退出，不计胜负':'')+'。';
+  if(stack.length>1)stack.pop();else stack=[{p:'home'}];
+  if(toHome)stack=[{p:'home'}];
+  if(c&&!c.blocked&&!c.deleted){
+    const m=msgs(g.cid).find(m=>m.id===g.mid&&m.game==='gomoku');
+    if(m){m.status='finished';m.gomokuScore=report;}
+    save();
+  }
+  render();
+  if(c&&!c.blocked&&!c.deleted&&actId()===g.aid)scheduleReply(g.cid,'[功能事件即时反应｜五子棋结束]\n'+report+'请在微信私聊回复对方。',null,g.aid);
+}
+function gomokuStyle(){
+  if(document.getElementById('gomoku-style'))return;
+  const style=document.createElement('style');style.id='gomoku-style';
+  style.textContent=`
+.gm-stage,.gm-ticket{--ice:#ff5256;--dim:#999da6;color:#f6f6f7;text-align:left;font:15px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;box-sizing:border-box}
+.gm-stage *,.gm-ticket *{box-sizing:border-box}
+.gm-stage button,.gm-ticket button{appearance:none;cursor:pointer;touch-action:manipulation;margin:0;border:0;padding:0;font:inherit;color:inherit;background:transparent}
+.gm-stage{position:relative;background:#050506;flex:1;min-height:0;width:100%;height:100%;container-type:size;overflow:hidden;isolation:isolate;user-select:none}
+.gm-game{height:100%;display:flex;flex-direction:column;align-items:center;padding:6px 0 max(10px,env(safe-area-inset-bottom))}
+.gm-seat{display:flex;align-items:center;gap:16px;flex:1;min-height:0;width:min(100%,590px);padding:0 7%}
+.gm-seat.top{justify-content:flex-end;text-align:right}
+.gm-face{position:relative;flex:none}
+.gm-stage .gm-face .avatar{display:flex;overflow:hidden;width:clamp(40px,9cqh,78px)!important;height:clamp(40px,9cqh,78px)!important;border-radius:50%!important;align-items:center;justify-content:center;background:#24252a;box-shadow:0 0 0 1px #ffffff29;font-size:26px}
+.gm-face img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.gm-face:after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid transparent}
+.gm-active .gm-face:after{border-color:var(--ice)}
+.gm-seat b,.gm-result h2{display:block;max-width:55vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(19px,3.3cqh,29px);letter-spacing:-.6px;color:white}
+.gm-stage small{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.gm-stage .gm-active small{color:var(--ice)}
+.gm-seat small{display:inline-flex;gap:7px;align-items:center}
+.gm-stone{display:block;border-radius:50%;background:#f2f2f3;box-shadow:0 2px 4px #0005;width:12px;aspect-ratio:1}
+.gm-stone.black{background:#19191c;border:1.3px solid #e3e3e7}
+.gm-table{position:relative;flex:none;width:min(96%,calc(100cqh - 192px),560px);aspect-ratio:1;background:#1e1e20;border:5px solid #161618;border-radius:17px;box-shadow:inset 0 0 0 1px #353538,0 0 0 1px #252527}
+.gm-stage .gm-board{position:absolute;inset:0;display:grid;grid-template-columns:repeat(11,1fr);grid-template-rows:repeat(11,1fr)}
+.gm-board>button{position:relative;display:grid;place-items:center;border-radius:50%;box-shadow:none}
+.gm-board>button:focus-visible{outline:2px solid var(--ice)}
+.gm-board>button:active:not(:disabled){background:#ffffff18}
+.gm-board .gm-stone{width:76%;position:relative}
+.gm-stage svg.gm-grid,.gm-stage svg.gm-trace{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.gm-stage .gm-last:after{content:"";width:26%;aspect-ratio:1;border-radius:50%;background:#ff4147;position:absolute;left:37%;top:37%}
+.gm-last{animation:gm-drop .22s ease-out}
+.gm-board .gm-lit{animation:gm-lit .56s var(--lag) both}
+.gm-board .gm-muted{opacity:.38;transition:opacity .38s}
+.gm-trace path{stroke:#ff4147;stroke-linecap:round;stroke-width:1.05;fill:none;stroke-dasharray:1;animation:gm-draw 1s var(--delay) ease-in-out both;filter:drop-shadow(0 0 1.4px #ff252b)}
+.gm-stage .gm-x{position:absolute;top:10px;left:10px;border-radius:50%;width:40px;height:40px;color:#bbb;font-size:25px;z-index:2}
+.gm-round{position:absolute;bottom:max(20px,env(safe-area-inset-bottom));right:6%;font-size:12px;letter-spacing:1px;color:#9b9ba0}
+.gm-result{width:min(100%,430px);height:100%;margin:auto;overflow:auto;text-align:center;padding:32px 25px max(28px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:14px;animation:gm-enter .4s ease-out}
+.gm-result .gm-face{margin-top:auto}
+.gm-result h2{max-width:100%;margin:0;font-size:30px}
+.gm-score{display:flex;justify-content:space-between;width:100%;align-items:center;gap:12px;padding:17px 0;border-block:1px solid #ffffff20}
+.gm-score span{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:16px;color:#ccc}
+.gm-score b{font-size:25px;letter-spacing:3px}
+.gm-quote{padding:10px 6px;line-height:1.7;font-size:18px;overflow-wrap:anywhere;min-height:80px;margin-bottom:auto}
+.gm-result .gm-more{width:fit-content;max-width:100%;padding:0 28px;min-height:46px;border-radius:25px;color:#141416;background:white;font-weight:600}
+.gm-result .gm-leave{font-size:15px;color:#c1c1c5;min-height:44px;width:fit-content;padding:0 16px}
+.gm-ticket{width:min(245px,60vw);border-radius:17px;overflow:hidden;border:1px solid #414147;background:linear-gradient(120deg,#242428,#111114);position:relative;color:#fafafa}
+.gm-ticket .gm-cover{display:flex;align-items:center;justify-content:space-between;padding:17px 13px 15px;gap:5px}
+.gm-cover b{font-size:21px;letter-spacing:2px;color:#fafafa}
+.gm-cover small{display:block;color:#b3b4bc;font-size:10px;letter-spacing:1px;margin-bottom:3px}
+.gm-cover svg{width:38%;height:auto;flex:none}
+.gm-ticket footer{display:flex;align-items:center;justify-content:space-evenly;color:#b6b7c0;border-top:1px solid #ffffff20;font-size:13px;min-height:42px}
+.gm-ticket footer button{flex:1;min-height:43px;font-weight:600;color:#a6d4ff}
+.gm-ticket footer button+button{border-left:1px solid #ffffff22}
+.gm-ticket footer button.gm-no{color:#bbb}
+@keyframes gm-drop{from{transform:scale(1.24);opacity:.4}}
+@keyframes gm-lit{0%{transform:scale(1)}45%{transform:scale(1.18);box-shadow:0 0 17px #ff363c}100%{transform:scale(1.05);box-shadow:0 0 0 2.5px #ff4147,0 0 12px #ff252b80}}
+@keyframes gm-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes gm-enter{from{opacity:0;transform:translateY(10px)}}
+@container (max-height:510px){.gm-table{width:min(94%,calc(100cqh - 142px))}.gm-round{bottom:5px}.gm-game{padding:0}.gm-seat b{font-size:16px}}
+@media(prefers-reduced-motion:reduce){.gm-stage *{animation-duration:.01ms!important;animation-delay:0s!important}}
+`;document.head.appendChild(style);
+}
+function gomokuCard(c,m,me){
+  gomokuStyle();
+  const pair="'"+c.id+"','"+m.id+"'";
+  const action=ok=>`<button class="${ok?'':'gm-no'}" onclick="event.stopPropagation();roleGameInviteDecide(${pair},${ok})">${ok?'接受邀请':'婉拒'}</button>`;
+  const footer=m.status==='accepted'?`<button onclick="event.stopPropagation();gomokuBegin(${pair})">进入棋局　›</button>`:m.status==='declined'?'已婉拒':m.status==='finished'?'对局已结束':me?'等待对方回应':action(false)+action(true);
+  return `<div class="gm-ticket"><div class="gm-cover"><div><small>${me?'发出的邀请':'双人邀请'}</small><b>五子棋</b></div>
+    <svg viewBox="0 0 80 80" aria-hidden="true"><path stroke="#ffffff55" stroke-width=".8" d="M0 8H80M0 24H80M0 40H80M0 56H80M0 72H80M8 0V80M24 0V80M40 0V80M56 0V80M72 0V80"/>
+    <g fill="#17171b" stroke="#ff4147" stroke-width="1.8">${[8,24,40,56,72].map((x,j)=>`<circle cx="${x}" cy="${72-j*16}" r="6"/>`).join('')}</g>
+    <g fill="#f9f9fb"><circle cx="24" cy="24" r="6"/><circle cx="40" cy="56" r="6"/><circle cx="56" cy="40" r="6"/></g><path d="M8 72L72 8" stroke="#ff4147" stroke-width="1.7"/></svg></div><footer>${footer}</footer></div>`;
+}
+function renderGomoku(){
+  gomokuStyle();
+  const g=_gomoku,c=g&&getC(g.cid);
+  if(!c||g.aid!==actId())return '<button onclick="back()">返回</button>';
+  const names=['',esc(S.me.name||'我'),esc(c.remark||c.name||'对方')];
+  const face=n=>`<div class="gm-face">${av(n===1?S.me.avatar:c.avatar)}</div>`;
+  const stone=n=>`<i class="gm-stone ${n===g.round%2+1?'':'black'}"></i>`;
+  const seat=n=>{
+    const active=g.phase==='play'?g.turn===n:g.winner===n;
+    const status=n===2&&g.moveError?'<button style="padding:12px 0" onclick="gomokuThink(_gomoku)">未能落子，点此重试</button>':g.phase==='reveal'?(g.winner?active?'五子连珠':'本局结束':'平局'):active?(n===1?'该你落子':'思考中…'):(n===1?'你':'对方');
+    return `<div class="gm-seat ${n===2?'top':''} ${active?'gm-active':''}">${n===1?face(n):''}<div><b>${names[n]}</b><small>${stone(n)}${status} · ${g.wins[n]} 胜</small></div>${n===2?face(n):''}</div>`;
+  };
+  if(g.phase==='result')return `<div class="gm-stage"><div class="gm-result">
+    ${face(2)}<small>第 ${g.round} 局　·　${names[2]}</small><h2>${['和棋','你赢了','对方获胜'][g.winner]}</h2>
+    <div class="gm-score"><span>${names[1]}</span><b>${g.wins[1]} : ${g.wins[2]}</b><span>${names[2]}</span></div>
+    ${g.wins[0]?`<small>另有 ${g.wins[0]} 局平局</small>`:''}
+    <div class="gm-quote" aria-live="polite">${gomokuQuote(g)}</div>
+    <button class="gm-more" onclick="gomokuAgain()">再来一局</button><button class="gm-leave" onclick="gomokuExit()">结束游戏</button>
+    </div></div>`;
+  const at=i=>[i%11*10+5,Math.floor(i/11)*10+5].join(' ');
+  const run=g.run||[],elapsed=Date.now()-(g.revealAt||Date.now());
+  const grid=Array.from({length:11},(_,i)=>`M5 ${5+i*10}h100M${5+i*10} 5v100`).join('');
+  const cells=g.board.map((n,i)=>{
+    const j=run.indexOf(i),black=n===(g.round%2?1:2);
+    return `<button aria-label="${String.fromCharCode(65+i%11)}${1+Math.floor(i/11)}${n?black?' 黑子':' 白子':''}" ${n||g.turn!==1||g.phase!=='play'?'disabled':''} onclick="gomokuMove(${i},1)">${n?`<i class="gm-stone ${black?'black':''} ${j>=0?'gm-lit':run.length?'gm-muted':i===g.last?'gm-last':''}" style="--lag:${j*200-elapsed}ms"></i>`:''}</button>`;
+  }).join('');
+  return `<div class="gm-stage"><div class="gm-game"><button class="gm-x" aria-label="退出五子棋" onclick="gomokuExit()" ${g.phase==='reveal'?'disabled':''}>‹</button>
+    ${seat(2)}<div class="gm-table"><svg class="gm-grid" viewBox="0 0 110 110"><path d="${grid}" stroke="#88888e" stroke-width=".29" stroke-linecap="square"/></svg>
+    <div class="gm-board">${cells}</div>
+    ${run.length?`<svg class="gm-trace" viewBox="0 0 110 110" style="--delay:${-elapsed}ms"><path pathLength="1" d="M${at(run[0])}L${at(run[4])}"/></svg>`:''}</div>
+    ${seat(1)}<div class="gm-round">第 ${g.round} 局</div></div></div>`;
+}
+//@@ private
+//@@ end
 function gameHubSettings(){gameHubModal(`<h3>游戏设置</h3><div class="hint">上下文按完整回合保留，只影响需要文字对话的游戏。</div><div class="section"><div class="it"><span style="flex:1">游戏上下文回合数</span><input id="game_hist" type="number" min="2" max="100" step="1" value="${gameContextRounds()}" style="width:68px;text-align:center;border:1px solid #444;border-radius:8px;padding:6px;background:#202024;color:#fff"></div></div><div class="btns"><button class="btn g" onclick="closeModal()">取消</button><button class="btn p" onclick="gameContextSave();closeModal()">保存</button></div>`);}
 // GAMEHUB_REFERENCE_V1: reference layout; real entries, drafts and invitations retained.
 let _gameHubFilter='all';
 function gameHubFilterSet(key){if(!['all','duo','story','casual'].includes(key))return;_gameHubFilter=key;render();}
 function gameHubOpen(key){if(key==='tale'||key==='dread')return openApp(key);return pickGameChar(key);}
 function gameHubRandom(){const list=gameHubVisible();if(list.length)gameHubOpen(list[Math.floor(Math.random()*list.length)].k);}
+//@@ web
+function gameHubVisible(){const order=['tale','dread','drawguess','heartquiz','soup','beads','escape','tod','quiz','drama','undercover','quick','wordguess','gomoku'];return order.map(k=>GAMES.find(g=>g.k===k)).filter(Boolean).filter(g=>_gameHubFilter==='all'||(_gameHubFilter==='story'?['tale','dread','escape','drama'].includes(g.k):_gameHubFilter==='duo'?['drawguess','heartquiz','gomoku','beads','tod','quiz','wordguess'].includes(g.k):['soup','gomoku','beads','undercover','quick','tod','wordguess'].includes(g.k)));}
+//@@ private
 function gameHubVisible(){const order=['tale','dread','drawguess','heartquiz','soup','beads','escape','tod','quiz','drama','undercover','quick','wordguess'];return order.map(k=>GAMES.find(g=>g.k===k)).filter(Boolean).filter(g=>_gameHubFilter==='all'||(_gameHubFilter==='story'?['tale','dread','escape','drama'].includes(g.k):_gameHubFilter==='duo'?['drawguess','heartquiz','beads','tod','quiz','wordguess'].includes(g.k):['soup','beads','undercover','quick','tod','wordguess'].includes(g.k)));}
+//@@ end
 function renderGameHub(){const drafts=gsDraftList(),dd=dgDraftList(),bd=typeof beadDraftCardsHTML==='function'?beadDraftCardsHTML():'',aux=gameModelUseAux();return `<div class="gamehub gamehub-reference"><div class="nav gamehub-nav"><button type="button" class="l" onclick="home()" aria-label="返回主屏幕">‹</button><span class="t" aria-hidden="true"></span><span class="r gamehub-actions"><button type="button" class="gamehub-model ${aux?'aux':''}" onclick="gameModelToggle()" title="切换游戏回复模型" aria-label="切换游戏回复模型，当前${aux?'副模型':'主模型'}">${svgIc('route',13,aux?'#d9c4f1':'#cbd4df')}<b>${aux?'副模型':'主模型'}</b></button><button type="button" class="gamehub-settings" onclick="gameHubSettings()">设置</button></span></div><div class="gamehub-scroll">
   <section class="gamehub-hero"><div><small>PLAY TOGETHER</small><h2>游戏大厅</h2><span class="gamehub-english">GAME STUDIO</span><p>选一场游戏，邀请喜欢的人一起。</p><button class="gamehub-random" onclick="gameHubRandom()">${gameLineIcon('tod')}<b>随机一局</b><span>›</span></button></div></section>
   ${(drafts.length||dd.length||bd)?`<div class="gamehub-title"><b>继续游戏 <span>›</span></b></div><div class="gamehub-drafts">${bd}${dd.map((d,i)=>{const c=getC(d.cid);return `<button onclick="dgOpenSetup('${d.cid}')"><i>${gameLineIcon('drawguess')}</i><span><b>继续画作</b><small>${esc((c&&(c.remark||c.name))||'角色')} · 可继续或重新选择</small></span><em>›</em></button>`;}).join('')}${drafts.map((d,i)=>`<button onclick="gsResumeDraft(${i})"><i>${gameLineIcon(d.kind)}</i><span><b>${esc(d.title||'未结束的游戏')}</b><small>${esc(((getC(d.cid)||{}).remark||(getC(d.cid)||{}).name||'角色'))} · ${(d.msgs||[]).length} 条记录</small></span><em>›</em></button>`).join('')}</div>`:''}
+//@@ web
+  <div class="gamehub-filters" role="group" aria-label="游戏分类">${[['all','全部'],['duo','双人'],['story','剧情'],['casual','轻松']].map(([k,n])=>`<button class="${_gameHubFilter===k?'on':''}" aria-pressed="${_gameHubFilter===k}" onclick="gameHubFilterSet('${k}')">${n}</button>`).join('')}</div><div class="gamehub-grid">${gameHubVisible().map(g=>{const number={tale:'01',dread:'02',drawguess:'03',heartquiz:'04',soup:'05',beads:'06',escape:'07',tod:'08',quiz:'09',drama:'10',undercover:'11',quick:'12',wordguess:'13',gomoku:'14'};return `<article tabindex="0" role="button" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();gameHubOpen('${g.k}')}" data-game="${g.k}" class="gamehub-card ${g.k==='tale'?'wide story':g.k==='heartquiz'?'wide featured':''}" onclick="gameHubOpen('${g.k}')"><i class="${g.k==='gomoku'?'':'gamehub-art'} gamehub-icon-${g.k}">${gameLineIcon(g.k)}</i><div class="gamehub-card-copy"><div class="gamehub-meta">${number[g.k]} ${g.k==='tale'?'<span>剧情</span>':g.k==='heartquiz'?'<span class="hot">热门</span>':''}</div><b>${esc(g.n)}</b><small>${esc(g.tag||(MIX_GAME_KEYS.indexOf(g.k)>=0?'支持单人 / 多人房':'单人游戏'))}</small></div>${g.k==='tale'?'<div class="gamehub-mystery" aria-hidden="true"><i>?</i></div>':g.k==='heartquiz'?'<div class="gamehub-orbit" aria-hidden="true"><svg viewBox="0 0 16 16"><defs><pattern id="hub-heart-pixels" width="1" height="1" patternUnits="userSpaceOnUse"><rect width="1" height="1" fill="#bb7b9b" stroke="#75465f" stroke-width=".09"/></pattern></defs><path d="M2 2h3v1h1v1h1V3h1V2h3v1h2v2h1v4h-2v2h-2v2H8v2H6v-2H4v-2H2V9H0V5h1V3h1Z" fill="url(#hub-heart-pixels)"/></svg></div>':''}${MIX_GAME_KEYS.indexOf(g.k)>=0?`<button class="gamehub-multi" onclick="event.stopPropagation();openMixedGamePicker('${g.k}')">多人</button>`:'<span class="gamehub-chevron">›</span>'}</article>`;}).join('')}</div>
+//@@ private
   <div class="gamehub-filters" role="group" aria-label="游戏分类">${[['all','全部'],['duo','双人'],['story','剧情'],['casual','轻松']].map(([k,n])=>`<button class="${_gameHubFilter===k?'on':''}" aria-pressed="${_gameHubFilter===k}" onclick="gameHubFilterSet('${k}')">${n}</button>`).join('')}</div><div class="gamehub-grid">${gameHubVisible().map(g=>{const number={tale:'01',dread:'02',drawguess:'03',heartquiz:'04',soup:'05',beads:'06',escape:'07',tod:'08',quiz:'09',drama:'10',undercover:'11',quick:'12',wordguess:'13'};return `<article tabindex="0" role="button" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();gameHubOpen('${g.k}')}" data-game="${g.k}" class="gamehub-card ${g.k==='tale'?'wide story':g.k==='heartquiz'?'wide featured':''}" onclick="gameHubOpen('${g.k}')"><i class="gamehub-art gamehub-icon-${g.k}">${gameLineIcon(g.k)}</i><div class="gamehub-card-copy"><div class="gamehub-meta">${number[g.k]} ${g.k==='tale'?'<span>剧情</span>':g.k==='heartquiz'?'<span class="hot">热门</span>':''}</div><b>${esc(g.n)}</b><small>${esc(g.tag||(MIX_GAME_KEYS.indexOf(g.k)>=0?'支持单人 / 多人房':'单人游戏'))}</small></div>${g.k==='tale'?'<div class="gamehub-mystery" aria-hidden="true"><i>?</i></div>':g.k==='heartquiz'?'<div class="gamehub-orbit" aria-hidden="true"><svg viewBox="0 0 16 16"><defs><pattern id="hub-heart-pixels" width="1" height="1" patternUnits="userSpaceOnUse"><rect width="1" height="1" fill="#bb7b9b" stroke="#75465f" stroke-width=".09"/></pattern></defs><path d="M2 2h3v1h1v1h1V3h1V2h3v1h2v2h1v4h-2v2h-2v2H8v2H6v-2H4v-2H2V9H0V5h1V3h1Z" fill="url(#hub-heart-pixels)"/></svg></div>':''}${MIX_GAME_KEYS.indexOf(g.k)>=0?`<button class="gamehub-multi" onclick="event.stopPropagation();openMixedGamePicker('${g.k}')">多人</button>`:'<span class="gamehub-chevron">›</span>'}</article>`;}).join('')}</div>
+//@@ end
   <button class="gamehub-gallery" onclick="dgOpenGallery()"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="m12 32 22-22 5 5-22 22-8 2 3-7Zm18-18 5 5M9 10v6M6 13h6M38 34v6M35 37h6M17 42v3M15.5 43.5h3"/></svg><span><b>我的画作</b><small>查看、保留或删除已经完成的画布</small></span><em>›</em></button>
   </div></div>`;}
 function pickGameChar(k){if(k==='pixelhome')return northOpenComponent('pixelhome','像素少女',()=>openPixelHome());const cs=S.contacts.filter(c=>!c.deleted);if(!cs.length){toast('先创建一个角色');return;}
@@ -247,13 +504,21 @@ function sendGameInvite(k,cid){const g=gameDefinition(k);const c=getC(cid);if(!g
   if(c.blocked){toast('ta把你拉黑了，没法邀请');return;}
   const mc={role:'user',type:'gameinvite',game:k,gname:g.n,ge:g.e,status:'pending',id:uid(),time:Date.now()};
   msgs(cid).push(mc);save();openChat(cid);
+//@@ web
+  const note=k==='gomoku'?'[五子棋邀请：按人设单独一行发[同意游戏]或[拒绝游戏]，再说一句。]':'[系统：'+S.me.name+'给你发来一张【游戏邀请卡片】，想拉你一起玩「'+g.e+' '+g.n+'」。请你按当下心情和人设决定：愿意陪ta玩，就【单独一行】输出 [同意游戏] 再说一句答应的话；这会儿不想玩/在忙，就【单独一行】输出 [拒绝游戏] 并温柔说明。注意：只有你[同意游戏]，ta才能进去和你一起玩；这两个标记不会被读出来。]';
+//@@ private
   const note='[系统：'+S.me.name+'给你发来一张【游戏邀请卡片】，想拉你一起玩「'+g.e+' '+g.n+'」。请你按当下心情和人设决定：愿意陪ta玩，就【单独一行】输出 [同意游戏] 再说一句答应的话；这会儿不想玩/在忙，就【单独一行】输出 [拒绝游戏] 并温柔说明。注意：只有你[同意游戏]，ta才能进去和你一起玩；这两个标记不会被读出来。]';
+//@@ end
   scheduleReply(cid,note);}
 function gameInviteDecide(id,ok){const c=getC(id);if(!c)return false;const inv=[...msgs(id)].reverse().find(x=>x.type==='gameinvite'&&x.role==='user'&&x.status==='pending');if(!inv)return false;
   inv.status=ok?'accepted':'declined';
   if(ok){c.gamesPlayed=c.gamesPlayed||[];if(inv.gname&&c.gamesPlayed.indexOf(inv.gname)<0){c.gamesPlayed.push(inv.gname);if(c.gamesPlayed.length>30)c.gamesPlayed.shift();}}
   save();if(cur().p==='chat'&&cur().id===id)refreshChatMessages(id);else if(cur().p==='wechat')render();return true;}
+//@@ web
+function gameKindFromLabel(label){const text=String(label||'').trim().toLowerCase();if(!text)return'';if(/五子棋|五子连珠/.test(text))return'gomoku';if(/像素少女/.test(text))return'pixelhome';if(/电子宠物/.test(text)||text==='pet')return'pet';if(/像素|拼拼乐|拼豆/.test(text))return'beads';if(/心动审判|情侣问答/.test(text))return'heartquiz';if(/你画我猜|画画/.test(text))return'drawguess';const hit=GAMES.find(x=>x&&(String(x.k).toLowerCase()===text||String(x.n).toLowerCase()===text));return hit&&hit.k||'';}
+//@@ private
 function gameKindFromLabel(label){const text=String(label||'').trim().toLowerCase();if(!text)return'';if(/像素少女/.test(text))return'pixelhome';if(/电子宠物/.test(text)||text==='pet')return'pet';if(/像素|拼拼乐|拼豆/.test(text))return'beads';if(/心动审判|情侣问答/.test(text))return'heartquiz';if(/你画我猜|画画/.test(text))return'drawguess';const hit=GAMES.find(x=>x&&(String(x.k).toLowerCase()===text||String(x.n).toLowerCase()===text));return hit&&hit.k||'';}
+//@@ end
 function latestUserGameInvite(id){return[...msgs(id)].reverse().find(x=>x&&x.type==='gameinvite'&&x.role==='user')||null;}
 function roleGameAcceptOrReinvite(id,label){if(gameInviteDecide(id,true))return true;const latest=latestUserGameInvite(id),kind=gameKindFromLabel(label)||(latest&&latest.game)||'';return !!(latest&&latest.status==='declined'&&kind&&roleGameInvite(id,kind));}
 function roleGameInvite(id,kind){kind=gameKindFromLabel(kind)||'drawguess';const c=getC(id),g=gameDefinition(kind);if(!c||!g)return false;const recent=[...msgs(id)].reverse().find(x=>x&&x.type==='gameinvite'&&x.game===kind&&x.role==='assistant'&&x.status==='pending');if(recent)return true;const m={role:'assistant',type:'gameinvite',game:kind,gname:g.n,ge:'',status:'pending',from:'ta',id:uid(),time:Date.now()};msgs(id).push(m);notifyIncoming(c,m);save();refreshChatMessages(id);return true;}
@@ -263,6 +528,10 @@ function startGame(k,cid){const g=gameDefinition(k);if(!g)return;closeModal();if
   if((k==='pixelhome'||k==='pet')&&!(k==='pet'?typeof openPetGame==='function':typeof openPixelHome==='function'))return northOpenComponent(k,k==='pet'?'电子宠物':'像素少女',()=>k==='pet'?openPetGame():openPixelHome());
   if(k==='pixelhome')return openPixelHome();
   if(k==='pet')return openPetGame();
+//@@ web
+  if(k==='gomoku'){const m=[...msgs(cid)].reverse().find(x=>x.game==='gomoku'&&x.type==='gameinvite');return gomokuBegin(cid,m&&m.id);}
+//@@ private
+//@@ end
   if(k==='drawguess')return dgOpenSetup(cid);
   if(k==='beads'&&typeof beadOpenSetup==='function')return beadOpenSetup(cid);
   if(k==='heartquiz')return heartQuizOpenSetup(cid);

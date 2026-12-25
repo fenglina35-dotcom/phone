@@ -34,7 +34,7 @@ test('独立导入不依赖损坏的原档，重启、存档和切回均隔离',
  assert.equal(await p.evaluate(()=>localStorage.getItem('north_recovery_active_v1')),null);
  p.on('dialog',d=>d.accept());
  await restore.click();
- await p.waitForURL('**/*north_update=1989');
+ await p.waitForURL('**/*north_update=1990');
  const ready=async()=>{
   await p.waitForFunction(()=>window.__northBootReady||document.querySelector('.bootbtn.emergency'));
   assert.equal(await p.evaluate(()=>window.__northBootReady),true,await p.locator('#app').innerText().then(x=>x.slice(0,160)));
@@ -46,7 +46,7 @@ test('独立导入不依赖损坏的原档，重启、存档和切回均隔离',
  await p.goto(url);
  assert.deepEqual(await p.evaluate(async()=>{const db=await openExisting();const rec=await read(db,'__core_state');db.close();return [rec.json,localStorage.getItem('yibei_wechat_tail_v1'),JSON.parse(localStorage.getItem('yibei_phone_v2')).__coreIdb.savedAt]}),['broken','original',10]);
  await p.getByRole('button',{name:'切换到 原存档'}).click();
- await p.waitForURL('**/*north_update=1989');
+ await p.waitForURL('**/*north_update=1990');
  await p.waitForSelector('.bootbtn.emergency');
  assert.equal(await p.evaluate(()=>localStorage.getItem('north_recovery_active_v1')),null);
  }finally{await browser.close()}
