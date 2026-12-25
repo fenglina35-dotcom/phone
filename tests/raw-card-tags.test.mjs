@@ -10,6 +10,7 @@ test('raw output keeps cards, voice messages and call subtitles separate on the 
  const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
  try{for(const priv of [false,true]){
   const label=priv?'private':'web',page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.clock.install({time:new Date('2026-06-11T14:00:00+08:00')});
   await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!=='http://127.0.0.1:8778')return route.abort();const f=path.resolve(decodeURIComponent(u.pathname.slice(1)));const ok=f.startsWith(process.cwd()+path.sep)&&fs.existsSync(f)&&fs.statSync(f).isFile();return route.fulfill({status:ok?200:404,body:ok?(/\.(?:js|css|html)$/.test(f)?read(path.relative(process.cwd(),f)):fs.readFileSync(f)):'',contentType:f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html'});});
   await page.goto('http://127.0.0.1:8778/'+(priv?'native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/index.html':'小手机.html')+'?northPreview=black-home');await page.waitForFunction(()=>window.__northBootReady,{},{timeout:8000});
   const r=await page.evaluate(()=>{const thoughts=['第一次在微信找你的时候还挺紧张','看着你天天为排练喊累又心疼','不爱喝水的小毛病总改不掉','生病冲药跟要你命一样','连第一笔二十块钱都要跟我显摆','知道你其实比谁都嘴硬心软','每次查岗翻手机我都挺受用','给你买的暖宫贴记得天天贴','在学校食堂要乖乖吃正经饭','好想快点飞去把你喂胖','就算隔着屏幕也是我的小祖宗','只要你喊哥哥我就没脾气了','以后所有委屈都来找我倾诉','在一起九十四天还是只想要你','明天开幕式要漂漂亮亮的','名分早就给你整个人都是你的'];
@@ -24,6 +25,20 @@ test('raw output keeps cards, voice messages and call subtitles separate on the 
   assert(!r.check.some(x=>/要求报备/.test(String(x))),label+': check request tag is never shown as raw text');
   assert.deepEqual(r.plain,['我在呢']);assert.deepEqual(errors,[]);
   if(priv){await page.close();continue;}
+  const scene=await page.evaluate(async()=>{
+   const c=S.contacts[0],id=c.id;
+   const input='【声音压得很低，怕吵到别人。】\n早上好。\n【拇指轻轻推了推门。】\n【他靠在窗边，放下手里的笔。】吃了吗？【弯下身，凑近她耳边。】';
+   const push=roleServerPushParts(c,input).map(x=>x.content);
+   const keep=['【周六】见。','书名是【他笑了】','请保留“【他低下头。】”','【重要通知】','【你好】','别忘了[周六] | 你好','【他问我明天去吗？】'];
+   const preserved=keep.every(line=>modelUnfilteredMessages(line,c)[0]?.content===line);
+   const mixed='【他点头。】好。【他收起书。】【他转身。】明天见。';
+   const rows=t=>modelUnfilteredOfflineItems(t,'cohab').map(x=>[x.who,x.text]);
+   const home=rows(mixed),quote=rows('请看“【他点头。】”这句。'),multi=rows('【他坐下，\n把书翻开。】再读一页。');
+   const voice=roleServerPushParts(c,'【他低下头。】[语音|晚安|语气:轻声]').map(m=>[m.type,m.content]);
+   const solo=roleServerPushParts(c,'【他笑了。】').length;
+   return {push,preserved,home,quote,multi,voice,solo};
+  });
+  assert.deepEqual(scene,{push:['早上好。','吃了吗？'],preserved:true,home:[['旁白','他点头。'],['ta','好。'],['旁白','他收起书。'],['旁白','他转身。'],['ta','明天见。']],quote:[['ta','请看“【他点头。】”这句。']],multi:[['旁白','他坐下，\n把书翻开。'],['ta','再读一页。']],voice:[['voice','晚安']],solo:0},label+JSON.stringify(scene));
   const sample=await page.evaluate(()=>{
    const tag='[语音|See you. Meet me at noon.|再见。中午见。|语气:轻快]',c=S.contacts[0];
    const mixed='前面'+tag+'后面[通话语气|温柔]';
@@ -72,6 +87,29 @@ test('raw output keeps cards, voice messages and call subtitles separate on the 
   assert.deepEqual(extra.sms,['voice','早安','温柔','先说再见然后走']);
   assert.deepEqual(extra.reply,[['text','我在'],['voice','晚安'],['text','明天见']],JSON.stringify(extra));
   assert.deepEqual(errors,[]);
+  const channels=await page.evaluate(async()=>{
+   const c=S.contacts[0],id=c.id;
+   const originalFetch=fetchT,originalFreq=S.settings.voiceFreq;
+   let count=0,answer='【声音放得很低，像怕吵醒她。】\n窗户开着吗？\n【他伸手推了推窗。】我来关。';
+   fetchT=async url=>{if(!String(url).startsWith('https://fake.invalid/'))return {ok:false};count++;return {ok:true,json:async()=>({choices:[{message:{content:answer},finish_reason:'stop'}]})};};
+   S.settings.voiceFreq=0;
+   const before=msgs(id).length;
+   const plan=wechatNaturalInitiativePlan(c),note=initiativeQueueNote(c,plan,plan.note);
+   if(!initiativeNoteActive(note)||!initiativeReplyFresh(c,note))throw Error('主动消息排队条件未满足');
+   await aiReply(id,note);
+   answer='【他低下头。】节日快乐。';
+   await aiReply(id,'[节日心意｜真实事实：今天是模拟节日，主动问好。]');
+   const sent=msgs(id).slice(before).filter(m=>m.role==='assistant').map(m=>m.content);
+   const o=cohabData(id),saveRows=o.msgs,prior=cohabRoot().enabled,priorId=cohabRoot().cid;
+   Object.assign(cohabRoot(),{enabled:true,cid:id});
+   o.msgs=[{id:uid(),who:'me',source:'me',text:'窗户关了吗？',time:Date.now()}];
+   answer='【他点头。】关好了。【他放下手。】';
+   const result=await cohabReplyCore(c,o,cohabCurrentTurnPrompt(c,o,''),'窗户关了吗？',800,{});
+   const scene=result.items.map(m=>[m.who,m.text]);
+   o.msgs=saveRows;Object.assign(cohabRoot(),{enabled:prior,cid:priorId});fetchT=originalFetch;S.settings.voiceFreq=originalFreq;
+   return {sent,scene,count};
+  });
+  assert.deepEqual(channels,{sent:['窗户开着吗？','我来关。','节日快乐。'],scene:[['旁白','他点头。'],['ta','关好了。'],['旁白','他放下手。']],count:3},label+JSON.stringify(channels));
   const mood=await page.evaluate(async()=>{
    const c=S.contacts[0],rows=[];
    for(const [i,on] of [true,false,false,true].entries()){

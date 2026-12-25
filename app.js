@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1988'){
+if(window.__NORTH_SHELL_BUILD__!=='1989'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -637,7 +637,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1988 · 聊天提示、关系衔接和通话字幕';
+const APP_VER='v1989 · 手动回复和旁白分流';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -1000,10 +1000,54 @@ function rawChatVoiceMessages(line,c){
 }
 function modelUnfilteredThoughtTags(text,c){return String(text||'').replace(/[\[【]\s*应用处理\s*[|｜]\s*(?:提醒|锁定)\s*[\]】]/g,'').replace(/[\[【]\s*(?:内心|心情)\s*[|｜:：]\s*[^\]】]+[\]】]/g,tag=>{stripHiddenThoughtTags(tag,c);return '';});}
 function modelUnfilteredText(value){return String(value==null?'':value);}
+// SCENE_NARRATION_SPLIT_V1：只在各自场景解析文字，不把拆出来的对白重新当作指令执行。
+function sceneNarrationParts(text){
+  const out=[],source=String(text||'');
+  // 先跳过引用、代码与卡片。旁白可以跨行，也可以紧挨台词。
+  const token=/“[^”]*”|「[^」]*」|『[^』]*』|"[^"\n]*"|\x60[^\x60]*\x60|\[[^\]\n]*\]|【([^【】]+)】/g;
+  let start=0,match;
+  while((match=token.exec(source))){
+    if(!match[1]||!match[1].trim()||/^[^：:|｜\n]{1,14}[|｜]/.test(match[1]))continue;
+    if(match.index>start)out.push({type:'speak',text:source.slice(start,match.index)});
+    out.push({type:'action',text:match[1]});
+    start=token.lastIndex;
+  }
+  if(start<source.length)out.push({type:'speak',text:source.slice(start)});
+  return out;
+}
+function wechatNarrationText(raw){
+  if(!raw.includes('【')||/(?:书名|标题|原文|引用|写着|原话|格式|举例|比如|这句|这段|这几个字|这个词)/.test(raw))return raw;
+  return sceneNarrationParts(raw).map(part=>{
+    if(part.type!=='action')return part.text;
+    const t=part.text.trim(),keep='【'+part.text+'】';
+    if(/[?？]/.test(t)||/^(?:通知|提醒|公告|标题|引用|原文|转发|备注|周[一二三四五六日天])/.test(t))return keep;
+    const action=/^(?:旁白|动作描写|动作|场景描写|叙述)\s*[:：]/.test(t)||
+      /^(?:他|她|两人|男人|女人|男孩|女孩)(?:轻轻|慢慢|微微|缓缓|忽然|突然|把|将|低|抬|笑|看|望|盯|伸|收|坐|站|躺|靠|侧|转|走|推|拉|揉|摸|握|抱|搂|亲|吻|凑|俯|垂|闭|睁|皱|点头|摇头|放下|拿起|叹|停|弯|压|拍|捏|沉默)/.test(t)||
+      /^(?:声音|语气|目光|眼神|视线|嘴角|手指|指尖|掌心|拇指|肩膀|呼吸|眉眼|喉结|唇瓣|眼睛|双手|手掌|指腹|动作).*(?:压|放轻|落|滑|抬|低|推|碰|揉|捻|捏|擦|颤|靠|弯|贴|停|带着笑|扫|移|扬|拂|看向|凝视)/.test(t)||
+      /^(?:轻轻|缓缓|慢慢|微微)?(?:弯下身|俯下身|低下头|抬起头|转过身|伸出手|点了点头|摇了摇头|笑了笑|压低声音|凑到|靠近她|靠近他)/.test(t);
+    if(!action)return keep;
+    const said=t.match(/(?:说|道|问|喊|笑|低语)[，,:：\s]*[“「"]([^”」"]+)[”」"]\s*[。！…]*$/);
+    if(said)return said[1];
+    return /[“「"『]/.test(t)?keep:'';
+  }).join('');
+}
+function cohabNarrationItems(text){
+  const parts=sceneNarrationParts(text);
+  if(!parts.some(p=>p.type==='action'))return null;
+  const items=[];
+  for(const p of parts){
+    if(p.type==='action')items.push({id:uid(),who:'旁白',source:'ta',text:p.text.trim()});
+    else for(const line of modelUnfilteredLines(p.text)){
+      const part=offResponsePart(line);
+      items.push({id:uid(),who:part.kind==='nar'?'旁白':'ta',source:'ta',text:part.kind==='nar'?part.text:line});
+    }
+  }
+  return items;
+}
 function modelUnfilteredLines(value){return String(value==null?'':value).split(/\r?\n/).filter(line=>line.trim());}
-function modelUnfilteredMessages(line,c){if(typeof roleVoiceEnvelope==='function'){const rows=modelUnfilteredLines(roleVoiceEnvelope(line,'chat'));if(rows.length!==1)return rows.flatMap(row=>modelUnfilteredMessages(row,c));line=rows[0];if(/^\[语音\|[^\[\]【】［］]*\]$/.test(line))return rawChatVoiceMessages(line,c);}const raw=String(line==null?'':line);if(typeof TaskPrivilege!=='undefined'&&typeof TaskPrivilege.parseLine==='function'){const cards=TaskPrivilege.parseLine(raw,c);if(cards!==null)return cards.flatMap(m=>m.type==='text'?modelUnfilteredMessages(m.content,c):[m]);}/* CARD_LINE_RECOVER_V1：卡片和话写在同一行时拆开，卡片照常出卡片、话照常出文字，一个字不丢；单独的 [骰子] 也认 */const _cardTag=/[\[【]\s*(?:语音|转账|红包|位置|图片|文件)\s*[|｜:：][^\]】\n]*[\]】]/,_lead=raw.match(new RegExp('^\\s*('+_cardTag.source+')\\s*(\\S[\\s\\S]*)$')),_tail=!_lead&&raw.match(new RegExp('^([\\s\\S]*?\\S)\\s*('+_cardTag.source+')\\s*$'));if(_lead){const card=modelUnfilteredMessages(_lead[1],c);if(card.length&&card[0].type!=='text')return card.concat(modelUnfilteredMessages(_lead[2],c));}if(_tail&&!/[\[【]/.test(_tail[1])){const card=modelUnfilteredMessages(_tail[2],c);if(card.length&&card[0].type!=='text')return modelUnfilteredMessages(_tail[1],c).concat(card);}if(/^\s*[\[【]\s*骰子\s*[\]】]\s*$/.test(raw)){const parsed=lineToMsgs('[骰子]',c);if(parsed&&parsed.length)return parsed;}if(/^\s*[\[【]\s*(?:语音|转账|红包|位置|图片|文件|骰子)\s*[|｜:：]/.test(raw)){const parsed=lineToMsgs(normTag(raw.trim()),c);if(parsed&&parsed.length)return parsed;}if(typeof parsePayCardLine==='function'&&parsePayCardLine(raw.trim()))return lineToMsgs(raw.trim(),c);/* TRANSFER_DESCRIPTION_CARD_V1 *//* RAW_CARD_TAGS_V1：原文模式也要认心声彩蛋和查岗请求卡；不该发时（冷却中、和旧卡太像）整条不发，不把带括号的原文甩给她 */if(/^\s*[\[【]\s*(?:心声彩蛋|要求(?:报备|定位|照片))\s*(?:[|｜][\s\S]*)?[\]】]\s*$/.test(raw)&&typeof lineToMsgs==='function')return lineToMsgs(normTag(raw.trim()),c).filter(Boolean);return raw.trim()?[{role:'assistant',type:'text',content:raw}]:[];}
+function modelUnfilteredMessages(line,c){if(typeof roleVoiceEnvelope==='function'){const rows=modelUnfilteredLines(roleVoiceEnvelope(line,'chat'));if(rows.length!==1)return rows.flatMap(row=>modelUnfilteredMessages(row,c));line=rows[0];if(/^\[语音\|[^\[\]【】［］]*\]$/.test(line))return rawChatVoiceMessages(line,c);}const raw=String(line==null?'':line);if(typeof TaskPrivilege!=='undefined'&&typeof TaskPrivilege.parseLine==='function'){const cards=TaskPrivilege.parseLine(raw,c);if(cards!==null)return cards.flatMap(m=>m.type==='text'?modelUnfilteredMessages(m.content,c):[m]);}/* CARD_LINE_RECOVER_V1：卡片和话写在同一行时拆开，卡片照常出卡片、话照常出文字，一个字不丢；单独的 [骰子] 也认 */const _cardTag=/[\[【]\s*(?:语音|转账|红包|位置|图片|文件)\s*[|｜:：][^\]】\n]*[\]】]/,_lead=raw.match(new RegExp('^\\s*('+_cardTag.source+')\\s*(\\S[\\s\\S]*)$')),_tail=!_lead&&raw.match(new RegExp('^([\\s\\S]*?\\S)\\s*('+_cardTag.source+')\\s*$'));if(_lead){const card=modelUnfilteredMessages(_lead[1],c);if(card.length&&card[0].type!=='text')return card.concat(modelUnfilteredMessages(_lead[2],c));}if(_tail&&!/[\[【]/.test(_tail[1])){const card=modelUnfilteredMessages(_tail[2],c);if(card.length&&card[0].type!=='text')return modelUnfilteredMessages(_tail[1],c).concat(card);}if(/^\s*[\[【]\s*骰子\s*[\]】]\s*$/.test(raw)){const parsed=lineToMsgs('[骰子]',c);if(parsed&&parsed.length)return parsed;}if(/^\s*[\[【]\s*(?:语音|转账|红包|位置|图片|文件|骰子)\s*[|｜:：]/.test(raw)){const parsed=lineToMsgs(normTag(raw.trim()),c);if(parsed&&parsed.length)return parsed;}if(typeof parsePayCardLine==='function'&&parsePayCardLine(raw.trim()))return lineToMsgs(raw.trim(),c);/* TRANSFER_DESCRIPTION_CARD_V1 *//* RAW_CARD_TAGS_V1：原文模式也要认心声彩蛋和查岗请求卡；不该发时（冷却中、和旧卡太像）整条不发，不把带括号的原文甩给她 */if(/^\s*[\[【]\s*(?:心声彩蛋|要求(?:报备|定位|照片))\s*(?:[|｜][\s\S]*)?[\]】]\s*$/.test(raw)&&typeof lineToMsgs==='function')return lineToMsgs(normTag(raw.trim()),c).filter(Boolean);const visible=typeof wechatNarrationText==='function'?wechatNarrationText(raw):raw;return visible.trim()?[{role:'assistant',type:'text',content:visible}]:[];}
 function offlineStripMoodTags(text){return String(text||'').replace(/[\[【［]\s*(?:内心|心情值?|情绪值|事件簿)\s*[|｜:：][^\]】］\r\n]*(?:[\]】］]|(?=\r?\n|$))/g,'').replace(/^\s*(?:内心|心情值?|情绪值|事件簿)\s*[|｜:：][^\r\n]*$/gm,'');}
-function modelUnfilteredOfflineItems(text){if(typeof roleVoiceEnvelope==='function')text=roleVoiceEnvelope(text,'text');return modelUnfilteredLines(rolePublicText(offlineStripMoodTags(text))).map(line=>{const closed=line.match(/^\s*【([^【】]+)】\s*$/),open=!closed&&line.match(/^\s*【([^【】]+)$/),action=closed||open,part=action?{kind:'nar',text:action[1].trim()}:offResponsePart(line);return{id:uid(),who:part.kind==='nar'?'旁白':'ta',source:'ta',text:part.kind==='nar'?part.text:line};});}
+function modelUnfilteredOfflineItems(text){if(typeof roleVoiceEnvelope==='function')text=roleVoiceEnvelope(text,'text');const body=rolePublicText(offlineStripMoodTags(text));if(arguments[1]==='cohab'&&typeof cohabNarrationItems==='function'){const rows=cohabNarrationItems(body);if(rows)return rows;}return modelUnfilteredLines(body).map(line=>{const closed=line.match(/^\s*【([^【】]+)】\s*$/),open=!closed&&line.match(/^\s*【([^【】]+)$/),action=closed||open,part=action?{kind:'nar',text:action[1].trim()}:offResponsePart(line);return{id:uid(),who:part.kind==='nar'?'旁白':'ta',source:'ta',text:part.kind==='nar'?part.text:line};});}
 function lifeNoteReadableText(n){return n&&(n.rolePerspective||n.source==='manual')?String(n.text||''):aboutMeNoteText(n&&n.text);}
 function lifeNotesForRole(c){return lifeNotes().filter(n=>n&&(!n.roleId||c&&n.roleId===c.id)&&(!n.accountId||n.accountId===memoryScopeKey()));}
 function lifeNoteAuthorship(n,c){if(n&&n.source==='manual')return '用户手动补充的事实';if(n&&n.rolePerspective)return '我记录的观察（我指'+(c&&(c.remark||c.name)||'原记录角色')+'）';return '旧版从聊天自动摘录的线索，记录者未核实；不是用户亲手写的小事簿';}
@@ -2814,7 +2858,7 @@ async function northUpdateManualCheck(){if(_northUpdateManualBusy||privateNative
 async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdatePending)return;_northUpdateManualBusy=true;const button=document.getElementById('north-update-install');if(button)button.disabled=true;try{if(!await saveNowAsync())throw Error('当前数据未确认保存，请稍后重试');northUpdateReload();}catch(e){northUpdateManualStatus(String(e&&e.message||'保存未完成，请稍后重试'),true);if(button)button.disabled=false;}finally{_northUpdateManualBusy=false;}}
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
-  const url='sw.js?v=1988&r=v1988-owner-todo-report-1';
+  const url='sw.js?v=1989&r=v1989-owner-todo-report-1';
   if(!_swEventsBound){_swEventsBound=true;navigator.serviceWorker.addEventListener('message',appServiceWorkerMessage);}
   _swReady=navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(()=>navigator.serviceWorker.register(url)).then(reg=>{const ask=()=>northUpdateCheck(reg);ask();setTimeout(ask,800);const watch=()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='activated')ask();});};reg.addEventListener('updatefound',watch);watch();navigator.serviceWorker.addEventListener('controllerchange',ask);window.addEventListener('pageshow',ask);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask();});setInterval(()=>reg.update().catch(()=>{}),15*60*1000);return reg;}).catch(()=>null);
   return _swReady;}
@@ -13945,7 +13989,7 @@ async function cohabReplyCore(c,o,turn,current,replyMax,flow){let _lifeNoteDraft
     const state=cohabApplyStateTags(travel.text,c.id);
     if(stateTagged)roleInterceptDiagnosticAction(actionOutcome,!!state.matched);r=state.text;auditFinal=r;roleInterceptDiagnosticTurnOutcome(audit,actionOutcome);if(actionOutcome.handled)auditActionHandled=true;if(actionOutcome.failed)auditPartial=true;
     if(!state.matched)cohabInferVisiblePlace(r,c.id,o,{source:'role-visible'});
-    if(typeof relConsumeTags==='function')r=relConsumeTags(r,c);let replyMeta={},parsedItems=_rawOutput?modelUnfilteredOfflineItems(r):offReplyItems(r,replyMeta),items=_rawOutput?parsedItems:offDedupeItems(parsedItems,o,current);if(replyMeta.partial||items.length<parsedItems.length)auditPartial=true;
+    if(typeof relConsumeTags==='function')r=relConsumeTags(r,c);let replyMeta={},parsedItems=_rawOutput?modelUnfilteredOfflineItems(r,'cohab'):offReplyItems(r,replyMeta),items=_rawOutput?parsedItems:offDedupeItems(parsedItems,o,current);if(replyMeta.partial||items.length<parsedItems.length)auditPartial=true;
     if(flow.inspectionOwner==='offAI'&&phone.inspect){inspection=phone.inspect;if(parsedItems.length)auditPartial=true;items=[];}
     if(!_rawOutput&&!items.length&&!inspection&&!auditActionHandled){
       const retryRaw=await cohabRoleChat(c,cohabRepairMessages(c,o,turn,r,'[系统：上一版没有留下任何可发送的新内容。请完全换一种当前生活现场的推进方式，只回应最新动作或话语；'+(typeof promptCompact==='function'&&promptCompact('homeExpression')?'必须有【第三人称动作】，可只写旁白。':'至少一段第三人称动作完整写在【】内，角色台词可选。')+'不要复述微信或共同生活里的任何旧句。]'),auditOpt({max:replyMax,temp:.82,complete:!_rawOutput,unfilteredOutput:_rawOutput},'共同生活空结果重试候选'),route,o);let retry=roleVisibleEnvelopeText(retryRaw);
@@ -22161,12 +22205,37 @@ function scheduleReply(id,note,onDone,replyAid){
   if(!note&&manualReplySceneOn('wechat')){replyGenerationRefresh(id,aid);if(typeof onDone==='function')onDone(false);return false;}
   const token=replyEpoch(id,aid);clearTimeout(_replyTimers[k]);if(_replyDone[k]){const prev=_replyDone[k];delete _replyDone[k];try{prev(false);}catch(_){}}delete _replyDeferred[k];if(typeof onDone==='function')_replyDone[k]=onDone;_replyTimers[k]=setTimeout(async()=>{delete _replyTimers[k];const done=_replyDone[k];delete _replyDone[k];if(actId()!==aid){deferAccountReply(id,note,token,aid);if(done)done(false);return;}let success=false;try{success=(await aiReply(id,note,token,aid,replyIntent))===true;if(!success&&featureEventNoteActive(note)&&!replyStale(id,token,aid)&&actId()===aid&&!rolePhoneInspectionBlocksOrdinary(id)&&!wxLoginActive()){await sleep(180);const retryNote=note+'\n[本次仅重试一次：上一版没有形成任何用户能看到的消息。继续使用上面同一份真实事件和最新上下文，用角色本人语气自然发出一至三条内容；不要重复已回复的旧句，不要解释重试。]';success=(await aiReply(id,retryNote,token,aid,'user'))===true;}if(!success&&friendAcceptedAutoNote(note))success=friendAcceptedLocalFallback(id,note,aid);}catch(_){if(friendAcceptedAutoNote(note))success=friendAcceptedLocalFallback(id,note,aid);}featureEventQueueAck(id,aid,note,success);if(done)done(success);},queuedFeature.length?Math.min(220,(Number(S.settings.replyDelay)||0)*1000):(Number(S.settings.replyDelay)||0)*1000);return true;}
 function manualReplyRetryAllowed(id,aid,token){const c=getC(id);return !!(c&&!c.blocked&&!c.deleted&&actId()===aid&&!replyStale(id,token,aid)&&(!cinemaRoleOccupied(id)||pendingCallInvitation(id,aid))&&!wxLoginBlockReply(id));}
+// WX_MANUAL_TOUCH_V1 只处理私聊按钮的轻触，保留鼠标、键盘与原有回复队列。
+(function(){
+  if(typeof document==='undefined'||!document.addEventListener)return;
+  let tap=null;
+  const chip=e=>e.target.closest&&e.target.closest('.manual-reply-chip[onclick^="manualReply("]');
+  document.addEventListener('touchstart',e=>{
+    const button=chip(e),t=e.touches[0];
+    tap=button&&!button.disabled&&e.touches.length===1&&cur().p==='chat'
+      ?{button,id:cur().id,aid:actId(),x:t.clientX,y:t.clientY}:null;
+  },{capture:true,passive:true});
+  document.addEventListener('touchcancel',()=>{tap=null;},{capture:true,passive:true});
+  document.addEventListener('touchmove',e=>{
+    const t=e.touches[0];
+    if(tap&&(!t||Math.hypot(t.clientX-tap.x,t.clientY-tap.y)>10))tap=null;
+  },{capture:true,passive:true});
+  document.addEventListener('touchend',e=>{
+    const hit=tap,t=e.changedTouches[0];tap=null;
+    if(!hit||!t||e.touches.length||!e.cancelable||hit.button!==chip(e)||hit.button.disabled||
+       cur().p!=='chat'||cur().id!==hit.id||actId()!==hit.aid||Math.hypot(t.clientX-hit.x,t.clientY-hit.y)>10||
+       !hit.button.contains(document.elementFromPoint(t.clientX,t.clientY)))return;
+    e.preventDefault(); // 消掉同一次触摸随后合成的 click
+    manualReply(hit.id);
+  },{capture:true,passive:false});
+})();
 function manualReply(id){const voiceState=typeof chatVoicePendingFor==='function'&&chatVoicePendingFor(id);if(voiceState){toast(voiceState==='pending'?'正在识别这条语音，请稍等':'这条语音还未识别成功，请长按语音条转文字后再回复');return false;}
   const aid=actId(),key=replyGenerationKey(id,aid);if(replyGenerationBusy(id,aid))return false;
   if(hasPendingVision(id)){toast('图片还在识别，等识别结束后再点');return false;}
   const c=getC(id);if(!c||c.blocked||c.deleted)return false;
-  if(typeof roleBusyActive==='function'&&roleBusyActive(c,aid)){roleBusyDeferReply(id,null,aid);return false;}
+  if(typeof roleBusyActive==='function'&&roleBusyActive(c,aid)){roleBusyDeferReply(id,null,aid);toast('对方正在忙，忙完后再回复');return false;}
   if(replyGenerationCount()>=MANUAL_REPLY_LIMIT){_replyQueue.push({id,aid,key,handoffMessageId:replyHandoffQueuedSource(id,aid)});replyGenerationRefresh(id,aid);toast('已排队，前面的回复完成后自动生成');return true;}
+  if(typeof wxLoginBlockReply==='function'&&wxLoginBlockReply(id))toast('对方正在登录你的微信，退出后再回复');
   replyGenerationRun(id,aid);return true;
 }
 async function replyGenerationRun(id,aid,memoryShare){

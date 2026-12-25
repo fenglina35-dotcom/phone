@@ -230,6 +230,13 @@ function theaterLooseBubbles(source){source=String(source||'');const out=[];let 
 /* 动作和台词分错了：没有「她/他/名字」、带「我/你」的是台词；以「她/他/名字」开头、不带引号和「我」的长句是动作；动作里夹着引号说的话拆成一句台词 */
 function theaterFixBubbles(bubbles,name){const out=[],nm=String(name||'').trim(),third=new RegExp('^(?:她|他'+(nm?'|'+nm.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'):'')+')');
   (bubbles||[]).forEach(b=>{if(!b||!b.text)return;const text=(typeof roleVoiceEnvelope==='function'?roleVoiceEnvelope(b.text,'text'):String(b.text)).trim();if(!text)return;
+    if(typeof sceneNarrationParts==='function'&&text.includes('【')){
+      const parts=sceneNarrationParts(text);
+      if(parts.some(p=>p.type==='action')){
+        for(const p of parts)if(p.text.trim())out.push({type:p.type,text:p.text.trim()});
+        return;
+      }
+    }
     if(b.type==='action'){const q=text.match(/[“"「]([^”"」]{2,})[”"」]/);if(q&&/[说道问喊笑]\s*[：:，,]?\s*[“"「]/.test(text)){const act=text.replace(q[0],'').replace(/[：:，,]\s*$/,'').trim();if(act)out.push({type:'action',text:act});out.push({type:'speak',text:q[1]});return;}
       if(!/[她他它]/.test(text)&&!(nm&&text.includes(nm))&&/[我你咱]/.test(text)){out.push({type:'speak',text});return;}}
     else if(third.test(text)&&!/[“"「]/.test(text)&&!/[我咱]/.test(text)&&text.length>12){out.push({type:'action',text});return;}

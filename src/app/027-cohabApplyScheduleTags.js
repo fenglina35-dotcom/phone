@@ -515,7 +515,7 @@ async function cohabReplyCore(c,o,turn,current,replyMax,flow){let _lifeNoteDraft
     const state=cohabApplyStateTags(travel.text,c.id);
     if(stateTagged)roleInterceptDiagnosticAction(actionOutcome,!!state.matched);r=state.text;auditFinal=r;roleInterceptDiagnosticTurnOutcome(audit,actionOutcome);if(actionOutcome.handled)auditActionHandled=true;if(actionOutcome.failed)auditPartial=true;
     if(!state.matched)cohabInferVisiblePlace(r,c.id,o,{source:'role-visible'});
-    if(typeof relConsumeTags==='function')r=relConsumeTags(r,c);let replyMeta={},parsedItems=_rawOutput?modelUnfilteredOfflineItems(r):offReplyItems(r,replyMeta),items=_rawOutput?parsedItems:offDedupeItems(parsedItems,o,current);if(replyMeta.partial||items.length<parsedItems.length)auditPartial=true;
+    if(typeof relConsumeTags==='function')r=relConsumeTags(r,c);let replyMeta={},parsedItems=_rawOutput?modelUnfilteredOfflineItems(r,'cohab'):offReplyItems(r,replyMeta),items=_rawOutput?parsedItems:offDedupeItems(parsedItems,o,current);if(replyMeta.partial||items.length<parsedItems.length)auditPartial=true;
     if(flow.inspectionOwner==='offAI'&&phone.inspect){inspection=phone.inspect;if(parsedItems.length)auditPartial=true;items=[];}
     if(!_rawOutput&&!items.length&&!inspection&&!auditActionHandled){
       const retryRaw=await cohabRoleChat(c,cohabRepairMessages(c,o,turn,r,'[系统：上一版没有留下任何可发送的新内容。请完全换一种当前生活现场的推进方式，只回应最新动作或话语；'+(typeof promptCompact==='function'&&promptCompact('homeExpression')?'必须有【第三人称动作】，可只写旁白。':'至少一段第三人称动作完整写在【】内，角色台词可选。')+'不要复述微信或共同生活里的任何旧句。]'),auditOpt({max:replyMax,temp:.82,complete:!_rawOutput,unfilteredOutput:_rawOutput},'共同生活空结果重试候选'),route,o);let retry=roleVisibleEnvelopeText(retryRaw);

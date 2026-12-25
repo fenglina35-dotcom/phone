@@ -224,6 +224,32 @@ function scheduleReply(id,note,onDone,replyAid){
   if(!note&&manualReplySceneOn('wechat')){replyGenerationRefresh(id,aid);if(typeof onDone==='function')onDone(false);return false;}
   const token=replyEpoch(id,aid);clearTimeout(_replyTimers[k]);if(_replyDone[k]){const prev=_replyDone[k];delete _replyDone[k];try{prev(false);}catch(_){}}delete _replyDeferred[k];if(typeof onDone==='function')_replyDone[k]=onDone;_replyTimers[k]=setTimeout(async()=>{delete _replyTimers[k];const done=_replyDone[k];delete _replyDone[k];if(actId()!==aid){deferAccountReply(id,note,token,aid);if(done)done(false);return;}let success=false;try{success=(await aiReply(id,note,token,aid,replyIntent))===true;if(!success&&featureEventNoteActive(note)&&!replyStale(id,token,aid)&&actId()===aid&&!rolePhoneInspectionBlocksOrdinary(id)&&!wxLoginActive()){await sleep(180);const retryNote=note+'\n[本次仅重试一次：上一版没有形成任何用户能看到的消息。继续使用上面同一份真实事件和最新上下文，用角色本人语气自然发出一至三条内容；不要重复已回复的旧句，不要解释重试。]';success=(await aiReply(id,retryNote,token,aid,'user'))===true;}if(!success&&friendAcceptedAutoNote(note))success=friendAcceptedLocalFallback(id,note,aid);}catch(_){if(friendAcceptedAutoNote(note))success=friendAcceptedLocalFallback(id,note,aid);}featureEventQueueAck(id,aid,note,success);if(done)done(success);},queuedFeature.length?Math.min(220,(Number(S.settings.replyDelay)||0)*1000):(Number(S.settings.replyDelay)||0)*1000);return true;}
 function manualReplyRetryAllowed(id,aid,token){const c=getC(id);return !!(c&&!c.blocked&&!c.deleted&&actId()===aid&&!replyStale(id,token,aid)&&(!cinemaRoleOccupied(id)||pendingCallInvitation(id,aid))&&!wxLoginBlockReply(id));}
+//@@ web
+// WX_MANUAL_TOUCH_V1 只处理私聊按钮的轻触，保留鼠标、键盘与原有回复队列。
+(function(){
+  if(typeof document==='undefined'||!document.addEventListener)return;
+  let tap=null;
+  const chip=e=>e.target.closest&&e.target.closest('.manual-reply-chip[onclick^="manualReply("]');
+  document.addEventListener('touchstart',e=>{
+    const button=chip(e),t=e.touches[0];
+    tap=button&&!button.disabled&&e.touches.length===1&&cur().p==='chat'
+      ?{button,id:cur().id,aid:actId(),x:t.clientX,y:t.clientY}:null;
+  },{capture:true,passive:true});
+  document.addEventListener('touchcancel',()=>{tap=null;},{capture:true,passive:true});
+  document.addEventListener('touchmove',e=>{
+    const t=e.touches[0];
+    if(tap&&(!t||Math.hypot(t.clientX-tap.x,t.clientY-tap.y)>10))tap=null;
+  },{capture:true,passive:true});
+  document.addEventListener('touchend',e=>{
+    const hit=tap,t=e.changedTouches[0];tap=null;
+    if(!hit||!t||e.touches.length||!e.cancelable||hit.button!==chip(e)||hit.button.disabled||
+       cur().p!=='chat'||cur().id!==hit.id||actId()!==hit.aid||Math.hypot(t.clientX-hit.x,t.clientY-hit.y)>10||
+       !hit.button.contains(document.elementFromPoint(t.clientX,t.clientY)))return;
+    e.preventDefault(); // 消掉同一次触摸随后合成的 click
+    manualReply(hit.id);
+  },{capture:true,passive:false});
+})();
+//@@ end
 function manualReply(id){const voiceState=typeof chatVoicePendingFor==='function'&&chatVoicePendingFor(id);if(voiceState){toast(voiceState==='pending'?'正在识别这条语音，请稍等':'这条语音还未识别成功，请长按语音条转文字后再回复');return false;}
 //@@ private
   if(window.NorthPrivateDeviceSyncClient)NorthPrivateDeviceSyncClient.authorizeReply(id,actId(),replyEpoch(id,actId()));
@@ -231,8 +257,15 @@ function manualReply(id){const voiceState=typeof chatVoicePendingFor==='function
   const aid=actId(),key=replyGenerationKey(id,aid);if(replyGenerationBusy(id,aid))return false;
   if(hasPendingVision(id)){toast('图片还在识别，等识别结束后再点');return false;}
   const c=getC(id);if(!c||c.blocked||c.deleted)return false;
+//@@ web
+  if(typeof roleBusyActive==='function'&&roleBusyActive(c,aid)){roleBusyDeferReply(id,null,aid);toast('对方正在忙，忙完后再回复');return false;}
+//@@ private
   if(typeof roleBusyActive==='function'&&roleBusyActive(c,aid)){roleBusyDeferReply(id,null,aid);return false;}
+//@@ end
   if(replyGenerationCount()>=MANUAL_REPLY_LIMIT){_replyQueue.push({id,aid,key,handoffMessageId:replyHandoffQueuedSource(id,aid)});replyGenerationRefresh(id,aid);toast('已排队，前面的回复完成后自动生成');return true;}
+//@@ web
+  if(typeof wxLoginBlockReply==='function'&&wxLoginBlockReply(id))toast('对方正在登录你的微信，退出后再回复');
+//@@ end
   replyGenerationRun(id,aid);return true;
 }
 async function replyGenerationRun(id,aid,memoryShare){
@@ -294,12 +327,9 @@ function officialMusicPresent(){return typeof MCPTools!=='undefined'&&typeof MCP
 function messageDingPrepare(){if(_messageDingBuffer)return Promise.resolve(_messageDingBuffer);if(_messageDingLoading)return _messageDingLoading;if(!S.settings.sound)return Promise.resolve(null);const ac=ensureAudio();if(!ac)return Promise.resolve(null);_messageDingLoading=fetch(MESSAGE_NOTIFICATION_URL).then(r=>{if(!r.ok)throw new Error('notification audio unavailable');return r.arrayBuffer();}).then(bytes=>ac.decodeAudioData(bytes)).then(buffer=>{_messageDingBuffer=buffer;return buffer;}).catch(()=>null).finally(()=>{_messageDingLoading=null;});return _messageDingLoading;}
 //@@ web
 function messageDingMix(){const at=Date.now();return messageDingPrepare().then(buffer=>{if(typeof neteasePreserveExternalPlayback==='function'&&neteasePreserveExternalPlayback()||!S.settings.sound||Date.now()-at>2000)return false;const ac=ensureAudio();if(!buffer||!ac){if(_ma&&_mWantPlay&&!_ma.paused||officialMusicPresent())webToneSequence([[880,.22]],{level:.12,decay:true});return false;}try{const source=ac.createBufferSource(),gain=ac.createGain();source.buffer=buffer;gain.gain.value=Math.max(0,Math.min(1,.72*volMul()));source.connect(gain);gain.connect(ac.destination);source.onended=()=>{source.disconnect();gain.disconnect();};source.start();return true;}catch(_){return false;}});}
-//@@ private
-function messageDingMix(){const at=Date.now();return messageDingPrepare().then(buffer=>{if(!S.settings.sound||Date.now()-at>2000)return false;const ac=ensureAudio();if(!buffer||!ac){if(_ma&&_mWantPlay&&!_ma.paused||officialMusicPresent())webToneSequence([[880,.22]],{level:.12,decay:true});return false;}try{const source=ac.createBufferSource(),gain=ac.createGain();source.buffer=buffer;gain.gain.value=Math.max(0,Math.min(1,.72*volMul()));source.connect(gain);gain.connect(ac.destination);source.onended=()=>{source.disconnect();gain.disconnect();};source.start();return true;}catch(_){return false;}});}
-//@@ end
-//@@ web
 function playMessageDing(){if(typeof neteasePreserveExternalPlayback==='function'&&neteasePreserveExternalPlayback()||!S.settings.sound)return null;if(_ma&&_mWantPlay&&!_ma.paused||officialMusicPresent())return messageDingMix();const a=messageToneElement();if(!a){playDing();return null;}try{a.pause();a.loop=false;a.volume=Math.max(0,Math.min(1,.72*volMul()));if(!String(a.src||'').includes(MESSAGE_NOTIFICATION_URL))a.src=MESSAGE_NOTIFICATION_URL;a.currentTime=0;const p=a.play();if(p&&typeof p.catch==='function')p.catch(()=>{if(typeof neteasePreserveExternalPlayback!=='function'||!neteasePreserveExternalPlayback())playDing();});return a;}catch(_){playDing();return null;}}
 //@@ private
+function messageDingMix(){const at=Date.now();return messageDingPrepare().then(buffer=>{if(!S.settings.sound||Date.now()-at>2000)return false;const ac=ensureAudio();if(!buffer||!ac){if(_ma&&_mWantPlay&&!_ma.paused||officialMusicPresent())webToneSequence([[880,.22]],{level:.12,decay:true});return false;}try{const source=ac.createBufferSource(),gain=ac.createGain();source.buffer=buffer;gain.gain.value=Math.max(0,Math.min(1,.72*volMul()));source.connect(gain);gain.connect(ac.destination);source.onended=()=>{source.disconnect();gain.disconnect();};source.start();return true;}catch(_){return false;}});}
 function playMessageDing(){if(!S.settings.sound)return null;if(_ma&&_mWantPlay&&!_ma.paused||officialMusicPresent())return messageDingMix();const a=messageToneElement();if(!a){playDing();return null;}try{a.pause();a.loop=false;a.volume=Math.max(0,Math.min(1,.72*volMul()));if(!String(a.src||'').includes(MESSAGE_NOTIFICATION_URL))a.src=MESSAGE_NOTIFICATION_URL;a.currentTime=0;const p=a.play();if(p&&typeof p.catch==='function')p.catch(()=>playDing());return a;}catch(_){playDing();return null;}}
 //@@ end
 function notifyIncoming(c,msg){

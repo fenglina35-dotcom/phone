@@ -87,6 +87,8 @@ const count = (source, marker) => source.split(marker).length - 1;
 // 'web' entry is later synced into the private bundle, move it to 'both' in the
 // same commit that syncs it.
 const PERMANENT_FIXES = [
+  {release:"web v1989",scope:"web",least:1,name:"微信私聊轻触回复和忙碌提示",marker:"WX_MANUAL_TOUCH_V1"},
+  {release:"web v1989",scope:"web",least:1,name:"微信主动消息与共同生活分别处理旁白",marker:"SCENE_NARRATION_SPLIT_V1"},
   {release:"web v1988",scope:"web",least:1,name:"共同生活默认使用详细分行说明",marker:"HOME_EXPRESSION_DETAILED_DEFAULT"},
   {release:"web v1988",scope:"web",least:1,name:"提示词按项恢复原版",marker:"PROMPT_MODULE_ROLLBACK_V1"},
   {release:"web v1988",scope:"web",least:1,name:"聊天固定说明分项精简",marker:"PROMPT_COMPACT_V2"},

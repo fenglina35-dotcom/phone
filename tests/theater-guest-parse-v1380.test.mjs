@@ -22,3 +22,11 @@ test('speech labelled as action and narration labelled as speech are put right',
   assert.deepEqual(Array.from(out, b => b.type), ['speak', 'action', 'action', 'speak', 'action', 'speak']);
   assert.match(src, /out\.bubbles=theaterFixBubbles\(out\.bubbles,plan\.name\);/);
 });
+
+test('guest dialogue keeps adjacent narration separate',()=>{
+  const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
+  const scope={};
+  vm.runInNewContext(app.slice(app.indexOf('function sceneNarrationParts('),app.indexOf('function wechatNarrationText('))+grab('theaterFixBubbles'),scope);
+  const rows=scope.theaterFixBubbles([{type:'speak',text:'【他点头。】好了。【他转身。】'}],'小秦');
+  assert.deepEqual(Array.from(rows,r=>[r.type,r.text]),[['action','他点头。'],['speak','好了。'],['action','他转身。']]);
+});
