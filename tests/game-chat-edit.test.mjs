@@ -150,6 +150,8 @@ test('五子棋：四个方向包含最后一手，长连只亮五颗，边界�
  assert.equal(g.gomokuFive(b,12).length,0);
  for(const bad of ['B2','A0','L1','A12','A1 B1',''])assert.equal(g.gomokuParseMove(bad,b),-1);
  assert.equal(g.gomokuParseMove('k11',b),120);
+ for(const value of ['**Ｄ６**','我选择 D6。','坐标：D6','(D,6)','`D6`','{"move":"D6"}','<think>F6</think> D6'])assert.equal(g.gomokuParseMove(value,b),58,value);
+ for(const value of ['不要下 D6','D6 或 F6','D6不可用','A100','D1*1','AD6','<think>D6','E6 → D6'])assert.equal(g.gomokuParseMove(value,b),-1,value);
 });
 test('五子棋：角色自行选点，非法坐标等待重试，过时回复作废',async()=>{
  const moves=[],req=[],callbacks=[];
@@ -159,9 +161,16 @@ test('五子棋：角色自行选点，非法坐标等待重试，过时回复�
  const game=g._gomoku={aid:'a',cid:'r',phase:'play',turn:2,round:1,board:Array(121).fill(0)};
  game.board[60]=1;game.moves=[60];
  const first=g.gomokuThink(game);await g.gomokuThink(game);assert.equal(req.length,1);
- assert.equal(req[0].opt.routeIndex,2);assert.equal(req[0].opt.aux,false);assert.match(req[0].rows[1].content,/执白[\s\S]*对方刚下：F6/);
+ assert.equal(req[0].opt.routeIndex,2);assert.equal(req[0].opt.aux,false);assert.equal(req[0].rows.length,1);
+ assert.equal(req[0].rows[0].role,'user');assert.equal(req[0].rows[0].content,g.gomokuPosition(game));
+ assert.match(req[0].rows[0].content,/执白[\s\S]*对方刚下：F6/);
  callbacks.shift()('F6');await first;assert.ok(game.moveError);assert.equal(moves.length,0);
- const retry=g.gomokuThink(game);callbacks.shift()('K11');await retry;assert.deepEqual(moves,[[120,2]]);
+ const retry=g.gomokuThink(game);assert.equal(req[1].rows.length,1);
+ assert.ok(req[1].rows[0].content.startsWith(g.gomokuPosition(game)));
+ assert.match(req[1].rows[0].content,/F6 已有棋子/);
+ const free=req[1].rows[0].content.split('可选空位：').pop().split(' ');
+ assert.equal(free.length,120);assert(!free.includes('F6'));assert(free.includes('K11'));
+ callbacks.shift()('**K11**');await retry;assert.deepEqual(moves,[[120,2]]);
  const old=g.gomokuThink(game);g._gomoku=null;callbacks.shift()('B4');await old;assert.equal(moves.length,1);
 });
 test('五子棋：结算只带人设和本次胜负，旧局回复不能串进新局',async()=>{
@@ -178,8 +187,9 @@ test('五子棋：结算只带人设和本次胜负，旧局回复不能串进�
  assert.match(requests[0][1].content,/第1局.*你输了/);
  assert.match(requests[1][1].content,/第2局.*你赢了.*你赢1局.*输1局/);
  assert.ok(!JSON.stringify(requests).includes(c.memory[0]));
- callbacks[1]('下局见。');await second;callbacks[0]('过时。');await first;
- assert.equal(current.line,'下局见。');assert.equal(quote.innerHTML,current.line);
+ const reply='……\r\n这局我赢了。\n\n再来吗？';
+ callbacks[1]('<think>隐藏内容</think>'+reply);await second;callbacks[0]('过时。');await first;
+ assert.equal(current.line,reply);assert.equal(quote.innerHTML,current.line);
  assert.equal(requests[1][1].content,'五子棋第2局结束，你赢了。本次共你赢1局、输1局，对方赢1局、输1局。');
 });
 
@@ -216,4 +226,67 @@ test('五子棋：中途确认退出也按微信事件回复，取消不发送�
  g.uiConfirm=async()=>true;await g.gomokuExit();await g.gomokuExit();
  assert.equal(sent.length,1);assert.equal(card.status,'finished');assert.equal(g._gomoku,null);
  assert.match(sent[0][1],/功能事件即时反应｜五子棋结束[\s\S]*你赢0局、输1局.*中途退出.*微信私聊/);
+});
+
+test('五子棋：落子和结算不发送输出上限，微信原有长度和思考预算不变',async()=>{
+ const calls=[];
+ const g=vm.createContext({URL,document:{querySelector:()=>null},render(){},getC:()=>({persona:'棋友'}),gomokuLive:()=>true,
+  roleChatRouteIndex:()=>1,gameModelUseAux:()=>false,gomokuMove(){},chatAPI:async(rows,opt)=>{calls.push(opt);return 'F6'}});
+ for(const n of ['gomokuThink','gomokuPosition','gomokuParseMove','gomokuLine','gomokuScore','updateGomokuQuote','chatCompletionBody'])vm.runInContext(functionSource(n),g);
+ const state={phase:'play',turn:2,round:1,moves:[],board:Array(121).fill(0),wins:[0,1,0]};
+ await g.gomokuThink(state);await g.gomokuLine({...state,phase:'result',winner:1});
+ assert.equal(calls.length,2);
+ for(const opt of calls){
+  assert.equal(opt.routeIndex,1);assert.equal(opt.max,undefined);assert.equal(opt.timeout,undefined);
+  for(const maxTokens of [2048,4096,8192]){
+   const route={maxTokens,model:'fixture',base:'https://fixture.invalid'};
+   const deep={...route,base:'https://api.deepseek.com/v1',model:'deepseek-flash',reasoningEnabled:true,reasoningEffort:'high'};
+   for(const stream of [false,true]){
+    for(const cfg of [route,deep]){
+     const custom={...cfg,temp:1.23};
+     for(const mode of [opt,{}, {temp:0.55}])assert.equal('temperature' in g.chatCompletionBody([],mode,{...custom,tempEnabled:false},stream),false);
+     const body=g.chatCompletionBody([],opt,custom,stream);
+     if(opt===calls[0])assert.equal('temperature' in body,false);
+     else assert.equal(body.temperature,1.23);
+     assert.equal(g.chatCompletionBody([],{},custom,stream).temperature,1.23);
+     assert.equal('max_tokens' in body,false);
+     assert.equal('max_completion_tokens' in body,false);
+     assert.equal('max_output_tokens' in body,false);
+     if(cfg===deep)assert.equal(body.thinking.type,'enabled');
+    }
+    assert.equal(g.chatCompletionBody([],{},route,stream).max_tokens,maxTokens);
+    assert.equal(g.chatCompletionBody([],{},deep,stream).max_tokens,maxTokens+8192);
+   }
+  }
+ }
+});
+
+test('五子棋落子固定 low，明确拒绝只回退一次，换局沿用，换模型或新会话重新尝试',async()=>{
+ const g=vm.createContext({URL,render(){},gomokuLive:()=>true,gomokuThink(){}});
+ vm.runInContext(functionSource('chatCompletionBody'),g);
+ const cfg={base:'https://api.deepseek.com/v1',model:'deepseek-flash',reasoningEnabled:false,reasoningEffort:'max'};
+ const refused=new Set(),opts=()=>({gomokuMove:true,gomokuResult:true,routeIndex:1,aux:true,gmRefused:refused,gmActive:()=>true});
+ assert.equal(g.chatCompletionBody([],opts(),cfg,false).reasoning_effort,'low');
+ for(const n of ['gomokuRequest','gomokuAgain'])vm.runInContext(functionSource(n),g);
+ const seen=[],denied={res:{status:400},d:{error:{message:'Unsupported parameter: reasoning_effort'}}},ok={res:{status:200},d:{choices:[{}]}};
+ async function run(a,opt,reply){
+  return g.gomokuRequest(opt,a,async()=>{const body=g.chatCompletionBody([],opt,a,true);seen.push(body);return body.reasoning_effort?reply:ok});
+ }
+ assert.equal(await run(cfg,opts(),denied),ok);
+ assert.equal(seen.length,2);assert.equal(seen[0].thinking.type,'enabled');
+ assert(!('thinking' in seen[1]));assert(!('reasoning_effort' in seen[1]));
+ assert.equal(await run(cfg,opts(),denied),ok);assert.equal(seen.length,3);
+ g._gomoku={round:1,phase:'result',wins:[0,0,1],gmRefused:refused};g.gomokuAgain();assert.equal(g._gomoku.gmRefused,refused);
+ const alt={...cfg,model:'other',reasoningEnabled:true};
+ await run(alt,opts(),ok);assert.equal(seen.at(-1).reasoning_effort,'low');
+ for(const status of [401,429,503]){
+  const fail={res:{status},d:denied.d};assert.equal(await run(alt,opts(),fail),fail);
+ }
+ const invalid={res:{status:400},d:{error:{message:'invalid api key'}}};
+ assert.equal(await run(alt,opts(),invalid),invalid);
+ assert.equal(await run(alt,{...opts(),gmActive:()=>false},denied),denied);
+ await run(cfg,{...opts(),gmRefused:new Set()},ok);assert.equal(seen.at(-1).reasoning_effort,'low');
+ assert.equal(g.chatCompletionBody([],{gomokuResult:true},cfg,false).thinking.type,'disabled');
+ assert.equal(g.chatCompletionBody([],{},alt,false).reasoning_effort,'max');
+ assert.equal(cfg.reasoningEnabled,false);assert.equal(refused.size,1);
 });

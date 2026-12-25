@@ -1,7 +1,12 @@
 function saveSettings(){if(!chatModelFormReady())return false;const g=id=>$('#'+id).value.trim();
   const routes=chatRoutesInit(),routeActive=S.settings.chatRouteActive;
+//@@ web
+  S.settings.chat={base:g('s_cbase')||'https://vg.v1api.cc/v1',key:g('s_ckey'),model:g('s_cmodel')||'gpt-4o-mini',temp:$('#s_ctemp').value||0.8,tempEnabled:!$('#s_ctemp').disabled,maxTokens:$('#s_cmax').value||4096,offlineMaxTokens:$('#s_cmax_offline').value||4096,letterMaxTokens:$('#s_cmax_letter').value||4096,callMaxTokens:$('#s_cmax_call')?$('#s_cmax_call').value||0:(S.settings.chat&&S.settings.chat.callMaxTokens)||0};
+  S.settings.chat.streaming=!!($('#s_cstream')&&$('#s_cstream').checked);S.settings.chat.reasoningEnabled=!!($('#s_reasoning_on')&&$('#s_reasoning_on').checked);S.settings.chat.reasoningEffort=['low','high','max'].includes(g('s_reasoning_effort'))?g('s_reasoning_effort'):'high';S.settings.aux={base:g('s_xbase'),key:g('s_xkey'),model:g('s_xmodel'),reasoningEnabled:$('#s_xreasoning_on')?$('#s_xreasoning_on').checked:routes[routeActive].aux.reasoningEnabled,reasoningEffort:$('#s_xreasoning_effort')?g('s_xreasoning_effort'):routes[routeActive].aux.reasoningEffort,streaming:!!($('#s_xstream')&&$('#s_xstream').checked)};
+//@@ private
   S.settings.chat={base:g('s_cbase')||'https://vg.v1api.cc/v1',key:g('s_ckey'),model:g('s_cmodel')||'gpt-4o-mini',temp:$('#s_ctemp').value||0.8,maxTokens:$('#s_cmax').value||4096,offlineMaxTokens:$('#s_cmax_offline').value||4096,letterMaxTokens:$('#s_cmax_letter').value||4096,callMaxTokens:$('#s_cmax_call')?$('#s_cmax_call').value||0:(S.settings.chat&&S.settings.chat.callMaxTokens)||0};
   S.settings.chat.streaming=!!($('#s_cstream')&&$('#s_cstream').checked);S.settings.chat.reasoningEnabled=!!($('#s_reasoning_on')&&$('#s_reasoning_on').checked);S.settings.chat.reasoningEffort=['low','high','max'].includes(g('s_reasoning_effort'))?g('s_reasoning_effort'):'high';S.settings.aux={base:g('s_xbase'),key:g('s_xkey'),model:g('s_xmodel'),streaming:!!($('#s_xstream')&&$('#s_xstream').checked)};
+//@@ end
   routes[routeActive]=chatRouteCopy(Object.assign({},S.settings.chat,{aux:S.settings.aux}));
   S.settings.search={streaming:$('#s_sestream')?$('#s_sestream').checked===true:(S.settings.search||{}).streaming===true,mode:(S.settings.search&&S.settings.search.mode)||'jina',base:($('#s_sebase')?$('#s_sebase').value.trim():''),key:($('#s_sekey')?$('#s_sekey').value.trim():''),model:($('#s_semodel')?$('#s_semodel').value.trim():((S.settings.search||{}).model||''))};
   {const ov=S.settings.vision||{};S.settings.vision={base:g('s_vbase'),key:g('s_vkey'),model:g('s_vmodel'),fallbackModel:g('s_vfallback'),protocols:ov.protocols||{},lastGoodModel:ov.lastGoodModel||'',chatImageFailedKey:ov.chatImageFailedKey||'',chatImageFailedAt:+ov.chatImageFailedAt||0};}
@@ -64,10 +69,18 @@ function modelProbeText(data){
  if(/^\s*(?:<!doctype|<html|<head|<body)/i.test(text))throw new Error('返回的是网页内容，不是有效测试回复');
  return text;
 }
+//@@ web
+async function modelProbeRead(res,ms,readErrorBody=false){
+//@@ private
 async function modelProbeRead(res,ms){
+//@@ end
  let timer;try{
   const raw=await Promise.race([res.text(),new Promise((_,reject)=>{timer=setTimeout(()=>{try{if(res.body)res.body.cancel().catch(()=>{});}catch(_){}reject(new Error('读取模型回复超时，本次未通过验证'));},ms||45000);})]);
+//@@ web
+  if(!res.ok&&!readErrorBody)throw new Error(apiErrorCN(res.status,raw));
+//@@ private
   if(!res.ok)throw new Error(apiErrorCN(res.status,raw));
+//@@ end
   return raw;
  }finally{clearTimeout(timer);}
 }
@@ -110,9 +123,58 @@ async function modelProbeSearch(res){
  if(!valid)throw new Error('接口已接通，但没有返回可验证的搜索结果');
 }
 
+//@@ web
+// CHAT_REASONING_PROBE_V1 仅判断结构化证据，不记录或展示模型的推理内容。
+function chatReasoningVerdict(data,status){
+ const error=data&&data.error;
+ if(status>=400||error){
+  const msg=String(error&&error.message||error||'');
+  if(/reasoning|thinking|推理|思考/i.test(msg)&&/unsupported|not support|not allowed|unknown|invalid|unrecognized|不支持|无效|不允许/i.test(msg))return '接口拒绝了当前推理参数或强度，可换一档再试。';
+  return ({401:'密钥验证失败。',403:'接口拒绝访问。',429:'请求过于频繁或额度不足。'})[status]||'请求失败（HTTP '+status+'），无法判断思考能力。';
+ }
+ const choice=data&&data.choices&&data.choices[0],m=choice&&choice.message;
+ if(!m)return '响应格式异常，无法判断思考能力。';
+ const usage=data.usage||{},tokens=(usage.completion_tokens_details||{}).reasoning_tokens||usage.reasoning_tokens;
+ const text=x=>typeof x==='string'&&!!x.trim();
+ if(Number.isInteger(tokens)&&tokens>0)return '检测到推理用量（'+tokens+' tokens）。';
+ if(text(m.reasoning_content)||text(m.reasoning)||Array.isArray(m.reasoning_details)&&m.reasoning_details.some(x=>x&&(text(x.text)||text(x.summary)||text(x.data))))return '检测到接口返回的推理字段。';
+ if(choice.finish_reason==='length')return '回复被截断，未检测到推理证据。';
+ return text(m.content)?'收到正文，但没有推理证据。接口可能隐藏了思考或忽略了参数。':'没有可验证的回复，无法判断思考能力。';
+}
+async function testChatReasoning(aux,button){
+ const out=$(aux?'#reasonX':'#reasonC');
+ if(!out||button.disabled)return;
+ const read=id=>String(($('#'+id)||{}).value||'').trim();
+ const config=()=>({base:((aux&&read('s_xbase'))||read('s_cbase')).replace(/\/+$/,''),key:(aux&&read('s_xkey'))||read('s_ckey'),model:read(aux?'s_xmodel':'s_cmodel'),reasoningEnabled:true,reasoningEffort:read(aux?'s_xreasoning_effort':'s_reasoning_effort')||'high',tempEnabled:false});
+ const cfg=config(),slot=aux?'副模型':'主模型';
+ if(!cfg.base||!cfg.key||!cfg.model){out.textContent='先填好'+slot+'的地址、密钥和模型名。';return;}
+ const err=chatModelTypeError(cfg.model,slot);if(err){out.textContent=err;return;}
+ const ticket=out._modelProbeTicket=(out._modelProbeTicket||0)+1;
+ const label=slot+' · '+cfg.model+' · '+cfg.reasoningEffort+'　';
+ button.disabled=true;out.textContent=label+'正在测试…';
+ let result='连接失败或超时，无法判断思考能力。';
+ try{
+  const body=chatCompletionBody([{role:'user',content:'一排座位，从左数第七个也是从右数第九个。共有几个座位？只回答数字。'}],{max:2048},cfg,false);
+  body.stream=false;
+  const res=await fetchT(cfg.base+'/chat/completions',{method:'POST',redirect:'error',credentials:'omit',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},body:JSON.stringify(body)},90000);
+  const raw=await modelProbeRead(res,90000,true);
+  let data=null;try{data=JSON.parse(raw);}catch(_){}
+  result=chatReasoningVerdict(data,res.status);
+ }catch(_){}
+ finally{
+  button.disabled=false;
+  if(out._modelProbeTicket===ticket&&out.isConnected!==false)out.textContent=JSON.stringify(config())===JSON.stringify(cfg)?label+result:'配置已变更，请重新测试。';
+ }
+}
+function modelProbeBody(model,base,content,max,useChatTemperature=true,aux=false){
+ const id=aux?'#s_xreasoning':'#s_reasoning',on=$(id+'_on'),effort=$(id+'_effort'),saved=S.settings.chat||{},slot=aux?S.settings.aux||{}:saved;
+ const temperature=useChatTemperature?($('#s_ctemp')||{value:saved.temp,disabled:saved.tempEnabled===false}):null;
+ const cfg={model,base,temp:temperature?temperature.value:undefined,tempEnabled:!temperature||!temperature.disabled,maxTokens:max||256,reasoningEnabled:on?on.checked===true:slot.reasoningEnabled===true,reasoningEffort:effort?effort.value:slot.reasoningEffort};
+//@@ private
 function modelProbeBody(model,base,content,max){
  const on=$('#s_reasoning_on'),effort=$('#s_reasoning_effort'),saved=S.settings.chat||{};
  const cfg={model,base,maxTokens:max||256,reasoningEnabled:on?on.checked===true:saved.reasoningEnabled===true,reasoningEffort:effort?effort.value:saved.reasoningEffort};
+//@@ end
  const body=chatCompletionBody([{role:'user',content}],{max:max||256},cfg,false);
  // MODEL_PROBE_SHORT_REPLY_V1: the tiny probe budget is for a bounded answer, not a discussion of the word.
  if(!max)body.messages.unshift({role:'system',content:'这是 API 连接测试。只输出一个汉字“在”，不要解释，也不要添加其他文字。'});
@@ -139,7 +201,11 @@ async function testModel(bId,kId,mId,outId,defM){const o=$('#'+outId);if(!o)retu
   if(!ub||!uk){o.style.color='#e85';o.textContent='先填地址和Key';return;}
   if(!model){o.style.color='#e85';o.textContent='先填模型名';return;}
   const routeIndex=Math.max(0,Math.min(CHAT_ROUTE_NAMES.length-1,parseInt(S.settings&&S.settings.chatRouteActive,10)||0)),slot=mId==='s_xmodel'?'副模型':'主模型',target=CHAT_ROUTE_NAMES[routeIndex]+' · '+slot+'「'+model+'」';
+//@@ web
+  await modelProbeModes(o,ub,uk,modelProbeBody(model,ub,'说"在"',undefined,true,mId==='s_xmodel'),target,45000,$(mId==='s_xmodel'?'#s_xstream':'#s_cstream')?$(mId==='s_xmodel'?'#s_xstream':'#s_cstream').checked===true:undefined);}
+//@@ private
   await modelProbeModes(o,ub,uk,modelProbeBody(model,ub,'说"在"'),target,45000,$(mId==='s_xmodel'?'#s_xstream':'#s_cstream')?$(mId==='s_xmodel'?'#s_xstream':'#s_cstream').checked===true:undefined);}
+//@@ end
 
 function testMain(){testModel('s_cbase','s_ckey','s_cmodel','testC','gpt-4o-mini');}
 function testAux(){testModel('s_xbase','s_xkey','s_xmodel','testX','');}
@@ -162,7 +228,11 @@ async function testSE(){const o=$('#testSE');if(!o)return;o.style.color='#999';o
   try{
     if(mode==='model'){const a=S.settings.chat;const base=(((seb&&seb.value.trim())||a.base||'')).replace(/\/+$/,'');const key=(sek&&sek.value.trim())||a.key;const model=(sem&&sem.value.trim())||a.model;
       if(!base||!key){o.style.color='#e85';o.textContent='先填地址和Key';return;}
+//@@ web
+      const result=await modelProbeModes(o,base,key,modelProbeBody(model,base,'回个"在"',undefined,false),'联网模型',45000,$('#s_sestream')?$('#s_sestream').checked===true:(S.settings.search||{}).streaming===true);
+//@@ private
       const result=await modelProbeModes(o,base,key,modelProbeBody(model,base,'回个"在"'),'联网模型',45000,$('#s_sestream')?$('#s_sestream').checked===true:(S.settings.search||{}).streaming===true);
+//@@ end
       if(result&&!result.usedAlternate){saveTestedSearch(mode,seb,sek,sem);o.textContent+='；已保存。本次未验证实时联网能力。';}
       else if(result)o.textContent+='；本次未保存配置，也未验证实时联网能力。';
     }else{const base=(((seb&&seb.value.trim())||'https://s.jina.ai')).replace(/\/+$/,'');const key=(sek&&sek.value.trim());const h={'Accept':'text/plain','X-Respond-With':'no-content'};if(key)h['Authorization']='Bearer '+key;

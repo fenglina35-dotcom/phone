@@ -156,3 +156,18 @@ for(const [bundle,file] of BUNDLES){
  await c.modelProbeModes(output,'https://fixture.invalid','key',{},'副模型',100);assert.deepEqual(requests.map(x=>x.stream),[true,false]);assert.match(output.textContent,/✅/);assert.equal(c.S.settings.chatStreaming,true);
  answers=['bad','data: {"choices":[{"delta":{"content":"在"},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n'];await c.modelProbeModes(output,'https://fixture.invalid','key',{},'副模型',100);assert.match(output.textContent,/两种模式均测试失败/);assert.ok(!output.textContent.includes('✅'));
 }
+
+{
+ const src=read('app.js'),ctx=vm.createContext({});
+ vm.runInContext(fnSource(src,'chatReasoningVerdict'),ctx);
+ const verdict=ctx.chatReasoningVerdict,normal={choices:[{message:{content:'15'}}]};
+ assert.match(verdict(normal,200),/没有推理证据/);
+ assert.match(verdict({...normal,usage:{completion_tokens_details:{reasoning_tokens:31}}},200),/31 tokens/);
+ assert.match(verdict({...normal,usage:{reasoning_tokens:0}},200),/没有推理证据/);
+ const result=verdict({choices:[{message:{reasoning_content:'不应显示的内容'}}]},200);
+ assert.match(result,/推理字段/);assert(!result.includes('不应显示的内容'));
+ assert.match(verdict({error:{message:'unsupported reasoning_effort'}},400),/拒绝了当前推理参数/);
+ assert.match(verdict(null,401),/密钥/);
+ assert.match(verdict(null,200),/响应格式异常/);
+ assert.match(verdict({choices:[{message:{content:''},finish_reason:'length'}]},200),/被截断/);
+}

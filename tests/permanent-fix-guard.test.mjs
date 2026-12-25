@@ -87,6 +87,14 @@ const count = (source, marker) => source.split(marker).length - 1;
 // 'web' entry is later synced into the private bundle, move it to 'both' in the
 // same commit that syncs it.
 const PERMANENT_FIXES = [
+  {release:"web v1991",scope:"web",least:1,name:"五子棋低思考与同场兼容",marker:"GOMOKU_LOW_REASONING_V1"},
+  {release:"web v1991",scope:"web",least:1,name:"主副模型独立思考测试",marker:"CHAT_REASONING_PROBE_V1"},
+  {release:"web v1991",scope:"web",least:1,name:"五子棋落点纠错重试",marker:"GOMOKU_RETRY_V1"},
+  {release:"web v1991",scope:"web",least:1,name:"五子棋落子使用服务端默认温度",marker:"if(opt.gomokuMove===true||a.tempEnabled===false)delete body.temperature;"},
+  {release:"web v1991",scope:"web",least:1,name:"按路线关闭温度",marker:"s_ctemp_toggle"},
+  {release:"web v1991",scope:"web",least:1,name:"五子棋仅发送棋局落子",marker:"chatAPI([{role:'user',content:prompt}]"},
+  {release:"web v1991",scope:"web",least:1,name:"五子棋结算多行回复",marker:".gm-quote{white-space:pre-wrap;flex:none;"},
+  {release:"web v1991",scope:"web",least:1,name:"五子棋不单设输出额度",marker:"if(opt.gomokuResult===true)delete body.max_tokens;"},
   {release:"web v1990",scope:"web",least:1,name:"五子棋本局完整棋谱",marker:"GOMOKU_MOVE_HISTORY_V1"},
   {release:"web v1990",scope:"web",least:1,name:"五子棋赛后私聊回执",marker:"GOMOKU_CHAT_RECEIPT_V1"},
   {release:"web v1990",scope:"web",least:1,name:"五子棋角色落子与多局结算",marker:"GOMOKU_SERIES_V1"},
@@ -2192,7 +2200,7 @@ for(const file of ['app.js','native/private-small-phone/XcodeProject/PhoneCompan
 for(const file of ['app.js','native/private-small-phone/XcodeProject/PhoneCompanionTest/PhoneWeb.bundle/app.js'])test(file+': X typing and failures remain visible with session ownership',()=>{const s=read(file);assert.ok(s.includes('const _xDMReplies=new WeakMap();'));assert.ok(s.includes('class="xmsg xdm-typing"'));assert.ok(s.includes('推特私信回复失败：'));assert.ok(s.includes('finally{_xDMReplies.delete(d);paint();}'));assert.ok(s.includes('actId()===account&&S.x===owner'));});
 
 for(const file of ['app.js',PRIVATE])test(file+': optional route reasoning and raw offline narration keep their contracts',()=>{
- const s=read(file);for(const marker of ['reasoningEnabled:x.reasoningEnabled===true','id="s_reasoning_on"','body.reasoning_effort=',"who:part.kind==='nar'?'旁白':'ta'","m.who==='ta'&&offResponsePart(m.text).kind==='nar'"])assert(s.includes(marker),marker);
+ const s=read(file);for(const marker of ['reasoningEnabled:x.reasoningEnabled===true',...(file===PRIVATE?['id="s_reasoning_on"']:['chatReasoningFields(false,a)','chatReasoningFields(true,routes[routeActive].aux)','id="${id}_on"']),'body.reasoning_effort=',"who:part.kind==='nar'?'旁白':'ta'","m.who==='ta'&&offResponsePart(m.text).kind==='nar'"])assert(s.includes(marker),marker);
 });
 test('APNs quiet control is stripped at final notification projection',()=>{
  const s=read('supabase/functions/phone-role-push/index.ts');const projection=s.slice(s.indexOf('function roleNotificationBody('),s.indexOf('function roleNotificationPreview('));assert(projection.includes('保持安静|不说话|沉默|不回'));

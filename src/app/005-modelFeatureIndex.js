@@ -55,15 +55,21 @@ async function chatAPI(messages,opt){opt=opt||{};const _modelFeature=typeof mode
 //@@ end
   const pendingAux=opt.aux?(fixedRoute?fixedRoute.aux:S.settings.aux):null,guardModel=opt.model||((pendingAux&&pendingAux.model)||a.model);chatModelAssertText(guardModel,opt.aux?'辅助模型':'聊天模型');
 
-  if(opt.aux){const x=fixedRoute?fixedRoute.aux:S.settings.aux;if(x&&x.model)a=Object.assign({},a,{base:x.base||a.base,key:x.key||a.key,model:x.model,streaming:typeof x.streaming==='boolean'?x.streaming:S.settings.chatStreaming===true});else opt._auxMissing=true;}
 //@@ web
+  if(opt.aux){const x=fixedRoute?fixedRoute.aux:S.settings.aux;if(x&&x.model)a=Object.assign({},a,{base:x.base||a.base,key:x.key||a.key,model:x.model,
+    reasoningEnabled:typeof x.reasoningEnabled==='boolean'?x.reasoningEnabled:a.reasoningEnabled,
+    reasoningEffort:x.reasoningEffort||a.reasoningEffort,streaming:typeof x.streaming==='boolean'?x.streaming:S.settings.chatStreaming===true});else opt._auxMissing=true;}
   if(!a.base||!a.key)throw annotateChatRequestError(new Error('还没设置聊天 API（去 设置→API）'),opt,fixedRoute,a,startedAt);
 //@@ private
+  if(opt.aux){const x=fixedRoute?fixedRoute.aux:S.settings.aux;if(x&&x.model)a=Object.assign({},a,{base:x.base||a.base,key:x.key||a.key,model:x.model,streaming:typeof x.streaming==='boolean'?x.streaming:S.settings.chatStreaming===true});else opt._auxMissing=true;}
   if(!a.base||!a.key)throw new Error('还没设置聊天 API（去 设置→API）');
 //@@ end
   if(opt.mcpBudget)a=Object.assign({},a,{reasoningEnabled:false}); // 只改本次工具请求快照，保留日常思考与长度配置。
   const _thinkingPlan=typeof roleThinkingRequest==='function'?roleThinkingRequest(messages,opt,a):null;
   chatRequestDiagnostic('configured',_requestDiag,Object.assign({},opt,{max:_thinkingPlan?_thinkingPlan.body.max_tokens:chatCompletionBody(messages,opt,a,false).max_tokens}),a,false);
+//@@ web
+  if(_requestDiag&&(opt.gomokuMove===true||a.tempEnabled===false))_requestDiag.temperature=null;
+//@@ end
   /* MODEL_STREAM_ISOLATION_V1 */const stream=opt.stream==null?(typeof a.streaming==='boolean'?a.streaming:S.settings.chatStreaming===true):opt.stream===true;const request=async()=>{let res;try{res=await fetchT(_thinkingPlan?_thinkingPlan.url:a.base.replace(/\/+$/,'')+'/chat/completions',{method:'POST',
     headers:_thinkingPlan?_thinkingPlan.headers:{'Content-Type':'application/json','Authorization':'Bearer '+a.key},
 //@@ web
@@ -72,11 +78,12 @@ async function chatAPI(messages,opt){opt=opt||{};const _modelFeature=typeof mode
     body:JSON.stringify(_thinkingPlan?_thinkingPlan.body:chatCompletionBody(messages,opt,a,stream))},Math.max(10000,Math.min(190000,+opt.timeout||190000)));}catch(cause){const e=new Error(apiCaughtCN(cause));e.transportRaw=String(cause&&cause.message||cause||'').slice(0,500);e.transportName=String(cause&&cause.transportName||cause&&cause.name||'');e.transportTimedOut=!!(cause&&cause.transportTimedOut);e.transportTimeoutMs=Number(cause&&cause.transportTimeoutMs)||Math.max(10000,Math.min(190000,+opt.timeout||190000));e.elapsedMs=Math.max(0,Date.now()-(_requestDiag&&_requestDiag.at||Date.now()));throw e;}
 //@@ end
   let d=await chatReadDiagnosticResponse(res,_requestDiag,_thinkingPlan?false:stream,Math.max(10000,Math.min(190000,+opt.timeout||190000)));if(_thinkingPlan&&res.ok)d=roleThinkingNativeResult(d);return{res,d};};
-  const {res,d}=opt.offlineForeground?await offlineForegroundRequest(request,opt):await request();
 //@@ web
+  const {res,d}=opt.gomokuMove===true&&opt.gmActive?await gomokuRequest(opt,a,request):opt.offlineForeground?await offlineForegroundRequest(request,opt):await request();
   if(!res.ok){const raw=String((d&&d.error&&(d.error.message||JSON.stringify(d.error)))||(d&&JSON.stringify(d))||'');const e=new Error(apiErrorCN(res.status,raw));e.status=res.status;e.data=d||null;e.raw=raw;e.source='external-chat';throw annotateChatRequestError(e,opt,fixedRoute,a,startedAt);}
   try{const out=await chatResultText(messages,opt,d);roleInterceptDiagnosticTurnCandidate(opt.roleInterceptAudit,out,opt.roleInterceptStage);if(typeof roleThinkingCapture==='function')roleThinkingCapture(opt,d,out);if(opt._reasoningOnly&&!String(out||'').trim()){const e=new Error('思维链暴露未展示');e.code='reasoning-only';throw e;}chatRequestDiagnostic('result',_requestDiag,out);return out;}catch(e){throw annotateChatRequestError(e,opt,fixedRoute,a,startedAt);}
 //@@ private
+  const {res,d}=opt.offlineForeground?await offlineForegroundRequest(request,opt):await request();
   if(!res.ok){const raw=String((d&&d.error&&(d.error.message||JSON.stringify(d.error)))||(d&&JSON.stringify(d))||'');const e=new Error(apiErrorCN(res.status,raw));e.status=res.status;e.data=d||null;e.raw=raw;e.source='external-chat';throw e;}
   const out=await chatResultText(messages,opt,d);if(typeof roleThinkingCapture==='function')roleThinkingCapture(opt,d,out);if(opt._reasoningOnly&&!String(out||'').trim()){const e=new Error('思维链暴露未展示');e.code='reasoning-only';throw e;}chatRequestDiagnostic('result',_requestDiag,out);return out;
 //@@ end

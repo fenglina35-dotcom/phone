@@ -37,7 +37,7 @@ const fields = {
   s_cbase: { value: "https://one.example/v1" },
   s_ckey: { value: "sk-one" },
   s_cmodel: { value: "model-one" },
-  s_ctemp: { value: "0.7" },
+  s_ctemp: { value: "0.7", disabled: true },
   s_cmax: { value: "800" },
   s_xbase: { value: "https://aux-one.example/v1" },
   s_xkey: { value: "sk-aux-one" },
@@ -83,6 +83,8 @@ assert.equal(context.S.settings.chatRoutes[0].aux.key, "sk-aux-one", "switching 
 assert.equal(context.S.settings.chatRouteActive, 1);
 assert.equal(context.S.settings.chat.base, "");
 assert.equal(context.S.settings.aux.model, "");
+assert.equal(context.S.settings.chatRoutes[0].tempEnabled,false);
+assert.equal(fields.s_ctemp.disabled,false);
 assert.equal(fields.s_cbase.value, "");
 assert.equal(fields.s_xmodel.value, "");
 assert.equal(fields.testC.textContent, "");
@@ -101,6 +103,9 @@ assert.equal(context.S.settings.chatRoutes[1].base, "https://two.example/v1");
 assert.equal(context.S.settings.chatRoutes[1].aux.model, "aux-two");
 assert.equal(context.S.settings.chat.key, "sk-one");
 assert.equal(context.S.settings.aux.key, "sk-aux-one");
+assert.equal(fields.s_ctemp.disabled,true);
+assert.equal(fields.s_ctemp.value,"0.7");
+assert.equal(context.S.settings.chatRoutes[1].tempEnabled,true);
 assert.equal(fields.s_cmodel.value, "model-one");
 assert.equal(fields.s_xmodel.value, "aux-one");
 assert.equal(context.saved, 2);
@@ -206,6 +211,19 @@ context.chatRouteSwitch(1);assert.equal(fields.s_cstream.checked,false);assert.e
 assert.equal(context.S.settings.chatStreaming,true,'legacy flag is not rewritten by per-slot switches');
 
 vm.runInContext(functionSource('chatRequestRoute')+';'+functionSource('healthRouteName')+';'+functionSource('healthChatCfg'),context);
+delete context.S.settings.chatRoutes[1].aux.reasoningEnabled;delete context.S.settings.chatRoutes[1].aux.reasoningEffort;
 context.S.settings.chatRoutes[1].reasoningEnabled=true;context.S.settings.chatRoutes[1].reasoningEffort='max';
 assert.equal(context.healthChatCfg(true).reasoningEnabled,true,'aux health probe must inherit the reasoning setting used by real aux requests');
 assert.equal(context.healthChatCfg(true).reasoningEffort,'max');assert.equal(context.healthChatCfg(true).streaming,true);
+
+fields.s_xreasoning_on={checked:true};fields.s_xreasoning_effort={value:'low'};
+fields.s_reasoning_on.checked=false;fields.s_reasoning_effort.value='max';
+context.chatRouteCaptureForm();context.chatRouteSwitch(0);
+fields.s_xreasoning_on.checked=false;fields.s_xreasoning_effort.value='high';
+context.chatRouteSwitch(1);context.S.settings=JSON.parse(JSON.stringify(context.S.settings));
+assert.equal(context.healthChatCfg(false).reasoningEnabled,false);
+assert.equal(context.healthChatCfg(true).reasoningEnabled,true);
+assert.equal(context.healthChatCfg(true).reasoningEffort,'low');
+assert.equal(fields.s_xreasoning_on.checked,true);
+assert.equal(fields.s_xreasoning_effort.value,'low');
+assert.equal(context.chatRequestRoute(0).aux.reasoningEnabled,false);

@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1990'){
+if(window.__NORTH_SHELL_BUILD__!=='1991'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -637,7 +637,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1990 · 五子棋对局与微信邀请';
+const APP_VER='v1991 · 五子棋落子与结算、温度开关和主副模型思考测试';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -1994,6 +1994,13 @@ function chatCompletionBody(messages,opt,a,stream){
  if(a.reasoningEnabled===true)body.reasoning_effort=['low','high','max'].includes(a.reasoningEffort)?a.reasoningEffort:'high';
  let official=false;try{official=new URL(a.base).hostname==='api.deepseek.com'&&/^deepseek/i.test(model);}catch(_){}
  if(official){body.thinking={type:a.reasoningEnabled===true?'enabled':'disabled'};if(a.reasoningEnabled===true){const reserve={low:4096,high:8192,max:16384}[body.reasoning_effort];body.max_tokens=Math.min(131072,Math.max(max,Number(a.maxTokens)||4096)+reserve);}}
+ // 五子棋落子和结算由服务商决定默认输出长度，包括开启思考的路线。
+ if(opt.gomokuMove===true){
+  if(opt.gmPlain){delete body.reasoning_effort;delete body.thinking;}
+  else{body.reasoning_effort='low';if(official)body.thinking={type:'enabled'};}
+ }
+ if(opt.gomokuResult===true)delete body.max_tokens;
+ if(opt.gomokuMove===true||a.tempEnabled===false)delete body.temperature;
  if(stream)body.stream=true;return body;
 }
 async function chatResultText(messages,opt,data){const ch=data&&data.choices&&data.choices[0],reason=''+(ch&&ch.finish_reason||'');/* MCP_ISOLATED_BUDGET_V1: never execute even valid-looking JSON from a truncated response. */if(opt.mcpBudget&&/length|max_tokens/i.test(reason)){const e=new Error('工具模型输出尚未完整，正在独立调整额度');e.mcpCapacity='output';throw e;}/* REASONING_ALL_FEATURES_V1（2026-11-04）：模型把思考写在正文里（<thinking>…）时，所有功能都只去掉这一段，正文一字不动（原样输出不变）；开着「在心声中查看思考摘要」时，这段由 roleThinkingCapture 放进心声。去掉后没有正文，就报「思维链暴露未展示」。 */opt._reasoningOnly=false;const _modelRaw=String(ch&&ch.message&&ch.message.content||''),_noThought=typeof roleStripReasoningBlocks==='function'?roleStripReasoningBlocks(_modelRaw):_modelRaw;if(_noThought!==_modelRaw.trim()&&!_noThought.trim())opt._reasoningOnly=true;const rawText=roleMoodScopeText(_noThought,opt);let text=rawText.trim();if(!text&&/length|max_tokens/i.test(reason)){const e=new Error('输出额度已用完但没有正文，请检查思考模式和回复长度');e.code='reasoning-budget';e.finishReason=reason;throw e;}if(opt.roleReplyLanguageGuard&&!(opt.roleVoiceFormatRepair&&voiceReplyCanRepairCandidate(text,opt))){text=roleReplyDropEnglishNarration(text);roleReplyAssertLanguage(text,opt.roleInterceptAudit);}/* 续写这一段不再跑「纯英文拦截」：它是同一条回复被截断的后半截，不是一条独立回复；前半截已经过了语言检查，中文就在里面，拿整段的标准去卡一个句子碎片，只会让外语通话在续写时整轮失败，弹出一句莫名其妙的提示。   续写必须排在原文直通之前：回复被长度上限截断时，原文同样需要补完，否则把线上/线下的回复长度设短一点，   回复就会随随便便断在半句。续写调用不记入候选，它是同一条回复的后半段，不是第二份候选。 */if(opt.complete&&text&&/length|max_tokens/i.test(reason)){const base=opt.unfilteredOutput?rawText:text,follow=await chatAPI([...messages,{role:'assistant',content:base},{role:'user',content:'[系统：你刚才因为输出长度上限，最后一句被截断了。请从断掉的位置直接接着写完，只补全没说完的内容；不要重头重复，不要解释原因。]'}],Object.assign({},opt,{complete:false,max:Math.max(400,Math.min(900,+opt.max||600)),roleInterceptAudit:null,roleReplyLanguageGuard:false,roleInterceptPurpose:'length-continuation'}));return joinAIContinuation(base,follow);}if(opt.unfilteredOutput)return rawText;if(opt.rejectRefusal&&/content[_ -]?filter|refusal/i.test(reason)){const e=new Error('模型拒绝了本轮回复');e.code='model-refusal';e.modelRefusal=true;e.finishReason=reason;throw e;}return text;}
@@ -2165,16 +2172,19 @@ function modelLedgerDetail(id){const r=modelLedgerRows().find(x=>x.id===id);if(!
 async function chatAPI(messages,opt){opt=opt||{};const _modelFeature=typeof modelFeatureOf==='function'?modelFeatureOf(opt):null;if(_modelFeature){opt.diagnosticFeatureKey=_modelFeature.key;opt.diagnosticFeature=_modelFeature.label;}if(opt.mcpContext&&!opt.mcpInternal)return MCPTools.roleReply(messages,opt);if(opt.mcpInternal&&typeof opt.mcpRequestGuard==='function')opt.mcpRequestGuard(opt);messages=roleMoodScopeMessages(messages,opt);const _requestDiag=chatRequestDiagnostic('begin',messages,opt);try{const startedAt=Date.now();if(!opt.independentRoleModel&&gameModelSessionPage())opt.aux=gameModelUseAux();else if(!opt.independentRoleModel&&chatRouteSessionPage()&&!opt.allowSessionModel)opt.aux=false;if(_modelFeature&&typeof modelFeatureApply==='function')modelFeatureApply(_modelFeature,opt);const fixedRoute=chatRequestRoute(opt.routeIndex);opt._diagRoute=fixedRoute?parseInt(opt.routeIndex,10):Math.max(0,parseInt(S.settings&&S.settings.chatRouteActive,10)||0);let a=fixedRoute?chatMainCopy(fixedRoute):S.settings.chat;
   const pendingAux=opt.aux?(fixedRoute?fixedRoute.aux:S.settings.aux):null,guardModel=opt.model||((pendingAux&&pendingAux.model)||a.model);chatModelAssertText(guardModel,opt.aux?'辅助模型':'聊天模型');
 
-  if(opt.aux){const x=fixedRoute?fixedRoute.aux:S.settings.aux;if(x&&x.model)a=Object.assign({},a,{base:x.base||a.base,key:x.key||a.key,model:x.model,streaming:typeof x.streaming==='boolean'?x.streaming:S.settings.chatStreaming===true});else opt._auxMissing=true;}
+  if(opt.aux){const x=fixedRoute?fixedRoute.aux:S.settings.aux;if(x&&x.model)a=Object.assign({},a,{base:x.base||a.base,key:x.key||a.key,model:x.model,
+    reasoningEnabled:typeof x.reasoningEnabled==='boolean'?x.reasoningEnabled:a.reasoningEnabled,
+    reasoningEffort:x.reasoningEffort||a.reasoningEffort,streaming:typeof x.streaming==='boolean'?x.streaming:S.settings.chatStreaming===true});else opt._auxMissing=true;}
   if(!a.base||!a.key)throw annotateChatRequestError(new Error('还没设置聊天 API（去 设置→API）'),opt,fixedRoute,a,startedAt);
   if(opt.mcpBudget)a=Object.assign({},a,{reasoningEnabled:false}); // 只改本次工具请求快照，保留日常思考与长度配置。
   const _thinkingPlan=typeof roleThinkingRequest==='function'?roleThinkingRequest(messages,opt,a):null;
   chatRequestDiagnostic('configured',_requestDiag,Object.assign({},opt,{max:_thinkingPlan?_thinkingPlan.body.max_tokens:chatCompletionBody(messages,opt,a,false).max_tokens}),a,false);
+  if(_requestDiag&&(opt.gomokuMove===true||a.tempEnabled===false))_requestDiag.temperature=null;
   /* MODEL_STREAM_ISOLATION_V1 */const stream=opt.stream==null?(typeof a.streaming==='boolean'?a.streaming:S.settings.chatStreaming===true):opt.stream===true;const request=async()=>{let res;try{res=await fetchT(_thinkingPlan?_thinkingPlan.url:a.base.replace(/\/+$/,'')+'/chat/completions',{method:'POST',
     headers:_thinkingPlan?_thinkingPlan.headers:{'Content-Type':'application/json','Authorization':'Bearer '+a.key},
     body:JSON.stringify(_thinkingPlan?_thinkingPlan.body:chatCompletionBody(messages,opt,a,stream))},Math.max(10000,Math.min(190000,+opt.timeout||190000)));}catch(cause){const e=new Error(apiCaughtCN(cause));e.transportRaw=String(cause&&cause.message||cause||'').slice(0,500);e.transportName=String(cause&&cause.transportName||cause&&cause.name||'');e.transportTimedOut=!!(cause&&cause.transportTimedOut);e.transportTimeoutMs=Number(cause&&cause.transportTimeoutMs)||Math.max(10000,Math.min(190000,+opt.timeout||190000));throw annotateChatRequestError(e,opt,fixedRoute,a,startedAt);}
   let d=await chatReadDiagnosticResponse(res,_requestDiag,_thinkingPlan?false:stream,Math.max(10000,Math.min(190000,+opt.timeout||190000)));if(_thinkingPlan&&res.ok)d=roleThinkingNativeResult(d);return{res,d};};
-  const {res,d}=opt.offlineForeground?await offlineForegroundRequest(request,opt):await request();
+  const {res,d}=opt.gomokuMove===true&&opt.gmActive?await gomokuRequest(opt,a,request):opt.offlineForeground?await offlineForegroundRequest(request,opt):await request();
   if(!res.ok){const raw=String((d&&d.error&&(d.error.message||JSON.stringify(d.error)))||(d&&JSON.stringify(d))||'');const e=new Error(apiErrorCN(res.status,raw));e.status=res.status;e.data=d||null;e.raw=raw;e.source='external-chat';throw annotateChatRequestError(e,opt,fixedRoute,a,startedAt);}
   try{const out=await chatResultText(messages,opt,d);roleInterceptDiagnosticTurnCandidate(opt.roleInterceptAudit,out,opt.roleInterceptStage);if(typeof roleThinkingCapture==='function')roleThinkingCapture(opt,d,out);if(opt._reasoningOnly&&!String(out||'').trim()){const e=new Error('思维链暴露未展示');e.code='reasoning-only';throw e;}chatRequestDiagnostic('result',_requestDiag,out);return out;}catch(e){throw annotateChatRequestError(e,opt,fixedRoute,a,startedAt);}
 }catch(e){chatRequestDiagnostic('error',_requestDiag,e);throw e;}
@@ -2859,7 +2869,7 @@ async function northUpdateManualCheck(){if(_northUpdateManualBusy||privateNative
 async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdatePending)return;_northUpdateManualBusy=true;const button=document.getElementById('north-update-install');if(button)button.disabled=true;try{if(!await saveNowAsync())throw Error('当前数据未确认保存，请稍后重试');northUpdateReload();}catch(e){northUpdateManualStatus(String(e&&e.message||'保存未完成，请稍后重试'),true);if(button)button.disabled=false;}finally{_northUpdateManualBusy=false;}}
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
-  const url='sw.js?v=1990&r=v1990-owner-todo-report-1';
+  const url='sw.js?v=1991&r=v1991-owner-todo-report-1';
   if(!_swEventsBound){_swEventsBound=true;navigator.serviceWorker.addEventListener('message',appServiceWorkerMessage);}
   _swReady=navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(()=>navigator.serviceWorker.register(url)).then(reg=>{const ask=()=>northUpdateCheck(reg);ask();setTimeout(ask,800);const watch=()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='activated')ask();});};reg.addEventListener('updatefound',watch);watch();navigator.serviceWorker.addEventListener('controllerchange',ask);window.addEventListener('pageshow',ask);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask();});setInterval(()=>reg.update().catch(()=>{}),15*60*1000);return reg;}).catch(()=>null);
   return _swReady;}
@@ -6054,7 +6064,7 @@ function healthMB(b){b=+b||0;return b>=1073741824?(b/1073741824).toFixed(1)+' GB
 function healthErr(e){const timed=!!(e&&e.transportTimedOut),name=String(e&&e.name||''),msg=String(e&&e.message||e||'');if(timed||/abort/i.test(name+msg))return (e&&e.transportTimeoutMs?Math.round(e.transportTimeoutMs/1000):'')+' 秒没有回应，请求超时（'+(msg||name||'aborted').slice(0,80)+'）';if(/Load failed|Failed to fetch|NetworkError|network/i.test(msg))return '连不上服务器（'+msg.slice(0,80)+'）：网络断了，或这个网站在当前网络下打不开';return typeof apiCaughtCN==='function'?apiCaughtCN(e):msg.slice(0,160);}
 async function healthHttpFail(r){let raw='';try{raw=await r.text();}catch(_){}const t=typeof apiErrorCN==='function'?apiErrorCN(r.status,raw):String(raw).slice(0,160);return /HTTP\s*\d{3}/.test(t)?t:'HTTP '+r.status+'：'+t;}
 function healthRouteName(i){return typeof CHAT_ROUTE_NAMES!=='undefined'&&CHAT_ROUTE_NAMES[i]||('路线'+(i+1));}
-function healthChatCfg(aux){const i=Math.max(0,parseInt(S.settings&&S.settings.chatRouteActive,10)||0),route=typeof chatRequestRoute==='function'?chatRequestRoute(i):null,main=route||S.settings.chat||{},a=aux?(route?route.aux:S.settings.aux)||{}:main;return{index:i,base:String(a.base||main.base||'').replace(/\/+$/,''),key:String(a.key||main.key||''),model:String(a.model||''),streaming:typeof a.streaming==='boolean'?a.streaming:S.settings.chatStreaming===true,reasoningEnabled:main.reasoningEnabled===true,reasoningEffort:main.reasoningEffort,name:healthRouteName(i)};}
+function healthChatCfg(aux){const i=Math.max(0,parseInt(S.settings&&S.settings.chatRouteActive,10)||0),route=typeof chatRequestRoute==='function'?chatRequestRoute(i):null,main=route||S.settings.chat||{},a=aux?(route?route.aux:S.settings.aux)||{}:main;return{index:i,base:String(a.base||main.base||'').replace(/\/+$/,''),key:String(a.key||main.key||''),model:String(a.model||''),streaming:typeof a.streaming==='boolean'?a.streaming:S.settings.chatStreaming===true,temp:main.temp,tempEnabled:main.tempEnabled!==false,reasoningEnabled:a.reasoningEnabled===true,reasoningEffort:a.reasoningEffort,name:healthRouteName(i)};}
 async function healthAsk(cfg,content,ms){const t0=Date.now();try{const stream=typeof cfg.streaming==='boolean'?cfg.streaming:S.settings.chatStreaming===true,body=chatCompletionBody([{role:'user',content}],{max:256},cfg,stream);body.stream=stream;const r=await fetchT(cfg.base+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.key},body:JSON.stringify(body)},ms||45000);const result=await modelProbeResponse(r,ms||45000,stream);return{text:result.text,ms:Date.now()-t0};}catch(e){return{fail:((typeof cfg.streaming==='boolean'?cfg.streaming:S.settings.chatStreaming===true)?'流式':'非流式')+'本次测试失败；另一模式未测。'+healthErr(e),ms:Date.now()-t0};}}
 const HEALTH_CHECKS={
   /* HOME_GLASS_BLACK_GUARD_V1：主屏组件玻璃最近有没有画失败、为什么 */
@@ -6176,10 +6186,14 @@ const MANUAL_REPLY_SCENE_OPTIONS=[
 function manualReplyScenes(){S.settings=S.settings||{};let m=S.settings.manualReplyScenes;if(!m||typeof m!=='object'||Array.isArray(m)){const legacy=S.settings.manualReply!==false;m={wechat:legacy,games:legacy,roleplay:legacy,offline:legacy};S.settings.manualReplyScenes=m;}const fallback=S.settings.manualReply!==false;MANUAL_REPLY_SCENE_OPTIONS.forEach(x=>{if(typeof m[x.key]!=='boolean')m[x.key]=fallback;});S.settings.manualReply=!!m.wechat;return m;}
 function manualReplySceneOn(key){return manualReplyScenes()[key]===true;}
 function manualReplySceneToggle(key){const m=manualReplyScenes();if(!Object.prototype.hasOwnProperty.call(m,key))return;m[key]=!m[key];if(key==='wechat')S.settings.manualReply=m[key];save();render();}
-function chatMainCopy(x){x=x||{};return{base:String(x.base||''),key:String(x.key||''),model:String(x.model||''),streaming:typeof x.streaming==='boolean'?x.streaming:!!(x.base||x.key||x.model)&&typeof S!=='undefined'&&S.settings&&S.settings.chatStreaming===true,temp:x.temp==null?0.8:x.temp,maxTokens:x.maxTokens==null?4096:x.maxTokens,offlineMaxTokens:x.offlineMaxTokens==null?4096:x.offlineMaxTokens,letterMaxTokens:x.letterMaxTokens==null?4096:x.letterMaxTokens,callMaxTokens:x.callMaxTokens==null?4096:x.callMaxTokens,reasoningEnabled:x.reasoningEnabled===true,reasoningEffort:['low','high','max'].includes(x.reasoningEffort)?x.reasoningEffort:'high'};}
-function chatAuxCopy(x){x=x||{};return{base:String(x.base||''),key:String(x.key||''),model:String(x.model||''),streaming:typeof x.streaming==='boolean'?x.streaming:!!(x.base||x.key||x.model)&&typeof S!=='undefined'&&S.settings&&S.settings.chatStreaming===true};}
-function chatRouteCopy(x,legacyAux){x=x||{};const ownAux=Object.prototype.hasOwnProperty.call(x,'aux');return Object.assign(chatMainCopy(x),{aux:chatAuxCopy(ownAux?x.aux:legacyAux)});}
-function chatRoutesInit(){S.settings=S.settings||{};const legacyAux=chatAuxCopy(S.settings.aux||{});let raw=S.settings.chatRoutes,first=!Array.isArray(raw)||!raw.length,rs=first?[chatRouteCopy(S.settings.chat||{},legacyAux)]:raw.slice(0,CHAT_ROUTE_NAMES.length).map(r=>chatRouteCopy(r,legacyAux));
+function chatMainCopy(x){x=x||{};return{base:String(x.base||''),key:String(x.key||''),model:String(x.model||''),streaming:typeof x.streaming==='boolean'?x.streaming:!!(x.base||x.key||x.model)&&typeof S!=='undefined'&&S.settings&&S.settings.chatStreaming===true,temp:x.temp==null?0.8:x.temp,tempEnabled:x.tempEnabled!==false,maxTokens:x.maxTokens==null?4096:x.maxTokens,offlineMaxTokens:x.offlineMaxTokens==null?4096:x.offlineMaxTokens,letterMaxTokens:x.letterMaxTokens==null?4096:x.letterMaxTokens,callMaxTokens:x.callMaxTokens==null?4096:x.callMaxTokens,reasoningEnabled:x.reasoningEnabled===true,reasoningEffort:['low','high','max'].includes(x.reasoningEffort)?x.reasoningEffort:'high'};}
+function chatAuxCopy(x,main){
+ x=x||{};main=main||{};
+ const enabled=typeof x.reasoningEnabled==='boolean'?x.reasoningEnabled:main.reasoningEnabled===true;
+ const effort=x.reasoningEffort||main.reasoningEffort;
+ return{reasoningEnabled:enabled,reasoningEffort:['low','high','max'].includes(effort)?effort:'high',base:String(x.base||''),key:String(x.key||''),model:String(x.model||''),streaming:typeof x.streaming==='boolean'?x.streaming:!!(x.base||x.key||x.model)&&typeof S!=='undefined'&&S.settings&&S.settings.chatStreaming===true};}
+function chatRouteCopy(x,legacyAux){x=x||{};const ownAux=Object.prototype.hasOwnProperty.call(x,'aux');return Object.assign(chatMainCopy(x),{aux:chatAuxCopy(ownAux?x.aux:legacyAux,x)});}
+function chatRoutesInit(){S.settings=S.settings||{};const legacyAux=S.settings.aux||{};let raw=S.settings.chatRoutes,first=!Array.isArray(raw)||!raw.length,rs=first?[chatRouteCopy(S.settings.chat||{},legacyAux)]:raw.slice(0,CHAT_ROUTE_NAMES.length).map(r=>chatRouteCopy(r,legacyAux));
   while(rs.length<CHAT_ROUTE_NAMES.length)rs.push(chatRouteCopy({aux:{}}));S.settings.chatRoutes=rs;S.settings.chatRouteActive=Math.max(0,Math.min(rs.length-1,parseInt(S.settings.chatRouteActive,10)||0));return rs;}
 function chatRouteContextContact(){try{const page=cur(),contact=page&&page.id?getC(page.id):null;return contact&&!contact.deleted?contact:null;}catch(_){return null;}}
 function roleChatRouteOwnIndex(c){const rs=chatRoutesInit(),own=parseInt(c&&c.chatRouteIndex,10);return Number.isInteger(own)&&own>=0&&own<rs.length?own:null;}
@@ -6191,9 +6205,10 @@ function chatModelPairError(main,aux){return chatModelTypeError(main,'主聊天�
 function chatModelFormReady(){const main=$('#s_cmodel'),aux=$('#s_xmodel'),msg=chatModelPairError(main&&main.value,aux&&aux.value);if(!msg)return true;toast(msg,4200);const bad=chatModelIsTtsOnly(main&&main.value)?main:aux;if(bad){try{bad.focus();bad.select();}catch(_){}}return false;}
 function chatRouteSummary(r){r=chatRouteCopy(r);const main=r.model||(r.base?'已保存地址':'未填写'),aux=r.aux.model||'同主模型';return main+' · 辅：'+aux;}
 function chatRouteCaptureForm(){const rs=chatRoutesInit(),i=S.settings.chatRouteActive,val=id=>{const el=$('#'+id);return el?String(el.value||'').trim():'';};if(!$('#s_cbase'))return rs[i];
-  const c={base:val('s_cbase'),key:val('s_ckey'),model:val('s_cmodel'),temp:val('s_ctemp')||0.8,maxTokens:val('s_cmax')||4096,offlineMaxTokens:val('s_cmax_offline')||4096,letterMaxTokens:val('s_cmax_letter')||4096,callMaxTokens:val('s_cmax_call')||0,streaming:$('#s_cstream')?$('#s_cstream').checked===true:rs[i].streaming,reasoningEnabled:$('#s_reasoning_on')?$('#s_reasoning_on').checked===true:S.settings.chat.reasoningEnabled===true,reasoningEffort:val('s_reasoning_effort')||S.settings.chat.reasoningEffort||'high'},aux=$('#s_xmodel')?{base:val('s_xbase'),key:val('s_xkey'),model:val('s_xmodel'),streaming:$('#s_xstream')?$('#s_xstream').checked===true:rs[i].aux.streaming}:rs[i].aux;rs[i]=chatRouteCopy(Object.assign({},c,{aux}));S.settings.chat=chatMainCopy(c);S.settings.aux=chatAuxCopy(aux);return rs[i];}
+  const c={base:val('s_cbase'),key:val('s_ckey'),model:val('s_cmodel'),temp:val('s_ctemp')||0.8,tempEnabled:$('#s_ctemp')?!$('#s_ctemp').disabled:rs[i].tempEnabled,maxTokens:val('s_cmax')||4096,offlineMaxTokens:val('s_cmax_offline')||4096,letterMaxTokens:val('s_cmax_letter')||4096,callMaxTokens:val('s_cmax_call')||0,streaming:$('#s_cstream')?$('#s_cstream').checked===true:rs[i].streaming,reasoningEnabled:$('#s_reasoning_on')?$('#s_reasoning_on').checked===true:S.settings.chat.reasoningEnabled===true,reasoningEffort:val('s_reasoning_effort')||S.settings.chat.reasoningEffort||'high'},aux=$('#s_xmodel')?{base:val('s_xbase'),key:val('s_xkey'),model:val('s_xmodel'),reasoningEnabled:$('#s_xreasoning_on')?$('#s_xreasoning_on').checked:rs[i].aux.reasoningEnabled,reasoningEffort:val('s_xreasoning_effort')||rs[i].aux.reasoningEffort,streaming:$('#s_xstream')?$('#s_xstream').checked===true:rs[i].aux.streaming}:rs[i].aux;rs[i]=chatRouteCopy(Object.assign({},c,{aux}));S.settings.chat=chatMainCopy(c);S.settings.aux=chatAuxCopy(aux);return rs[i];}
 function chatRouteApply(r){r=chatRouteCopy(r);S.settings.chat=chatMainCopy(r);S.settings.aux=chatAuxCopy(r.aux);return r;}
-function chatRouteFillForm(r){r=chatRouteCopy(r);[['s_cbase','base'],['s_ckey','key'],['s_cmodel','model'],['s_ctemp','temp'],['s_cmax','maxTokens'],['s_cmax_offline','offlineMaxTokens'],['s_cmax_letter','letterMaxTokens'],['s_cmax_call','callMaxTokens']].forEach(x=>{const el=$('#'+x[0]);if(el)el.value=r[x[1]];});[['s_xbase','base'],['s_xkey','key'],['s_xmodel','model']].forEach(x=>{const el=$('#'+x[0]);if(el)el.value=r.aux[x[1]];});for(const [id,value] of [['s_cstream',r.streaming],['s_xstream',r.aux.streaming]]){const el=$('#'+id);if(el)el.checked=value===true;}const reasoningOn=$('#s_reasoning_on'),reasoningEffort=$('#s_reasoning_effort');if(reasoningOn)reasoningOn.checked=r.reasoningEnabled;if(reasoningEffort)reasoningEffort.value=r.reasoningEffort;const out=$('#testC'),auxOut=$('#testX');for(const el of [out,auxOut])if(el){el._modelProbeTicket=(el._modelProbeTicket||0)+1;el.textContent='';}}
+function chatRouteFillForm(r){r=chatRouteCopy(r);[['s_cbase','base'],['s_ckey','key'],['s_cmodel','model'],['s_ctemp','temp'],['s_cmax','maxTokens'],['s_cmax_offline','offlineMaxTokens'],['s_cmax_letter','letterMaxTokens'],['s_cmax_call','callMaxTokens']].forEach(x=>{const el=$('#'+x[0]);if(el)el.value=r[x[1]];});[['s_xbase','base'],['s_xkey','key'],['s_xmodel','model']].forEach(x=>{const el=$('#'+x[0]);if(el)el.value=r.aux[x[1]];});for(const [id,value] of [['s_cstream',r.streaming],['s_xstream',r.aux.streaming]]){const el=$('#'+id);if(el)el.checked=value===true;}const tempInput=$('#s_ctemp'),tempToggle=$('#s_ctemp_toggle');if(tempInput)tempInput.disabled=!r.tempEnabled;if(tempToggle){tempToggle.textContent=r.tempEnabled?'关闭':'开启';tempToggle.setAttribute('aria-pressed',String(r.tempEnabled));}const reasoningOn=$('#s_reasoning_on'),reasoningEffort=$('#s_reasoning_effort');if(reasoningOn)reasoningOn.checked=r.reasoningEnabled;if(reasoningEffort)reasoningEffort.value=r.reasoningEffort;const auxOn=$('#s_xreasoning_on'),auxEffort=$('#s_xreasoning_effort');if(auxOn)auxOn.checked=r.aux.reasoningEnabled;if(auxEffort)auxEffort.value=r.aux.reasoningEffort;
+ for(const el of [$('#testC'),$('#testX'),$('#reasonC'),$('#reasonX')])if(el){el._modelProbeTicket=(el._modelProbeTicket||0)+1;el.textContent='';}}
 function chatRouteRefreshUI(){const rs=chatRoutesInit(),active=S.settings.chatRouteActive;try{document.querySelectorAll('[data-chat-route]').forEach((btn,i)=>{const on=i===active;btn.style.background=on?'#07c160':'#24242a';btn.style.borderColor=on?'#07c160':'rgba(255,255,255,.1)';btn.style.color=on?'#fff':'#ddd';const sm=btn.querySelector('small');if(sm)sm.textContent=chatRouteSummary(rs[i]);});}catch(_){}}
 function chatRouteSwitch(i){chatRoutesInit();if(!chatModelFormReady())return false;chatRouteCaptureForm();const rs=chatRoutesInit();i=Math.max(0,Math.min(rs.length-1,parseInt(i,10)||0));const routeErr=chatModelPairError(rs[i].model,rs[i].aux&&rs[i].aux.model);if(routeErr){toast(CHAT_ROUTE_NAMES[i]+'不能启用：'+routeErr,4200);return false;}S.settings.chatRouteActive=i;const r=chatRouteApply(rs[i]);chatRouteFillForm(r);save();chatRouteRefreshUI();toast('已切换到'+CHAT_ROUTE_NAMES[i]+'（主聊天＋辅助模型）');return true;}
 function chatRouteSaveCurrent(){if(!chatModelFormReady())return false;const r=chatRouteCaptureForm(),i=S.settings.chatRouteActive;save();chatRouteRefreshUI();toast('已保存 '+CHAT_ROUTE_NAMES[i]+' 的主聊天＋辅助模型 ✅');return r;}
@@ -6209,6 +6224,16 @@ function ttsRouteFillForm(r){r=ttsRouteCopy(r);[['s_tprovider','provider'],['s_t
 function ttsRouteRefreshUI(){const rs=ttsRoutesInit(),active=S.settings.ttsRouteActive;try{document.querySelectorAll('[data-tts-route]').forEach((btn,i)=>{const on=i===active;btn.style.background=on?'#7657a8':'#24242a';btn.style.borderColor=on?'#9d7bd0':'rgba(255,255,255,.1)';btn.style.color=on?'#fff':'#ddd';const sm=btn.querySelector('small');if(sm)sm.textContent=ttsRouteSummary(rs[i]);});}catch(_){}}
 function ttsRouteSwitch(i){ttsRoutesInit();ttsRouteCaptureForm();const rs=ttsRoutesInit();i=Math.max(0,Math.min(rs.length-1,parseInt(i,10)||0));S.settings.ttsRouteActive=i;const old=S.settings.tts||{};S.settings.tts=Object.assign({},old,ttsRouteCopy(rs[i]),{enabled:old.enabled,relay:!!old.relay,relayLang:old.relayLang||''});ttsRouteFillForm(S.settings.tts);save();ttsRouteRefreshUI();toast('已切换到'+TTS_ROUTE_NAMES[i]);}
 function chatRouteMount(page){if(!page||!chatRouteSessionPage())return;const color=(page.p==='off'?'#a9a197':page.p==='rp'?'#9eabb6':page.p==='dread'||page.p==='tale'?'#b9707e':'#bfc8d8'),root=document.querySelector('#app .page');if(!root)return;if(page.p==='off'){const dateActions=root.querySelector('.off-date-nav>.off-nav-actions');if(dateActions){if(!dateActions.querySelector('[data-chat-route-quick]'))dateActions.insertAdjacentHTML('afterbegin',chatRouteQuickButton(color));return;}}const navRight=root.querySelector('.nav .r');if(navRight){navRight.style.gap='8px';navRight.insertAdjacentHTML('afterbegin',chatRouteQuickButton(color));return;}const selector=page.p==='dread'?'#dreadwrap':page.p==='tale'?'#talewrap':page.p==='off'?'.offstage':'';if(!selector)return;const stage=root.querySelector(selector);if(!stage||page.p==='off'&&stage.querySelector('.cohab-status-chip'))return;stage.insertAdjacentHTML('beforeend',chatRouteQuickButton(color));const btn=stage.querySelector('[data-chat-route-quick]');if(btn){btn.style.position='absolute';btn.style.zIndex='490';btn.style.top='9px';btn.style.right=page.p==='tale'?'62px':'12px';}}
+function chatReasoningFields(aux,cfg){
+ const id=aux?'s_xreasoning':'s_reasoning',slot=aux?'副模型':'主模型',out=aux?'reasonX':'reasonC';
+ return `<div class="field" style="padding:0 14px 12px">
+ <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+ <label style="display:flex;align-items:center;gap:6px;margin:0"><input id="${id}_on" type="checkbox" style="width:18px;height:18px;accent-color:#0975e5" ${cfg.reasoningEnabled?'checked':''}>启用${slot}思考</label>
+ <button type="button" class="minibtn" style="background:#0969da;color:#fff;border:0;white-space:nowrap" onclick="testChatReasoning(${aux},this)">测试思考</button></div>
+ <label for="${id}_effort">推理强度</label><select id="${id}_effort">${['low','high','max'].map(x=>`<option value="${x}" ${cfg.reasoningEffort===x?'selected':''}>${x==='low'?'low · 较低':x==='high'?'high · 较高':'max · 最大'}</option>`).join('')}</select>
+ <small style="color:#888">仅影响本路线的${slot}。测试按所选强度临时开启思考，发送一次非流式请求，可能计费。</small>
+ <div id="${out}" role="status" style="font-size:13px;line-height:1.6;overflow-wrap:anywhere"></div></div>`;
+}
 function renderSettings(){if(_setCategory==='code')return codeModelSettingsHTML();const nativeBuild=privateNativeAppOn()?String(window.__SMALL_PHONE_PRIVATE_BUILD__||'未识别'):'';if(!_setCategory)return settingsHomeHTML(nativeBuild);const category=settingsCategoryMeta();_setTab=category.tab;const routes=chatRoutesInit(),routeActive=S.settings.chatRouteActive,voiceRoutes=ttsRoutesInit(),voiceRouteActive=S.settings.ttsRouteActive,a=chatMainCopy(S.settings.chat),v=S.settings.vision;
   return `<div class="nav settings-detail-nav"><span class="l" onclick="settingsCategoryBack()">‹</span><span class="t">${esc(category.title)}</span><span class="r">${privateNativeSettingsAction()}</span></div>
   <div class="scroll" id="settingsscroll" style="padding:12px;background:#000">
@@ -6224,11 +6249,11 @@ function renderSettings(){if(_setCategory==='code')return codeModelSettingsHTML(
     <div class="section" id="set_chat"><div style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;color:#07c160"><span>聊天模型</span><button type="button" class="minibtn" onclick="chatRouteSaveCurrent()" style="background:#07c160;color:#fff;border-color:#07c160">保存</button></div>
       <div style="padding:0 14px 10px"><div style="font-size:12px;color:#aaa;margin-bottom:7px">API 路线 · 点击会先保存当前主聊天＋辅助模型，再一起回填目标路线</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">${routes.map((r,i)=>`<button type="button" data-chat-route="${i}" onclick="chatRouteSwitch(${i})" style="min-width:0;border:1px solid ${i===routeActive?'#07c160':'rgba(255,255,255,.1)'};border-radius:8px;padding:8px 9px;background:${i===routeActive?'#07c160':'#24242a'};color:${i===routeActive?'#fff':'#ddd'};text-align:left;cursor:pointer"><b style="display:block;font-size:13px">${CHAT_ROUTE_NAMES[i]}</b><small style="display:block;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.72">${esc(chatRouteSummary(r))}</small></button>`).join('')}</div><div style="font-size:11px;color:#777;line-height:1.5;margin-top:7px">每条路线同时保存主聊天的地址、Key、模型、随机度，线上聊天／共同生活线下／信件／通话四档回复长度，以及辅助模型的地址、Key、模型。切换时两组设置一起切换。</div></div>
       <div class="field" style="padding:0 14px 12px"><label><input id="s_cstream" type="checkbox" aria-label="流式回复" style="width:18px;height:18px;accent-color:#07c160" ${a.streaming===true?'checked':''}> 主模型流式回复</label><small style="color:#888">只作用于当前路线的主模型，保存后生效；收齐后才显示回复。</small></div>
-      <div class="field" style="padding:0 14px 12px"><label><input id="s_reasoning_on" type="checkbox" style="width:18px;height:18px" ${a.reasoningEnabled===true?'checked':''}> 启用模型思考</label><label for="s_reasoning_effort">思考长度 / 推理强度</label><select id="s_reasoning_effort">${['low','high','max'].map(x=>`<option value="${x}" ${(a.reasoningEffort||'high')===x?'selected':''}>${x==='low'?'low · 较低':x==='high'?'high · 较高':'max · 最大'}</option>`).join('')}</select><small style="color:#888">跟随当前 API 路线，主聊天和辅助请求共用。DeepSeek 官方接口会明确开启或关闭思考；开启时另外预留思考额度。其他接口是否支持由模型决定，较高强度可能增加等待与用量。</small></div>
+      ${chatReasoningFields(false,a)}
       <div class="field" style="padding:0 14px"><label>接口地址</label><input id="s_cbase" value="${esc(a.base)}"></div>
       <div class="field" style="padding:0 14px"><label>API Key</label><input id="s_ckey" type="password" value="${esc(a.key)}" placeholder="sk-…"></div>
       <div class="field" style="padding:0 14px"><label>模型名</label><div style="display:flex;gap:6px"><input id="s_cmodel" value="${esc(a.model)}" style="flex:1"><button class="minibtn" onclick="fetchModels('s_cbase','s_ckey','s_cmodel')">拉取</button></div></div>
-      <div class="two" style="padding:0 14px 10px"><div class="field"><label>温度设置</label><input id="s_ctemp" type="number" step="0.1" value="${a.temp}"></div>
+      <div class="two" style="padding:0 14px 10px"><div class="field"><label for="s_ctemp">温度设置</label><div style="display:flex;align-items:center;gap:6px"><input id="s_ctemp" type="number" step="0.1" style="flex:1;min-width:0" value="${esc(a.temp)}" ${a.tempEnabled===false?'disabled':''}><button type="button" id="s_ctemp_toggle" aria-label="使用自定义温度" aria-pressed="${a.tempEnabled!==false}" style="flex:none;background:#0969da;color:white;border:0;border-radius:10px;padding:8px 10px;font:600 13px system-ui" onclick="const field=this.previousElementSibling;field.disabled=!field.disabled;this.textContent=field.disabled?'开启':'关闭';this.setAttribute('aria-pressed',String(!field.disabled))">${a.tempEnabled===false?'开启':'关闭'}</button></div></div>
         <div class="field"><label>回复长度（线上聊天）</label><input id="s_cmax" type="number" value="${a.maxTokens}"></div></div>
       <div class="two" style="padding:0 14px 10px"><div class="field"><label>回复长度（共同生活/线下）</label><input id="s_cmax_offline" type="number" value="${a.offlineMaxTokens}"></div>
         <div class="field"><label>回复长度（信件）</label><input id="s_cmax_letter" type="number" value="${a.letterMaxTokens}"></div></div>
@@ -6242,6 +6267,7 @@ function renderSettings(){if(_setCategory==='code')return codeModelSettingsHTML(
       <div class="field" style="padding:0 14px"><label>模型名（如 gpt-4o-mini / 更便宜的）</label><div style="display:flex;gap:6px"><input id="s_xmodel" value="${esc((S.settings.aux||{}).model||'')}" placeholder="留空=全部都用主模型" style="flex:1"><button class="minibtn" onclick="fetchModels('s_xbase','s_xkey','s_xmodel')">拉取</button></div></div>
       <div class="two" style="padding:0 14px 10px"><div class="field"><label>接口地址(可选)</label><input id="s_xbase" value="${esc((S.settings.aux||{}).base||'')}" placeholder="留空=同聊天"></div>
         <div class="field"><label>API Key(可选)</label><input id="s_xkey" type="password" value="${esc((S.settings.aux||{}).key||'')}" placeholder="留空=同聊天"></div></div>
+      ${chatReasoningFields(true,routes[routeActive].aux)}
       <div class="field" style="padding:0 14px 12px"><label><input id="s_xstream" type="checkbox" style="width:18px;height:18px;accent-color:#07c160" ${chatAuxCopy(S.settings.aux).streaming===true?'checked':''}> 副模型流式回复</label><small style="color:#888">独立保存，不影响主模型或其他路线。</small></div>
       <div class="btns" style="padding:0 14px 6px"><button class="btn g" onclick="testAux()">测试副模型</button></div><div id="testX" style="font-size:12px;text-align:center;min-height:14px;padding-bottom:8px"></div>
     </div>
@@ -6380,8 +6406,8 @@ function renderSettings(){if(_setCategory==='code')return codeModelSettingsHTML(
 }
 function saveSettings(){if(!chatModelFormReady())return false;const g=id=>$('#'+id).value.trim();
   const routes=chatRoutesInit(),routeActive=S.settings.chatRouteActive;
-  S.settings.chat={base:g('s_cbase')||'https://vg.v1api.cc/v1',key:g('s_ckey'),model:g('s_cmodel')||'gpt-4o-mini',temp:$('#s_ctemp').value||0.8,maxTokens:$('#s_cmax').value||4096,offlineMaxTokens:$('#s_cmax_offline').value||4096,letterMaxTokens:$('#s_cmax_letter').value||4096,callMaxTokens:$('#s_cmax_call')?$('#s_cmax_call').value||0:(S.settings.chat&&S.settings.chat.callMaxTokens)||0};
-  S.settings.chat.streaming=!!($('#s_cstream')&&$('#s_cstream').checked);S.settings.chat.reasoningEnabled=!!($('#s_reasoning_on')&&$('#s_reasoning_on').checked);S.settings.chat.reasoningEffort=['low','high','max'].includes(g('s_reasoning_effort'))?g('s_reasoning_effort'):'high';S.settings.aux={base:g('s_xbase'),key:g('s_xkey'),model:g('s_xmodel'),streaming:!!($('#s_xstream')&&$('#s_xstream').checked)};
+  S.settings.chat={base:g('s_cbase')||'https://vg.v1api.cc/v1',key:g('s_ckey'),model:g('s_cmodel')||'gpt-4o-mini',temp:$('#s_ctemp').value||0.8,tempEnabled:!$('#s_ctemp').disabled,maxTokens:$('#s_cmax').value||4096,offlineMaxTokens:$('#s_cmax_offline').value||4096,letterMaxTokens:$('#s_cmax_letter').value||4096,callMaxTokens:$('#s_cmax_call')?$('#s_cmax_call').value||0:(S.settings.chat&&S.settings.chat.callMaxTokens)||0};
+  S.settings.chat.streaming=!!($('#s_cstream')&&$('#s_cstream').checked);S.settings.chat.reasoningEnabled=!!($('#s_reasoning_on')&&$('#s_reasoning_on').checked);S.settings.chat.reasoningEffort=['low','high','max'].includes(g('s_reasoning_effort'))?g('s_reasoning_effort'):'high';S.settings.aux={base:g('s_xbase'),key:g('s_xkey'),model:g('s_xmodel'),reasoningEnabled:$('#s_xreasoning_on')?$('#s_xreasoning_on').checked:routes[routeActive].aux.reasoningEnabled,reasoningEffort:$('#s_xreasoning_effort')?g('s_xreasoning_effort'):routes[routeActive].aux.reasoningEffort,streaming:!!($('#s_xstream')&&$('#s_xstream').checked)};
   routes[routeActive]=chatRouteCopy(Object.assign({},S.settings.chat,{aux:S.settings.aux}));
   S.settings.search={streaming:$('#s_sestream')?$('#s_sestream').checked===true:(S.settings.search||{}).streaming===true,mode:(S.settings.search&&S.settings.search.mode)||'jina',base:($('#s_sebase')?$('#s_sebase').value.trim():''),key:($('#s_sekey')?$('#s_sekey').value.trim():''),model:($('#s_semodel')?$('#s_semodel').value.trim():((S.settings.search||{}).model||''))};
   {const ov=S.settings.vision||{};S.settings.vision={base:g('s_vbase'),key:g('s_vkey'),model:g('s_vmodel'),fallbackModel:g('s_vfallback'),protocols:ov.protocols||{},lastGoodModel:ov.lastGoodModel||'',chatImageFailedKey:ov.chatImageFailedKey||'',chatImageFailedAt:+ov.chatImageFailedAt||0};}
@@ -6444,10 +6470,10 @@ function modelProbeText(data){
  if(/^\s*(?:<!doctype|<html|<head|<body)/i.test(text))throw new Error('返回的是网页内容，不是有效测试回复');
  return text;
 }
-async function modelProbeRead(res,ms){
+async function modelProbeRead(res,ms,readErrorBody=false){
  let timer;try{
   const raw=await Promise.race([res.text(),new Promise((_,reject)=>{timer=setTimeout(()=>{try{if(res.body)res.body.cancel().catch(()=>{});}catch(_){}reject(new Error('读取模型回复超时，本次未通过验证'));},ms||45000);})]);
-  if(!res.ok)throw new Error(apiErrorCN(res.status,raw));
+  if(!res.ok&&!readErrorBody)throw new Error(apiErrorCN(res.status,raw));
   return raw;
  }finally{clearTimeout(timer);}
 }
@@ -6490,9 +6516,52 @@ async function modelProbeSearch(res){
  if(!valid)throw new Error('接口已接通，但没有返回可验证的搜索结果');
 }
 
-function modelProbeBody(model,base,content,max){
- const on=$('#s_reasoning_on'),effort=$('#s_reasoning_effort'),saved=S.settings.chat||{};
- const cfg={model,base,maxTokens:max||256,reasoningEnabled:on?on.checked===true:saved.reasoningEnabled===true,reasoningEffort:effort?effort.value:saved.reasoningEffort};
+// CHAT_REASONING_PROBE_V1 仅判断结构化证据，不记录或展示模型的推理内容。
+function chatReasoningVerdict(data,status){
+ const error=data&&data.error;
+ if(status>=400||error){
+  const msg=String(error&&error.message||error||'');
+  if(/reasoning|thinking|推理|思考/i.test(msg)&&/unsupported|not support|not allowed|unknown|invalid|unrecognized|不支持|无效|不允许/i.test(msg))return '接口拒绝了当前推理参数或强度，可换一档再试。';
+  return ({401:'密钥验证失败。',403:'接口拒绝访问。',429:'请求过于频繁或额度不足。'})[status]||'请求失败（HTTP '+status+'），无法判断思考能力。';
+ }
+ const choice=data&&data.choices&&data.choices[0],m=choice&&choice.message;
+ if(!m)return '响应格式异常，无法判断思考能力。';
+ const usage=data.usage||{},tokens=(usage.completion_tokens_details||{}).reasoning_tokens||usage.reasoning_tokens;
+ const text=x=>typeof x==='string'&&!!x.trim();
+ if(Number.isInteger(tokens)&&tokens>0)return '检测到推理用量（'+tokens+' tokens）。';
+ if(text(m.reasoning_content)||text(m.reasoning)||Array.isArray(m.reasoning_details)&&m.reasoning_details.some(x=>x&&(text(x.text)||text(x.summary)||text(x.data))))return '检测到接口返回的推理字段。';
+ if(choice.finish_reason==='length')return '回复被截断，未检测到推理证据。';
+ return text(m.content)?'收到正文，但没有推理证据。接口可能隐藏了思考或忽略了参数。':'没有可验证的回复，无法判断思考能力。';
+}
+async function testChatReasoning(aux,button){
+ const out=$(aux?'#reasonX':'#reasonC');
+ if(!out||button.disabled)return;
+ const read=id=>String(($('#'+id)||{}).value||'').trim();
+ const config=()=>({base:((aux&&read('s_xbase'))||read('s_cbase')).replace(/\/+$/,''),key:(aux&&read('s_xkey'))||read('s_ckey'),model:read(aux?'s_xmodel':'s_cmodel'),reasoningEnabled:true,reasoningEffort:read(aux?'s_xreasoning_effort':'s_reasoning_effort')||'high',tempEnabled:false});
+ const cfg=config(),slot=aux?'副模型':'主模型';
+ if(!cfg.base||!cfg.key||!cfg.model){out.textContent='先填好'+slot+'的地址、密钥和模型名。';return;}
+ const err=chatModelTypeError(cfg.model,slot);if(err){out.textContent=err;return;}
+ const ticket=out._modelProbeTicket=(out._modelProbeTicket||0)+1;
+ const label=slot+' · '+cfg.model+' · '+cfg.reasoningEffort+'　';
+ button.disabled=true;out.textContent=label+'正在测试…';
+ let result='连接失败或超时，无法判断思考能力。';
+ try{
+  const body=chatCompletionBody([{role:'user',content:'一排座位，从左数第七个也是从右数第九个。共有几个座位？只回答数字。'}],{max:2048},cfg,false);
+  body.stream=false;
+  const res=await fetchT(cfg.base+'/chat/completions',{method:'POST',redirect:'error',credentials:'omit',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},body:JSON.stringify(body)},90000);
+  const raw=await modelProbeRead(res,90000,true);
+  let data=null;try{data=JSON.parse(raw);}catch(_){}
+  result=chatReasoningVerdict(data,res.status);
+ }catch(_){}
+ finally{
+  button.disabled=false;
+  if(out._modelProbeTicket===ticket&&out.isConnected!==false)out.textContent=JSON.stringify(config())===JSON.stringify(cfg)?label+result:'配置已变更，请重新测试。';
+ }
+}
+function modelProbeBody(model,base,content,max,useChatTemperature=true,aux=false){
+ const id=aux?'#s_xreasoning':'#s_reasoning',on=$(id+'_on'),effort=$(id+'_effort'),saved=S.settings.chat||{},slot=aux?S.settings.aux||{}:saved;
+ const temperature=useChatTemperature?($('#s_ctemp')||{value:saved.temp,disabled:saved.tempEnabled===false}):null;
+ const cfg={model,base,temp:temperature?temperature.value:undefined,tempEnabled:!temperature||!temperature.disabled,maxTokens:max||256,reasoningEnabled:on?on.checked===true:slot.reasoningEnabled===true,reasoningEffort:effort?effort.value:slot.reasoningEffort};
  const body=chatCompletionBody([{role:'user',content}],{max:max||256},cfg,false);
  // MODEL_PROBE_SHORT_REPLY_V1: the tiny probe budget is for a bounded answer, not a discussion of the word.
  if(!max)body.messages.unshift({role:'system',content:'这是 API 连接测试。只输出一个汉字“在”，不要解释，也不要添加其他文字。'});
@@ -6519,7 +6588,7 @@ async function testModel(bId,kId,mId,outId,defM){const o=$('#'+outId);if(!o)retu
   if(!ub||!uk){o.style.color='#e85';o.textContent='先填地址和Key';return;}
   if(!model){o.style.color='#e85';o.textContent='先填模型名';return;}
   const routeIndex=Math.max(0,Math.min(CHAT_ROUTE_NAMES.length-1,parseInt(S.settings&&S.settings.chatRouteActive,10)||0)),slot=mId==='s_xmodel'?'副模型':'主模型',target=CHAT_ROUTE_NAMES[routeIndex]+' · '+slot+'「'+model+'」';
-  await modelProbeModes(o,ub,uk,modelProbeBody(model,ub,'说"在"'),target,45000,$(mId==='s_xmodel'?'#s_xstream':'#s_cstream')?$(mId==='s_xmodel'?'#s_xstream':'#s_cstream').checked===true:undefined);}
+  await modelProbeModes(o,ub,uk,modelProbeBody(model,ub,'说"在"',undefined,true,mId==='s_xmodel'),target,45000,$(mId==='s_xmodel'?'#s_xstream':'#s_cstream')?$(mId==='s_xmodel'?'#s_xstream':'#s_cstream').checked===true:undefined);}
 
 function testMain(){testModel('s_cbase','s_ckey','s_cmodel','testC','gpt-4o-mini');}
 function testAux(){testModel('s_xbase','s_xkey','s_xmodel','testX','');}
@@ -6542,7 +6611,7 @@ async function testSE(){const o=$('#testSE');if(!o)return;o.style.color='#999';o
   try{
     if(mode==='model'){const a=S.settings.chat;const base=(((seb&&seb.value.trim())||a.base||'')).replace(/\/+$/,'');const key=(sek&&sek.value.trim())||a.key;const model=(sem&&sem.value.trim())||a.model;
       if(!base||!key){o.style.color='#e85';o.textContent='先填地址和Key';return;}
-      const result=await modelProbeModes(o,base,key,modelProbeBody(model,base,'回个"在"'),'联网模型',45000,$('#s_sestream')?$('#s_sestream').checked===true:(S.settings.search||{}).streaming===true);
+      const result=await modelProbeModes(o,base,key,modelProbeBody(model,base,'回个"在"',undefined,false),'联网模型',45000,$('#s_sestream')?$('#s_sestream').checked===true:(S.settings.search||{}).streaming===true);
       if(result&&!result.usedAlternate){saveTestedSearch(mode,seb,sek,sem);o.textContent+='；已保存。本次未验证实时联网能力。';}
       else if(result)o.textContent+='；本次未保存配置，也未验证实时联网能力。';
     }else{const base=(((seb&&seb.value.trim())||'https://s.jina.ai')).replace(/\/+$/,'');const key=(sek&&sek.value.trim());const h={'Accept':'text/plain','X-Respond-With':'no-content'};if(key)h['Authorization']='Bearer '+key;
@@ -12712,10 +12781,29 @@ function gomokuBegin(cid,mid){
   _gomoku={cid,aid:actId(),mid,round:1,wins:[0,0,0],board:Array(121).fill(0),moves:[],phase:'play',turn:1,last:-1};
   go('gomoku',{id:cid});
 }
+// GOMOKU_LOW_REASONING_V1 只在本次对局中记住明确拒绝，不保存密钥或模型回复。
+async function gomokuRequest(opt,a,request){
+  const refused=opt.gmRefused;
+  const key=JSON.stringify([opt.routeIndex,!!opt.aux,String(a.base||'').replace(/\/+$/,''),opt.model||a.model]);
+  opt.gmPlain=!!(refused&&refused.has(key));
+  if(opt.gmPlain)return request();
+  const unsupported=message=>/reasoning[_ -]?effort|thinking|reasoning|推理强度|思考模式/i.test(message)&&/unsupported|not (?:supported|allowed|permitted|recognized)|does(?:n't| not) support|unknown (?:field|parameter|argument)|unrecognized|invalid (?:value|parameter)|only supports|extra inputs are not permitted|不支持|不允许|无法识别|无效参数/i.test(message);
+  try{
+    const result=await request();
+    const status=result.res.status,data=result.d,err=data&&data.error;
+    if(![200,400,422].includes(status)||!data||data.choices&&data.choices.length||status===200&&!err)return result;
+    if(!unsupported(JSON.stringify(err||data))||!opt.gmActive())return result;
+  }catch(e){
+    if(!/^流式接口失败/.test(String(e&&e.message))||!unsupported(e.message)||!opt.gmActive())throw e;
+  }
+  if(refused)refused.add(key);
+  opt.gmPlain=true;
+  return request();
+}
 function gomokuAgain(){
   const g=_gomoku;
   if(!gomokuLive(g)||g.phase!=='result')return;
-  _gomoku={cid:g.cid,aid:g.aid,mid:g.mid,round:g.round+1,wins:g.wins.slice(),board:Array(121).fill(0),moves:[],phase:'play',turn:g.round%2?2:1,last:-1};
+  _gomoku={cid:g.cid,aid:g.aid,mid:g.mid,gmRefused:g.gmRefused,round:g.round+1,wins:g.wins.slice(),board:Array(121).fill(0),moves:[],phase:'play',turn:g.round%2?2:1,last:-1};
   if(_gomoku.turn===2)void gomokuThink(_gomoku);else render();
 }
 // GOMOKU_MOVE_HISTORY_V1 只记录真正落下的棋子，重试不增加手数。
@@ -12731,28 +12819,55 @@ function gomokuPosition(g){
     g.moves.length?'对方刚下：'+coord(g.moves[g.moves.length-1]):'你先手',
     '根据完整棋局重新判断双方攻防，只回复一个空位坐标。'].join('\n');
 }
-function gomokuParseMove(raw,board){
-  const value=String(raw||'').replace(/<think>[\s\S]*?<\/think>/gi,'').normalize('NFKC').trim().toUpperCase();
-  const m=value.match(/^([A-K])\s*(10|11|[1-9])[。.]?$/);
+// GOMOKU_RETRY_V1 只认明确的单个落点，不从分析、候选列表或思考中猜棋。
+function gomokuParseMove(raw,board,detail){ detail=detail||{};
+  let value=String(raw||'').replace(/<(think|thinking|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi,'').normalize('NFKC').trim();
+  detail.reason=value?'坐标不明确':'没有正文';
+  value=value.replace(/^\x60{3}(?:json|text)?\s*([\s\S]*?)\s*\x60{3}$/i,'$1').trim();
+  if(value.startsWith('{')&&value.endsWith('}')){
+    try{
+      const obj=JSON.parse(value),keys=Object.keys(obj);
+      if(keys.length!==1||!/^(move|coordinate|position|落子|坐标)$/i.test(keys[0])||typeof obj[keys[0]]!=='string')return -1;
+      value=obj[keys[0]];
+    }catch(_){return -1;}
+  }
+  const clean=value.toUpperCase().replace(/[\x60*_"“”‘’「」【】()[\]']/g,' ').trim()
+    .replace(/^(?:我(?:决定)?\s*)?(?:选择|落子|下子|下|走|选|坐标|落点|答案|MOVE|POSITION|COORDINATE)(?:在|是|为)?\s*:?\s*/,'');
+  const m=clean.match(/^([A-K])\s*,?\s*(10|11|[1-9])\s*[。.!]?$/);
   if(!m)return -1;
   const i=(Number(m[2])-1)*11+m[1].charCodeAt(0)-65;
-  return board[i]===0?i:-1;
+  if(board[i]!==0){detail.reason=m[1]+m[2]+' 已有棋子';return -1;}
+  return i;
 }
 async function gomokuThink(g){
   if(!gomokuLive(g)||g.turn!==2||g.phase!=='play'||g.thinking)return;
   const c=getC(g.cid);
-  g.thinking=true;g.moveError=false;render();
+  let prompt=gomokuPosition(g);
+  if(g.invalidMove){
+    const free=g.board.map((v,i)=>v===0?'ABCDEFGHIJK'[i%11]+(1+Math.floor(i/11)):'').filter(Boolean);
+    prompt+='\n上次'+g.invalidMove+'，请从下列空位重新选一个，只回坐标。\n可选空位：'+free.join(' ');
+  }
+  g.thinking=true;g.moveError='';
   try{
-    if(!c||c.deleted||c.blocked)throw Error('角色不可用');
-    const raw=await chatAPI([{role:'system',content:String(c.persona||c.name||'')},{role:'user',content:gomokuPosition(g)}],
-      {routeIndex:roleChatRouteIndex(c),aux:gameModelUseAux(),independentRoleModel:true,gomokuResult:true,max:180,timeout:32000});
+    render();
+    if(!c||c.deleted||c.blocked){g.moveError='角色不可用';return;}
+    const raw=await chatAPI([{role:'user',content:prompt}],
+      {routeIndex:roleChatRouteIndex(c),aux:gameModelUseAux(),independentRoleModel:true,gomokuResult:true,gomokuMove:true,
+       gmRefused:g.gmRefused||(g.gmRefused=new Set()),gmActive:()=>gomokuLive(g)&&g.phase==='play'&&g.turn===2});
     if(!gomokuLive(g)||g.turn!==2||g.phase!=='play')return;
-    const i=gomokuParseMove(raw,g.board);
-    if(i<0)throw Error('无效坐标');
+    const detail={},i=gomokuParseMove(raw,g.board,detail);
+    if(i<0){g.moveError=g.invalidMove=detail.reason;return;}
+    g.invalidMove='';
     gomokuMove(i,2);
-  }catch(_){
-    if(gomokuLive(g)&&g.turn===2&&g.phase==='play'){g.moveError=true;render();}
-  }finally{g.thinking=false;}
+  }catch(e){
+    if(gomokuLive(g)&&g.turn===2&&g.phase==='play'){
+      const status=Number(e&&e.status);
+      g.moveError=status>=400&&status<600?'接口错误 '+status:e&&e.code==='reasoning-budget'?'额度耗尽无正文':e&&e.code==='reasoning-only'?'只有思考无正文':/timeout|超时/i.test(String(e))?'请求超时':'请求失败';
+    }
+  }finally{
+    g.thinking=false;
+    if(gomokuLive(g)&&g.turn===2&&g.phase==='play'&&g.moveError)render();
+  }
 }
 function gomokuMove(i,who){
   const g=_gomoku;
@@ -12789,9 +12904,9 @@ async function gomokuLine(g){
   const text='五子棋第'+g.round+'局结束，'+['平局','你输了','你赢了'][g.winner]+'。本次共'+gomokuScore(g)+'。';
   try{
     const raw=await chatAPI([{role:'system',content:String(c.persona||c.name||'')},{role:'user',content:text}],
-      {routeIndex:roleChatRouteIndex(c),aux:gameModelUseAux(),independentRoleModel:true,gomokuResult:true,max:180,timeout:32000});
+      {routeIndex:roleChatRouteIndex(c),aux:gameModelUseAux(),independentRoleModel:true,gomokuResult:true});
     if(!gomokuLive(g))return;
-    g.line=String(raw||'').replace(/<think>[\s\S]*?<\/think>|【[^】]*】|\[[^\]]*\]/gi,'').trim().split(/\r?\n/)[0].replace(/^[“「"]|[”」"]$/g,'').trim();
+    g.line=String(raw||'').replace(/<think>[\s\S]*?<\/think>|【[^】]*】|\[[^\]]*\]/gi,'').trim();
     if(!g.line)g.failed=true;
   }catch(_){g.failed=true;}
   finally{g.busy=false;updateGomokuQuote(g);}
@@ -12860,7 +12975,7 @@ function gomokuStyle(){
 .gm-score{display:flex;justify-content:space-between;width:100%;align-items:center;gap:12px;padding:17px 0;border-block:1px solid #ffffff20}
 .gm-score span{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:16px;color:#ccc}
 .gm-score b{font-size:25px;letter-spacing:3px}
-.gm-quote{padding:10px 6px;line-height:1.7;font-size:18px;overflow-wrap:anywhere;min-height:80px;margin-bottom:auto}
+.gm-quote{white-space:pre-wrap;flex:none;max-width:100%;padding:10px 6px;line-height:1.7;font-size:18px;overflow-wrap:anywhere;min-height:80px;margin-bottom:auto}
 .gm-result .gm-more{width:fit-content;max-width:100%;padding:0 28px;min-height:46px;border-radius:25px;color:#141416;background:white;font-weight:600}
 .gm-result .gm-leave{font-size:15px;color:#c1c1c5;min-height:44px;width:fit-content;padding:0 16px}
 .gm-ticket{width:min(245px,60vw);border-radius:17px;overflow:hidden;border:1px solid #414147;background:linear-gradient(120deg,#242428,#111114);position:relative;color:#fafafa}
@@ -12899,7 +13014,7 @@ function renderGomoku(){
   const stone=n=>`<i class="gm-stone ${n===g.round%2+1?'':'black'}"></i>`;
   const seat=n=>{
     const active=g.phase==='play'?g.turn===n:g.winner===n;
-    const status=n===2&&g.moveError?'<button style="padding:12px 0" onclick="gomokuThink(_gomoku)">未能落子，点此重试</button>':g.phase==='reveal'?(g.winner?active?'五子连珠':'本局结束':'平局'):active?(n===1?'该你落子':'思考中…'):(n===1?'你':'对方');
+    const status=n===2&&g.moveError?`<button type="button" style="min-height:44px;padding:0 4px" onclick="gomokuThink(_gomoku)">${esc(g.moveError)} · 点此重试</button>`:g.phase==='reveal'?(g.winner?active?'五子连珠':'本局结束':'平局'):active?(n===1?'该你落子':'思考中…'):(n===1?'你':'对方');
     return `<div class="gm-seat ${n===2?'top':''} ${active?'gm-active':''}">${n===1?face(n):''}<div><b>${names[n]}</b><small>${stone(n)}${status} · ${g.wins[n]} 胜</small></div>${n===2?face(n):''}</div>`;
   };
   if(g.phase==='result')return `<div class="gm-stage"><div class="gm-result">

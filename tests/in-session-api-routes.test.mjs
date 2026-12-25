@@ -112,3 +112,18 @@ context.S.settings.chat.reasoningEnabled=false;
 await context.chatAPI([],{aux:true});assert.equal(calls.at(-1).body.reasoning_effort,undefined);
 context.chatRequestRoute=()=>({base:'https://fixed.example/v1',key:'fixture',model:'fixed',maxTokens:8192,reasoningEnabled:true,reasoningEffort:'low',aux:{model:'fixed-aux'}});
 await context.chatAPI([],{routeIndex:1,aux:true});assert.equal(calls.at(-1).body.reasoning_effort,'low');assert.equal(calls.at(-1).body.model,'fixed-aux');assert.equal(calls.at(-1).body.max_tokens,8192);
+
+const fixed=context.chatRequestRoute();
+context.chatRequestRoute=()=>fixed;
+Object.assign(fixed.aux,{reasoningEnabled:false,reasoningEffort:'max'});
+await context.chatAPI([],{routeIndex:1,aux:true,independentRoleModel:true});
+assert.equal(calls.at(-1).body.reasoning_effort,undefined);
+fixed.aux.reasoningEnabled=true;
+await context.chatAPI([],{routeIndex:1,aux:true,independentRoleModel:true});
+assert.equal(calls.at(-1).body.reasoning_effort,'max');
+await context.chatAPI([],{routeIndex:1,aux:false,independentRoleModel:true});
+assert.equal(calls.at(-1).body.reasoning_effort,'low');
+fixed.aux.model='';
+await context.chatAPI([],{routeIndex:1,aux:true,independentRoleModel:true});
+assert.equal(calls.at(-1).body.model,'fixed');
+assert.equal(calls.at(-1).body.reasoning_effort,'low');

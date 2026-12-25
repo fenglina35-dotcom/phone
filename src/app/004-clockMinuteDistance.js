@@ -422,6 +422,15 @@ function chatCompletionBody(messages,opt,a,stream){
  if(a.reasoningEnabled===true)body.reasoning_effort=['low','high','max'].includes(a.reasoningEffort)?a.reasoningEffort:'high';
  let official=false;try{official=new URL(a.base).hostname==='api.deepseek.com'&&/^deepseek/i.test(model);}catch(_){}
  if(official){body.thinking={type:a.reasoningEnabled===true?'enabled':'disabled'};if(a.reasoningEnabled===true){const reserve={low:4096,high:8192,max:16384}[body.reasoning_effort];body.max_tokens=Math.min(131072,Math.max(max,Number(a.maxTokens)||4096)+reserve);}}
+//@@ web
+ // 五子棋落子和结算由服务商决定默认输出长度，包括开启思考的路线。
+ if(opt.gomokuMove===true){
+  if(opt.gmPlain){delete body.reasoning_effort;delete body.thinking;}
+  else{body.reasoning_effort='low';if(official)body.thinking={type:'enabled'};}
+ }
+ if(opt.gomokuResult===true)delete body.max_tokens;
+ if(opt.gomokuMove===true||a.tempEnabled===false)delete body.temperature;
+//@@ end
  if(stream)body.stream=true;return body;
 }
 async function chatResultText(messages,opt,data){const ch=data&&data.choices&&data.choices[0],reason=''+(ch&&ch.finish_reason||'');/* MCP_ISOLATED_BUDGET_V1: never execute even valid-looking JSON from a truncated response. */if(opt.mcpBudget&&/length|max_tokens/i.test(reason)){const e=new Error('工具模型输出尚未完整，正在独立调整额度');e.mcpCapacity='output';throw e;}/* REASONING_ALL_FEATURES_V1（2026-11-04）：模型把思考写在正文里（<thinking>…）时，所有功能都只去掉这一段，正文一字不动（原样输出不变）；开着「在心声中查看思考摘要」时，这段由 roleThinkingCapture 放进心声。去掉后没有正文，就报「思维链暴露未展示」。 */opt._reasoningOnly=false;const _modelRaw=String(ch&&ch.message&&ch.message.content||''),_noThought=typeof roleStripReasoningBlocks==='function'?roleStripReasoningBlocks(_modelRaw):_modelRaw;if(_noThought!==_modelRaw.trim()&&!_noThought.trim())opt._reasoningOnly=true;const rawText=roleMoodScopeText(_noThought,opt);let text=rawText.trim();if(!text&&/length|max_tokens/i.test(reason)){const e=new Error('输出额度已用完但没有正文，请检查思考模式和回复长度');e.code='reasoning-budget';e.finishReason=reason;throw e;}if(opt.roleReplyLanguageGuard&&!(opt.roleVoiceFormatRepair&&voiceReplyCanRepairCandidate(text,opt))){text=roleReplyDropEnglishNarration(text);roleReplyAssertLanguage(text,opt.roleInterceptAudit);}/* 续写这一段不再跑「纯英文拦截」：它是同一条回复被截断的后半截，不是一条独立回复；前半截已经过了语言检查，中文就在里面，拿整段的标准去卡一个句子碎片，只会让外语通话在续写时整轮失败，弹出一句莫名其妙的提示。   续写必须排在原文直通之前：回复被长度上限截断时，原文同样需要补完，否则把线上/线下的回复长度设短一点，   回复就会随随便便断在半句。续写调用不记入候选，它是同一条回复的后半段，不是第二份候选。 */if(opt.complete&&text&&/length|max_tokens/i.test(reason)){const base=opt.unfilteredOutput?rawText:text,follow=await chatAPI([...messages,{role:'assistant',content:base},{role:'user',content:'[系统：你刚才因为输出长度上限，最后一句被截断了。请从断掉的位置直接接着写完，只补全没说完的内容；不要重头重复，不要解释原因。]'}],Object.assign({},opt,{complete:false,max:Math.max(400,Math.min(900,+opt.max||600)),roleInterceptAudit:null,roleReplyLanguageGuard:false,roleInterceptPurpose:'length-continuation'}));return joinAIContinuation(base,follow);}if(opt.unfilteredOutput)return rawText;if(opt.rejectRefusal&&/content[_ -]?filter|refusal/i.test(reason)){const e=new Error('模型拒绝了本轮回复');e.code='model-refusal';e.modelRefusal=true;e.finishReason=reason;throw e;}return text;}
@@ -514,7 +523,6 @@ const MODEL_FEATURES=[
  ['word_guess','你描述我猜','游戏','game','跟游戏大厅右上角的模型按钮','wgRound','wgAIGuess'],
 //@@ web
  ['gomoku','五子棋·落子与结算','游戏','game','跟游戏大厅右上角的模型按钮','gomokuLine','gomokuThink'],
-//@@ private
 //@@ end
  ['heart_quiz','心动测验','游戏','game','跟游戏大厅右上角的模型按钮','heartQuizGenerate','heartQuizGenerateRoleLine'],
  ['mini_drama','小剧场房间','游戏','game','跟游戏大厅右上角的模型按钮','mgrBuildDrama','mgrRoleTurn'],
