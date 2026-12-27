@@ -436,11 +436,28 @@ function chatCompletionBody(messages,opt,a,stream){
 async function chatResultText(messages,opt,data){const ch=data&&data.choices&&data.choices[0],reason=''+(ch&&ch.finish_reason||'');/* MCP_ISOLATED_BUDGET_V1: never execute even valid-looking JSON from a truncated response. */if(opt.mcpBudget&&/length|max_tokens/i.test(reason)){const e=new Error('工具模型输出尚未完整，正在独立调整额度');e.mcpCapacity='output';throw e;}/* REASONING_ALL_FEATURES_V1（2026-11-04）：模型把思考写在正文里（<thinking>…）时，所有功能都只去掉这一段，正文一字不动（原样输出不变）；开着「在心声中查看思考摘要」时，这段由 roleThinkingCapture 放进心声。去掉后没有正文，就报「思维链暴露未展示」。 */opt._reasoningOnly=false;const _modelRaw=String(ch&&ch.message&&ch.message.content||''),_noThought=typeof roleStripReasoningBlocks==='function'?roleStripReasoningBlocks(_modelRaw):_modelRaw;if(_noThought!==_modelRaw.trim()&&!_noThought.trim())opt._reasoningOnly=true;const rawText=roleMoodScopeText(_noThought,opt);let text=rawText.trim();if(!text&&/length|max_tokens/i.test(reason)){const e=new Error('输出额度已用完但没有正文，请检查思考模式和回复长度');e.code='reasoning-budget';e.finishReason=reason;throw e;}if(opt.roleReplyLanguageGuard&&!(opt.roleVoiceFormatRepair&&voiceReplyCanRepairCandidate(text,opt))){text=roleReplyDropEnglishNarration(text);roleReplyAssertLanguage(text,opt.roleInterceptAudit);}/* 续写这一段不再跑「纯英文拦截」：它是同一条回复被截断的后半截，不是一条独立回复；前半截已经过了语言检查，中文就在里面，拿整段的标准去卡一个句子碎片，只会让外语通话在续写时整轮失败，弹出一句莫名其妙的提示。   续写必须排在原文直通之前：回复被长度上限截断时，原文同样需要补完，否则把线上/线下的回复长度设短一点，   回复就会随随便便断在半句。续写调用不记入候选，它是同一条回复的后半段，不是第二份候选。 */if(opt.complete&&text&&/length|max_tokens/i.test(reason)){const base=opt.unfilteredOutput?rawText:text,follow=await chatAPI([...messages,{role:'assistant',content:base},{role:'user',content:'[系统：你刚才因为输出长度上限，最后一句被截断了。请从断掉的位置直接接着写完，只补全没说完的内容；不要重头重复，不要解释原因。]'}],Object.assign({},opt,{complete:false,max:Math.max(400,Math.min(900,+opt.max||600)),roleInterceptAudit:null,roleReplyLanguageGuard:false,roleInterceptPurpose:'length-continuation'}));return joinAIContinuation(base,follow);}if(opt.unfilteredOutput)return rawText;if(opt.rejectRefusal&&/content[_ -]?filter|refusal/i.test(reason)){const e=new Error('模型拒绝了本轮回复');e.code='model-refusal';e.modelRefusal=true;e.finishReason=reason;throw e;}return text;}
 function chatRouteSessionPage(){try{return ['off','rp','gs','mgroom','uc','wg','dread','tale'].includes(cur().p);}catch(_){return false;}}
 //@@ web
-function gameModelSessionPage(){try{return ['gameshub','gs','gomoku','drawguess','heartquiz','beadstudio','mgroom','uc','wg'].includes(cur().p);}catch(_){return false;}}
+function gameModelSessionPage(){try{return ['gameshub','gs','gomoku','drawguess','heartquiz','beadstudio','mgroom','uc','wg','dread','tale'].includes(cur().p);}catch(_){return false;}}
+// GAME_HUB_ROUTE_V1 取发起请求的游戏角色，不读当前屏幕。旧存档保留手动选过的主副模型。
 //@@ private
 function gameModelSessionPage(){try{return ['gameshub','gs','drawguess','heartquiz','beadstudio','mgroom','uc','wg'].includes(cur().p);}catch(_){return false;}}
 //@@ end
 function gameModelUseAux(){return !!(S.settings&&S.settings.gameUseAux);}
+//@@ web
+function gameFollowWechat(){
+  const s=S.settings||{};
+  return typeof s.gameFollowWechat==='boolean'?s.gameFollowWechat:typeof s.gameUseAux!=='boolean';
+}
+function gameRouteIndex(){
+  const i=S.settings.gameRouteIndex;
+  return Number.isInteger(i)&&i>=0&&i<CHAT_ROUTE_NAMES.length?i:roleChatRouteIndex(null);
+}
+function gameModelOptions(c,extra){
+  const follow=gameFollowWechat(),owner=c&&!c.deleted?c:null;
+  return Object.assign({},extra,{independentRoleModel:true,routeIndex:follow?roleChatRouteIndex(owner):gameRouteIndex(),
+    aux:follow?!!owner&&owner.model==='aux':gameModelUseAux(),diagnosticChannel:'game',diagnosticRoleId:owner&&owner.id||''});
+}
+//@@ private
+//@@ end
 function chatModelIsTtsOnly(model){const m=String(model||'').trim().toLowerCase();return !!(m&&/(?:^|[\s._\-/:])(speech|tts)(?:$|[\s._\-/:])/.test(m));}
 function chatModelTypeError(model,label){model=String(model||'').trim();return chatModelIsTtsOnly(model)?(label||'聊天模型')+'“'+model+'”是语音合成模型，只能填在「语音模型 / TTS」里，不能用于文字聊天。':'';}
 function chatModelAssertText(model,label){const msg=chatModelTypeError(model,label);if(!msg)return;const e=new Error(msg);e.code='chat-model-is-tts';throw e;}
@@ -459,6 +476,10 @@ const MODEL_FEATURES=[
  ['voice_preview','语音联调（仅预览）','聊天与通话',0,'独立测试角色，不影响正式角色','chatVoicePreviewReplyRun'],
  ['mcp_tools','MCP·角色工具调用','聊天与通话',0,'跟随获授权角色当前主/副模型路线','roleReply','modelTurn','modelRequest'],
  ['wechat','微信聊天','聊天与通话',0,'在角色资料「主模型 / 副模型」切换','aiReply','wechatPrimaryReply','wechatRoleRepair'],
+//@@ web
+ ['wechat_thought','微信 · 补写顶部心情','聊天与通话',0,'跟随本次微信回复，仅在缺少有效心声时补一次','wechatRecoverThought'],
+//@@ private
+//@@ end
  ['call','通话','聊天与通话',0,'跟角色资料「主模型 / 副模型」','callChatWithRetry'],
  ['cohab','共同生活','聊天与通话',0,'在共同生活设置「对话模型」切换','cohabRoleChat'],
  ['offline','单次约会','聊天与通话',0,'在单次约会「约会设定」的「对话模型」切换','offAI'],
@@ -517,16 +538,24 @@ const MODEL_FEATURES=[
  ['wedding','婚礼','线下与剧情',0,1,'weddingInvitationIntroLine','weddingGenerateArrivalLine','weddingGenerate','weddingGenerateChinese','weddingAfterMessage'],
  ['cozy','温馨小家·对话','线下与剧情',0,1,'cozySay'],
  ['pixel_home','像素小屋','线下与剧情',0,1,'pixelHomePlan','pixelHomeApplyDaily'],
+//@@ web
+ ['game_hub','游戏大厅','游戏','game','在游戏大厅 → 设置选择路线和主副模型','gsKick','gsReply'],
+ ['undercover','谁是卧底','游戏','game','跟游戏大厅 → 设置','ucStart','ucBotDescs','ucAIDesc','ucVotePhase'],
+ ['draw_guess','你画我猜','游戏','game','跟游戏大厅 → 设置','dgEnsureChineseSpeech','dgGenerateRoleDrawing','dgAskRoleGuess','dgSubmitGuess','dgRoleHint','dgGuideRole'],
+ ['word_guess','你描述我猜','游戏','game','跟游戏大厅 → 设置','wgRound','wgAIGuess'],
+ ['gomoku','五子棋·落子、悔棋与结算','游戏','game','跟游戏大厅 → 设置','gomokuLine','gomokuThink','gomokuUndo'],
+ ['heart_quiz','心动测验','游戏','game','跟游戏大厅 → 设置','heartQuizGenerate','heartQuizGenerateRoleLine'],
+ ['mini_drama','小剧场房间','游戏','game','跟游戏大厅 → 设置','mgrBuildDrama','mgrRoleTurn'],
+ ['dread','恐怖游戏和规则怪谈','游戏','game','跟游戏大厅 → 设置','dreadGM','taleGen','taleGM'],
+//@@ private
  ['game_hub','游戏大厅','游戏','game','在游戏大厅右上角的模型按钮切换','gsKick','gsReply'],
  ['undercover','谁是卧底','游戏','game','跟游戏大厅右上角的模型按钮','ucStart','ucBotDescs','ucAIDesc','ucVotePhase'],
  ['draw_guess','你画我猜','游戏','game','跟游戏大厅右上角的模型按钮','dgEnsureChineseSpeech','dgGenerateRoleDrawing','dgAskRoleGuess','dgSubmitGuess','dgRoleHint','dgGuideRole'],
  ['word_guess','你描述我猜','游戏','game','跟游戏大厅右上角的模型按钮','wgRound','wgAIGuess'],
-//@@ web
- ['gomoku','五子棋·落子、悔棋与结算','游戏','game','跟游戏大厅右上角的模型按钮','gomokuLine','gomokuThink','gomokuUndo'],
-//@@ end
  ['heart_quiz','心动测验','游戏','game','跟游戏大厅右上角的模型按钮','heartQuizGenerate','heartQuizGenerateRoleLine'],
  ['mini_drama','小剧场房间','游戏','game','跟游戏大厅右上角的模型按钮','mgrBuildDrama','mgrRoleTurn'],
  ['dread','恐怖游戏和规则怪谈','游戏',0,1,'dreadGM','taleGen','taleGM'],
+//@@ end
  ['phone_sim','电话·陌生号码通话','电话与短信',0,1,'phSimFirstRoleLine','phSimFirstBlockedLine','phSimBlockedReply','phSimReply'],
  ['voicemail','电话·语音留言','电话与短信',0,1,'phAddRoleVoicemail'],
  ['sms','短信','电话与短信',0,1,'phRoleSmsReply','phAutoSmsReply','phRoleAliasReply','phRoleSpoofSmsReply'],

@@ -314,7 +314,11 @@ function rawChatVoiceMessages(line,c){
   return [Object.assign({role:'assistant',type:'voice',content,trans:v.trans,showText:!!v.trans,voiceCue:v.cue,id:uid(),time:Date.now()},fx?{voicePerf:fx.perf,voiceSpatial:fx.spatial}:{})];
 }
 //@@ end
+//@@ web
+function modelUnfilteredThoughtTags(text,c){return String(text||'').replace(/[\[【]\s*应用处理\s*[|｜]\s*(?:提醒|锁定)\s*[\]】]/g,'').replace(/[\[【]\s*(?:内心|心情)\s*[|｜:：]\s*[^\]】]*[\]】]/g,tag=>{stripHiddenThoughtTags(tag,c);return '';});}
+//@@ private
 function modelUnfilteredThoughtTags(text,c){return String(text||'').replace(/[\[【]\s*应用处理\s*[|｜]\s*(?:提醒|锁定)\s*[\]】]/g,'').replace(/[\[【]\s*(?:内心|心情)\s*[|｜:：]\s*[^\]】]+[\]】]/g,tag=>{stripHiddenThoughtTags(tag,c);return '';});}
+//@@ end
 function modelUnfilteredText(value){return String(value==null?'':value);}
 //@@ web
 // SCENE_NARRATION_SPLIT_V1：只在各自场景解析文字，不把拆出来的对白重新当作指令执行。

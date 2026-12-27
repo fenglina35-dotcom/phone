@@ -1,9 +1,9 @@
-import {fnSource} from './_helpers.mjs';
+import {fnSource,read} from './_helpers.mjs';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import vm from 'node:vm';
 
-const source=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
+const source=read('app.js');
 
 function functionSource(name){
   const asyncStart=source.indexOf(`async function ${name}`);
@@ -31,16 +31,15 @@ for(const page of ['gameshub','gs','drawguess','mgroom','uc','wg']){
 }
 
 const chatApiSource=[functionSource('roleMoodScopeMessages'),functionSource('chatRequestDiagnostic'),functionSource('chatReadDiagnosticResponse'),functionSource('chatCompletionBody'),functionSource('chatAPI')].join('\n');
-assert.match(chatApiSource,/if\(!opt\.independentRoleModel&&gameModelSessionPage\(\)\)opt\.aux=gameModelUseAux\(\)/);
-assert.match(chatApiSource,/else if\(!opt\.independentRoleModel&&chatRouteSessionPage\(\)&&!opt\.allowSessionModel\)opt\.aux=false/);
+assert.match(chatApiSource,/!opt\.independentRoleModel&&chatRouteSessionPage\(\)&&!gameModelSessionPage\(\)&&!opt\.allowSessionModel/);
+assert.doesNotMatch(chatApiSource,/opt\.aux\s*=\s*gameModelUseAux\(/,'a visible game cannot retarget unrelated requests');
 assert.match(functionSource('chatRouteQuickOpen'),/新路线从下一次回复开始生效/);
 assert.match(functionSource('chatRouteQuickButton'),/data-chat-route-quick="1"/);
 assert.match(functionSource('chatRouteQuickButton'),/\$\{i\+1\}/);
 
 const gameHub=functionSource('renderGameHub');
-assert.match(gameHub,/gamehub-model/);
-assert.match(gameHub,/gameModelToggle\(\)/);
-assert.match(gameHub,/副模型/);
+assert.match(gameHub,/gamehub-settings[\s\S]*gameHubSettings\(\)/);
+assert.doesNotMatch(gameHub,/gamehub-model|gameModelToggle\(\)/,'the selector lives inside the settings sheet');
 
 const mount=functionSource('chatRouteMount');
 assert.match(mount,/\.nav \.r/);
@@ -59,7 +58,7 @@ assert(renderedPage.indexOf('chatRouteMount(c);')>renderedPage.indexOf('app.inne
 const calls=[];
 const context=vm.createContext({
   S:{settings:{chat:{base:'https://primary.example/v1',key:'primary-key',model:'primary-model',temp:.7,maxTokens:700},aux:{base:'https://aux.example/v1',key:'aux-key',model:'aux-model'},gameUseAux:false}},
-  cur:()=>({p:'off'}),
+  cur:()=>({p:'off'}),CHAT_ROUTE_NAMES:['路线一','路线二','路线三','路线四'],
   aiCoreOn:()=>false,
   chatRequestRoute:()=>null,
   chatMainCopy:x=>({...x}),
@@ -71,7 +70,9 @@ const context=vm.createContext({
 });
 vm.runInContext(sessionPages,context);
 vm.runInContext(gamePages,context);
-vm.runInContext(functionSource('gameModelUseAux'),context);
+for(const name of ['chatAuxCopy','chatRouteCopy','chatRoutesInit','roleChatRouteOwnIndex','roleChatRouteIndex','gameFollowWechat','gameRouteIndex','gameModelUseAux','gameModelOptions']){
+  vm.runInContext(fnSource(source,name),context);
+}
 vm.runInContext(functionSource('chatModelIsTtsOnly'),context);
 vm.runInContext(functionSource('chatModelTypeError'),context);
 vm.runInContext(functionSource('chatModelAssertText'),context);
@@ -81,12 +82,13 @@ assert.equal(calls[0].url,'https://primary.example/v1/chat/completions');
 assert.equal(calls[0].body.model,'primary-model','an in-session reply must use the currently selected primary route');
 
 context.cur=()=>({p:'gs'});
-await context.chatAPI([],{aux:true});
+assert.equal(context.gameFollowWechat(),false,'an existing manual model choice stays independent');
+await context.chatAPI([],context.gameModelOptions({model:'aux'}));
 assert.equal(calls[1].url,'https://primary.example/v1/chat/completions');
 assert.equal(calls[1].body.model,'primary-model','games must use the main model when the hall selects main');
 
 context.S.settings.gameUseAux=true;
-await context.chatAPI([],{aux:false});
+await context.chatAPI([],context.gameModelOptions({model:'main'}));
 assert.equal(calls[2].url,'https://aux.example/v1/chat/completions');
 assert.equal(calls[2].body.model,'aux-model','games must use the auxiliary model when the hall selects auxiliary');
 
@@ -127,3 +129,65 @@ fixed.aux.model='';
 await context.chatAPI([],{routeIndex:1,aux:true,independentRoleModel:true});
 assert.equal(calls.at(-1).body.model,'fixed');
 assert.equal(calls.at(-1).body.reasoning_effort,'low');
+
+test('网页游戏设置独立选路，角色切换和后台微信彼此隔离',async()=>{
+ const js=source,calls=[],routes=[0,1,2,3].map(i=>({base:'https://route'+i+'.invalid',key:'key',model:'main'+i,aux:{model:'aux'+i}}));
+ const settings={chat:routes[3],aux:routes[3].aux,chatRoutes:routes,chatRouteActive:3,gameUseAux:false,gameFollowWechat:false,gameRouteIndex:0};
+ const c={id:'r',model:'aux',chatRouteIndex:2};
+ let markup='';
+ const ctx=vm.createContext({S:{settings},cur:()=>({p:'gs'}),CHAT_ROUTE_NAMES:['路线一','路线二','路线三','路线四'],getC:()=>c,
+  gameHubModal:h=>markup=h,gameSettingsPreview(){},esc:String,gameContextRounds:()=>9,aiCoreOn:()=>false,fetchT:async(url,o)=>{calls.push([url,JSON.parse(o.body).model]);return {ok:true,json:async()=>({choices:[{message:{content:'ok'}}]})}},
+  chatResultText:async()=> 'ok',roleInterceptDiagnosticTurnCandidate(){},apiCaughtCN:String,apiErrorCN:String});
+ for(const n of ['chatMainCopy','chatAuxCopy','chatRouteCopy','chatRoutesInit','roleChatRouteOwnIndex','roleChatRouteIndex','chatRequestRoute','chatRouteSessionPage','gameModelSessionPage','gameModelUseAux','chatModelIsTtsOnly','chatModelTypeError','chatModelAssertText','roleMoodScopeMessages','chatRequestDiagnostic','chatReadDiagnosticResponse','chatCompletionBody','chatAPI','gameHubSettings','gameFollowWechat','gameRouteIndex','gameModelOptions','gameModelFields']){
+  if(js.includes('function '+n+'('))vm.runInContext(fnSource(js,n),ctx);
+ }
+ ctx.gameHubSettings();
+ for(const id of ['game_hist','game_follow','game_route','game_model'])assert.ok(markup.includes('id="'+id+'"'),id);
+ assert.match(markup,/跟随微信/);assert.match(markup,/路线四/);assert.match(markup,/副模型/);
+ const request=async(owner)=>{
+   const options=ctx.gameModelOptions(owner,{max:40});
+   assert.equal(options.independentRoleModel,true);assert.equal(options.max,40);assert.equal(options.diagnosticChannel,'game');
+   await ctx.chatAPI([],options);return calls.at(-1)[1];
+ };
+ assert.equal(await request(c),'main0');
+ settings.gameUseAux=true;
+ assert.equal(await request(c),'aux0');
+ settings.gameFollowWechat=true;
+ assert.equal(await request(c),'aux2');
+ c.chatRouteIndex=1;c.model='main';assert.equal(await request(c),'main1');
+ assert.equal(await request(null),'main3');
+ settings.gameFollowWechat=false;ctx.cur=()=>({p:'chat'});
+ assert.equal(await request(c),'aux0');
+ settings.chatRoutes[0].aux.model='';assert.equal(await request(c),'main0');
+ ctx.cur=()=>({p:'gameshub'});await ctx.chatAPI([],{routeIndex:2,aux:false,diagnosticFeatureKey:'wechat'});
+ assert.equal(calls.at(-1)[1],'main2');
+ assert.deepEqual(calls.map(x=>x[0]),[0,0,2,1,3,0,0,2].map(i=>'https://route'+i+'.invalid/chat/completions'));
+ assert.equal(settings.chatRouteActive,3);assert.equal(c.chatRouteIndex,1);assert.equal(c.model,'main');
+ delete settings.gameFollowWechat;delete settings.gameUseAux;delete settings.gameRouteIndex;
+ assert.equal(ctx.gameFollowWechat(),true,'new saves follow the role in WeChat');
+ const second={id:'r2',model:'aux',chatRouteIndex:0};
+ assert.equal(await request(second),'main0','missing auxiliary uses its own route main model');
+ second.chatRouteIndex=2;assert.equal(await request(second),'aux2');
+ assert.equal(await request(c),'main1','each participant keeps a distinct route and slot');
+
+ // Two participants in the same room must not inherit the first player's route or the foreground page.
+ const players=[c,second].map(role=>({id:'p_'+role.id,name:role.id,alive:true,word:'杯子'}));
+ Object.assign(ctx,{_uc:{cid:c.id,players,turn:0},getC:id=>[c,second].find(role=>role.id===id),
+   buildSystem:role=>role.id,cleanReply:String,render(){},ucStep(){}});
+ for(const name of ['ucAlive','ucAIDesc','ucVotePhase'])vm.runInContext(fnSource(js,name),ctx);
+ const start=calls.length;
+ await ctx.ucAIDesc(players[0]);await ctx.ucAIDesc(players[1]);await ctx.ucVotePhase();
+ assert.deepEqual(calls.slice(start).map(row=>row[1]),['main1','aux2','main1','aux2']);
+ settings.gameFollowWechat=false;settings.gameRouteIndex=0;settings.gameUseAux=false;
+ await ctx.ucVotePhase();
+ assert.deepEqual(calls.slice(start+4).map(row=>row[1]),['main0','main0']);
+
+ for(const page of ['gameshub','gs','mgroom','uc','wg','dread','tale','drawguess','heartquiz','gomoku','beadstudio']){
+   ctx.cur=()=>({p:page});settings.gameFollowWechat=false;settings.gameUseAux=false;
+   await ctx.chatAPI([],{routeIndex:1,aux:true,diagnosticFeatureKey:'wechat'});
+   assert.equal(calls.at(-1)[1],'aux1',page+' must not force a WeChat auxiliary reply onto the primary model');
+   settings.gameUseAux=true;
+   await ctx.chatAPI([],{routeIndex:2,aux:false,diagnosticFeatureKey:'wechat'});
+   assert.equal(calls.at(-1)[1],'main2',page+' must not hijack a WeChat primary reply');
+ }
+});

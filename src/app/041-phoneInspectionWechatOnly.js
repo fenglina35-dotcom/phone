@@ -202,9 +202,17 @@ function setNaturalInnerThought(c,value){if(!c||!wechatNaturalOn()||(typeof S!==
 //@@ private
 function setNaturalInnerThought(c,value){if(!c||!wechatNaturalOn())return false;rememberValidInnerThought(c);const text=naturalInnerThoughtText(typeof roleThoughtRecencyText==='function'?roleThoughtRecencyText(c,value,Date.now()):value);if(!text)return false;c.innerThought=text;c.innerThoughtAt=Date.now();c.innerThoughtMissingAt=0;rememberValidInnerThought(c);return true;}
 //@@ end
+//@@ web
+function normalizeHiddenThoughtFormats(value){return String(value||'').replace(/[［]([ \t]*(?:内心|心情(?!值))[^\n［］]*)］/g,'[$1]').replace(/(^|\n)[ \t]*[\[【][ \t]*(内心|心情(?!值))[ \t]*[\]】][ \t]*([^\n\]】]{1,160}?)[\]】]?[ \t]*(?=\r?\n|$)/g,(m,lead,kind,text)=>lead+'['+kind+'|'+String(text||'').trim()+']').replace(/[\[【]\s*(内心(?:想法)?|心情(?=\s*[|｜:：]))\s*(?:[|｜:：]\s*)?([^\[\]【】]{0,160})[\]】]/g,(m,kind,text)=>'['+(kind==='心情'?'心情':'内心')+'|'+String(text||'').replace(/\s+/g,' ').trim()+']');}
+//@@ private
 function normalizeHiddenThoughtFormats(value){return String(value||'').replace(/(^|\n)\s*[\[【]\s*(内心|心情(?!值))\s*[\]】]\s*([^\n\]】]{1,160}?)[\]】]?\s*(?=\n|$)/g,(m,lead,kind,text)=>lead+'['+kind+'|'+String(text||'').trim()+']').replace(/[\[【]\s*内心\s*(?:[|｜:：]\s*)?([^\[\]【】]{1,160})[\]】]/g,(m,text)=>'[内心|'+String(text||'').replace(/\s+/g,' ').trim()+']');}
+//@@ end
 function hiddenThoughtTagPresent(line){return /[\[【]\s*(?:内心|心情(?!值))\s*(?:[|｜:：]\s*)?[^\]】]*[\]】]/.test(normalizeHiddenThoughtFormats(line));}
+//@@ web
+function stripHiddenThoughtTags(line,c){return normalizeHiddenThoughtFormats(line).replace(/[\[【]\s*应用处理\s*[|｜]\s*(?:提醒|锁定)\s*[\]】]/g,'').replace(/[\[【]\s*(内心|心情(?!值))\s*(?:[|｜:：]\s*)?([^\]】]*)\s*[\]】]/g,(m,kind,value)=>{value=String(value||'').trim();if(c&&(kind==='内心'||wechatNaturalOn()))setNaturalInnerThought(c,value);else if(c&&kind==='心情'&&value){const mood=honestMoodText(c,value);c.mood=typeof moodInnerMonologue==='function'?moodInnerMonologue(c,mood):mood;}return '';}).replace(/[ \t]{2,}/g,' ').trim();}
+//@@ private
 function stripHiddenThoughtTags(line,c){return normalizeHiddenThoughtFormats(line).replace(/[\[【]\s*应用处理\s*[|｜]\s*(?:提醒|锁定)\s*[\]】]/g,'').replace(/[\[【]\s*(内心|心情(?!值))\s*(?:[|｜:：]\s*)?([^\]】]*)\s*[\]】]/g,(m,kind,value)=>{value=String(value||'').trim();if(c&&kind==='内心')setNaturalInnerThought(c,value);else if(c&&kind==='心情'&&!wechatNaturalOn()&&value){const mood=honestMoodText(c,value);c.mood=typeof moodInnerMonologue==='function'?moodInnerMonologue(c,mood):mood;}return '';}).replace(/[ \t]{2,}/g,' ').trim();}
+//@@ end
 const LEAKRE=new RegExp('^\\[('+TAGWORDS+')(\\||\\]|$)');
 const CONTROL_TAG_RE=new RegExp('[\\[【]\\s*(?:'+TAGWORDS+')(?:\\s*[\\|｜:：][^\\]】]*)?\\s*[\\]】]','g');
 function stripCallControlTags(line,c,id,keepActions){let t=normTag(line);
@@ -351,8 +359,13 @@ function wechatHasDirectVisibleLine(text){return splitBubbles(roleVisibleEnvelop
 function roleStripReasoningBlocks(value){return wechatStripReasoningEnvelope(value);}
 function wechatStripReasoningEnvelope(value){let text=String(value==null?'':value).trim();const T='(?:think(?:ing)?|analysis|reasoning)';text=text.replace(new RegExp('<('+T+')\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>','gi'),'');const close=new RegExp('<\\/'+T+'\\s*>','gi');let last=-1,m;while((m=close.exec(text)))last=m.index+m[0].length;const open=text.search(new RegExp('<'+T+'\\b[^>]*>','i'));if(last>=0&&(open<0||open>last))text=text.slice(last);const open2=text.search(new RegExp('<'+T+'\\b[^>]*>','i'));if(open2>=0)text=text.slice(0,open2);return text.replace(close,'').trim();}
 function wechatReasoningLeak(value){const raw=String(value==null?'':value).trim(),visible=roleVisibleEnvelopeText(raw).trim(),text=visible||raw;if(!text)return false;if(/<\/?(?:think(?:ing)?|analysis|reasoning)\b|[<＜]\s*(?:指令解析|思考过程|推理过程|分析过程)\s*[>＞]|\b(?:I need to carefully analyze|The user's last message|But the instruction says|The key instruction|looking at the chat log|I must stay quiet|system prompt|developer message|chain[ -]of[ -]thought|assistant analysis)\b|(?:本次对话边界|\[对话边界\]|正式随机主动联系必须保持安静|用户(?:最后|最近)一条(?:微信|共同生活|电话)?消息(?:仍在等待正常回复|尚未得到角色回复)|只供内部思考，?绝不能照抄|不要解释(?:本次|上述)?规则)/i.test(text))return true;let score=0;if(/(?:^|\n)\s*(?:用户输入|当前输入|用户当前输入)\s*[:：]/m.test(text))score++;if(/(?:^|\n)\s*(?:结合上下文|上下文分析|对话分析)\s*[:：]?/m.test(text))score++;if(/(?:^|\n)\s*(?:分析|推理|思考|指令解析|任务分析|回复策略)\s*[:：]/m.test(text))score++;if(/(?:系统提示|开发者消息|提示词|指令要求|模型应当|作为(?:AI|助手|角色模型))/i.test(text))score++;const englishSignals=text.match(/(?:^|\n)\s*(?:so the context is|let me think about|actually,? looking at the context|this is funny because|wait,? but i already said|(?:the user|[A-Z][\w-]*) is saying that)\b/gim)||[];if(englishSignals.length>=2)return true;if(englishSignals.length)score++;if(/\b(?:asking me to|I should react in character|I need to respond|should I (?:be|say|reply)|the situation is ironic|the lock seems to have taken effect)\b/i.test(text))score++;return score>=2;}
+//@@ web
+function wechatInnerThoughtValue(value){const text=normalizeHiddenThoughtFormats(roleVisibleEnvelopeText(value));let found='';for(const m of text.matchAll(/[\[【]\s*(?:内心|心情)\s*[|｜:：]\s*([^\]】]*)[\]】]/g)){const v=naturalInnerThoughtText(m[1]);if(v)found=v;}return found;}
+function wechatInnerThoughtOnlyValue(value){const text=String(value||'').trim(),m=text.match(/^[\[【]\s*(?:内心|心情)\s*[|｜:：]\s*([^\n\r\[\]【】［］]{1,160})[\]】]\s*$/);if(!m||wechatReasoningLeak(text))return'';return naturalInnerThoughtText(m[1]);}
+//@@ private
 function wechatInnerThoughtValue(value){const text=normalizeHiddenThoughtFormats(roleVisibleEnvelopeText(value));let found='';for(const m of text.matchAll(/[\[【]\s*内心\s*[|｜:：]\s*([^\]】]*)[\]】]/g)){const v=naturalInnerThoughtText(m[1]);if(v)found=v;}return found;}
 function wechatInnerThoughtOnlyValue(value){const text=normalizeHiddenThoughtFormats(roleVisibleEnvelopeText(value)).trim(),m=text.match(/^[\[【]\s*内心\s*[|｜:：]\s*([^\]】]{1,160})[\]】]\s*$/);if(!m||wechatReasoningLeak(text))return'';return String(m[1]||'').replace(/\s+/g,' ').trim().slice(0,120);}
+//@@ end
 function cleanWechatVisibleLine(line,cch){
   let t=stripHiddenThoughtTags(cleanRolePunct(line),cch).replace(/[\[【]\s*(?:我的日程|分享我的日程|邀请你参加日程|为你安排日程|回应日程邀请)\s*[|｜][^\]】]*[\]】]/g,'').trim();
 //@@ private
@@ -410,6 +423,31 @@ function lineToMsg(line,cch){
   }
   return {role:'assistant',type:'image',src:'',textCard:true,desc:desc||'一张没有补充描述的照片',visionState:'success',id:uid(),_coupleAlbumSaved:false};}
 
+//@@ web
+// WECHAT_THOUGHT_RECOVERY_V1 仅补本轮缺失的展示文字，不让第二次请求参与聊天、工具执行或主副模型重试。
+async function wechatRecoverThought(c,account,token,previousIds,input,md){
+  const id=c.id,owner=S,epoch=token==null?replyEpoch(id,account):token,missing=c.innerThoughtMissingAt;
+  const rows=msgsForAccount(id,account),tail=rows[rows.length-1];
+  const live=()=>S===owner&&actId()===account&&getC(id)===c&&!c.deleted&&!c.blocked&&!replyStale(id,epoch,account)
+    &&S.settings.showMoodTag!==false&&missing&&c.innerThoughtMissingAt===missing
+    &&msgsForAccount(id,account).slice(-1)[0]===tail&&!tail.recalled;
+  if(!tail||!live()||tail.role!=='assistant'||previousIds.has(tail.id))return;
+  const text=[];
+  for(let i=rows.length-1;i>=0;i--){
+    const m=rows[i];if(!m||previousIds.has(m.id)||m.role==='user')break;
+    if(m.role==='assistant'&&!m.recalled&&(m.type==='text'||m.type==='voice')&&m.content)text.unshift(m.content);
+  }
+  if(!text.length)return;
+  const messages=[{role:'system',content:String(c.persona||c.name||'')+'\n只写一句符合人设的此刻心声，格式为[内心|简短想法]。不重复对白，不写动作或指令。'},
+    {role:'user',content:(input?'对方：'+String(input).slice(-400)+'\n':'')+'你刚回复：'+text.join('\n').slice(-600)}];
+  const raw=await chatAPI(messages,{allowWechatThought:true,independentRoleModel:true,routeIndex:md.routeIndex,aux:!!md.aux,
+    diagnosticFeatureKey:'wechat_thought',diagnosticChannel:'wechat_thought',diagnosticRoleId:id,complete:false});
+  if(!live())return;
+  const value=wechatInnerThoughtOnlyValue(raw);
+  if(value&&setNaturalInnerThought(c,value)){save();refreshChatMood(id);}
+}
+//@@ private
+//@@ end
 function wechatAuxConfigured(routeIndex){const route=chatRequestRoute(routeIndex),a=route?route.aux:S.settings&&S.settings.aux;return !!(a&&a.model);}
 function wechatRouteAttemptMeta(md,aux){md=md||{};const route=chatRequestRoute(md.routeIndex),slot=aux?'副模型':'主模型',cfg=aux?(route&&route.aux||S.settings&&S.settings.aux||{}):(route||S.settings&&S.settings.chat||{}),index=Math.max(0,parseInt(md.routeIndex,10)||0),names=typeof CHAT_ROUTE_NAMES!=='undefined'?CHAT_ROUTE_NAMES:[];return{routeIndex:index,routeName:names[index]||('路线'+(index+1)),slot,model:String(md.model||cfg.model||'未填写')};}
 function wechatRequestStats(messages){let chars=0;try{chars=JSON.stringify(messages||[]).length;}catch(_){chars=String(messages||'').length;}return{messageCount:Array.isArray(messages)?messages.length:0,requestChars:Math.max(0,chars||0)};}
@@ -671,7 +709,11 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     const diceCompare=!!(_lu&&_lu.type==='dice');// 她刚掷过 → 这轮他只能比大小、不能再掷
     if(!_rawOutput){
     if(moodProbeText(_lu&&msgToText(_lu))&&badMoodInContent(c,content)&&badMoodDodge(content)){
+//@@ web
+      const fix=await chatAPI([{role:'system',content:_sys},...hist,{role:'assistant',content:content},{role:'user',content:'[系统纠正：你现在的心情/心情条已经是不开心、闷、冷淡或吃醋，'+S.me.name+'正在认真追问你。可以嘴硬，可以不一次说完，但不要只说“没事/没有/没有不开心”。请重写这一轮。'+(_md.wechatThoughtOff?'':'首行写[内心|简短想法]。')+'用你的性格慢慢露出一点真实原因、在意点，或明确说“我现在不想说/怕说了你难受/不是你的错但我有点闷”。1到4条短微信，别一大段。]'},_pin],_md);
+//@@ private
       const fix=await chatAPI([{role:'system',content:_sys},...hist,{role:'assistant',content:content},{role:'user',content:'[系统纠正：你现在的心情/心情条已经是不开心、闷、冷淡或吃醋，'+S.me.name+'正在认真追问你。可以嘴硬，可以不一次说完，但不要只说“没事/没有/没有不开心”。请重写这一轮：保留一行[心情|...]，用你的性格慢慢露出一点真实原因、在意点，或明确说“我现在不想说/怕说了你难受/不是你的错但我有点闷”。1到4条短微信，别一大段。]'},_pin],_md);
+//@@ end
       if(fix&&!isRefusal(fix))content=cleanRolePunct(fix.split(/\n/).filter(l=>!isOOCLine(l)).join('\n'));
     }
     if(_hlPlan){const _hv=hlValidate(content,_hlPlan,c,_userText);let _rewritten=false,_candidate=content,_check=_hv,_best=content,_bestN=(_hv.fails||[]).length;const _pl=_hlPlan.powerPlan,_kp=_hlPlan.knowledgePlan,_strong=(_pl&&Math.max(...Object.values(_pl.levels||{}).map(Number))>=81)||(_kp&&(_kp.level==='advanced'||_kp.level==='expert')),_tries=_strong?2:1;for(let _rw=0;_rw<_tries&&!_check.ok;_rw++){const fix=await chatAPI([{role:'system',content:_sys},...hist,{role:'assistant',content:_candidate},{role:'user',content:hlRewriteNote(_check,_hlPlan)},_pin],_md);if(!fix||isRefusal(fix))break;const cleaned=cleanRolePunct(fix.split(/\n/).filter(l=>!isOOCLine(l)).join('\n')),next=hlValidate(cleaned,_hlPlan,c,_userText);if((next.fails||[]).length<_bestN){_best=cleaned;_bestN=next.fails.length;}_candidate=cleaned;_check=next;if(next.ok){content=cleaned;_rewritten=true;break;}}if(!_rewritten&&_best!==content)content=_best;hlMetricRecord(c,_hv,_rewritten);}
@@ -695,7 +737,13 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     if(!_rawOutput&&replyAccount==='main'&&rolePhoneUsageConflict(c,content)){let fix='';try{fix=await chatAPI([{role:'system',content:_stableSys},...hist,{role:'assistant',content},{role:'user',content:'[轻量事实纠正：你刚才把聊天记录里的旧使用时长当成了当前值。请只依据系统里“最近亲自读取的真实 iPhone 当日使用事实”重写这一轮；保持你本人的语气、情绪和原本要表达的重点，不要提系统、规则、纠正、快照或数据来源，也不要机械汇报无关项目。]'},_pin],_repairMd);}catch(_){}if(replyAccountChanged(id,note,replyToken,replyAccount,typingEl))return;if(fix){fix=roleVisibleEnvelopeText(fix);fix=cleanRolePunct(String(fix||'').split(/\n/).filter(l=>!isOOCLine(l)).join('\n'));}content=fix&&!rolePhoneUsageConflict(c,fix)?fix:rolePhoneUsageStripConflicts(c,content);}
     content=await finalizeVoiceReply(content,_voiceRequired?_userText:'',c,(prompt,original)=>chatAPI([{role:'system',content:_sys},...hist,{role:'assistant',content:original},{role:'user',content:prompt},_pin],Object.assign({},_repairMd,{roleVoiceFormatRepair:false})),{c,channel:'online',account:replyAccount});if(replyAccountChanged(id,note,replyToken,replyAccount,typingEl))return;
 //@@ end
+//@@ web
+    const _lifeNoteDraft=lifeNoteReplyDraft(content,c,_userText,'wechat');content=lifeNoteStripModelTags(content);content=normalizeHiddenThoughtFormats(content);
+    const _missingThought=_naturalOn&&!_md.wechatThoughtOff&&S.settings.showMoodTag!==false&&String(content||'').trim()&&!wechatInnerThoughtValue(content);
+    if(_missingThought){c.innerThoughtMissingAt=Date.now();save();refreshChatMood(id);}
+//@@ private
     const _lifeNoteDraft=lifeNoteReplyDraft(content,c,_userText,'wechat');content=lifeNoteStripModelTags(content);if(!_rawOutput)content=normalizeHiddenThoughtFormats(content);if(_naturalOn&&S.settings.showMoodTag!==false&&String(content||'').trim()&&!wechatInnerThoughtValue(content)){c.innerThoughtMissingAt=Date.now();save();refreshChatMood(id);}
+//@@ end
 //@@ web
     if(/[\[【]\s*拍一拍\s*[\]】]/.test(String(content||'')))_replyAuditPartial=true;content=String(content||'').replace(/[\[【]\s*拍一拍\s*[\]】]/g,'');dialogueEmotionOnReply(c,content,_userText);
     if(_wxLoginCompletion){const before=content;content=wxLoginCompletionVisibleContent(content);if(roleInterceptDiagnosticComparable(before,false)!==roleInterceptDiagnosticComparable(content,false))_replyAuditPartial=true;}else content=routePhoneInspectionTags(content,c,_userText);
@@ -854,7 +902,11 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
 //@@ end
     let _roleSongSent=false;
     for(let i=0;i<lines.length;i++){
+//@@ web
+      let line=_rawOutput?(typeof rawPhotoLine==='function'?rawPhotoLine(lines[i]):lines[i]):cleanRolePunct(normalizeImageLine(normTag(lines[i]))),hiddenThoughtTags=[...String(line||'').matchAll(/[\[【]\s*(内心|心情(?!值))\s*(?:[|｜:：]\s*)?([^\]】]*)\s*[\]】]/g)],hadHiddenThought=hiddenThoughtTags.length>0,hiddenThoughtFailed=hiddenThoughtTags.some(match=>(!_naturalOn&&match[1]!=='心情')||!String(match[2]||'').trim());line=_rawOutput?modelUnfilteredThoughtTags(line,c):stripHiddenThoughtTags(line,c);if(hadHiddenThought){save();if(hiddenThoughtFailed)_replyAuditPartial=true;else _replyAuditHandled=true;}if(!line)continue;if(_rawOutput){const _tagOnly=String(line).trim();if(!_tagOnly)continue;/* 原文模式也要执行控制指令：只把整行就是一个方括号标签的行去空格并规整，普通文字保持原样。 */if(/^\[[^\[\]\r\n]*\]$/.test(_tagOnly))line=normTag(_tagOnly);}
+//@@ private
       let line=_rawOutput?(typeof rawPhotoLine==='function'?rawPhotoLine(lines[i]):lines[i]):cleanRolePunct(normalizeImageLine(normTag(lines[i]))),hiddenThoughtTags=[...String(line||'').matchAll(/[\[【]\s*(内心|心情(?!值))\s*(?:[|｜:：]\s*)?([^\]】]*)\s*[\]】]/g)],hadHiddenThought=hiddenThoughtTags.length>0,hiddenThoughtFailed=hiddenThoughtTags.some(match=>match[1]!==(_naturalOn?'内心':'心情')||!String(match[2]||'').trim());line=_rawOutput?modelUnfilteredThoughtTags(line,c):stripHiddenThoughtTags(line,c);if(hadHiddenThought){save();if(hiddenThoughtFailed)_replyAuditPartial=true;else _replyAuditHandled=true;}if(!line)continue;if(_rawOutput){const _tagOnly=String(line).trim();if(!_tagOnly)continue;/* 原文模式也要执行控制指令：只把整行就是一个方括号标签的行去空格并规整，普通文字保持原样。 */if(/^\[[^\[\]\r\n]*\]$/.test(_tagOnly))line=normTag(_tagOnly);}
+//@@ end
       if(!_rawOutput&&_initiativeNoImage&&/^[\[【]\s*(?:图片|照片|自拍)(?:\s*[|｜:：]|\s*[\]】])/.test(line)){photoTail=3;_replyAuditPartial=true;continue;}
       if(!_rawOutput&&_initiativeNoLocation&&/^[\[【]\s*位置(?:\s*[|｜:：]|\s*[\]】])/.test(line)){_replyAuditPartial=true;continue;}
       if(!_rawOutput&&photoTail>0&&isPhotoPromptFragment(line)){photoTail--;_replyAuditPartial=true;continue;}
@@ -1047,6 +1099,15 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
 //@@ end
     if(_wxLoginCompletion)got=replyVisibleAssistantCount(id,replyAccount)>_wxLoginVisibleBefore;
     if(got)offWechatHandoffConsume(c);if(got)gameWechatHandoffConsume(c);delivered=got;
+//@@ web
+    if(_naturalOn&&actId()===replyAccount&&getC(id)===c){
+      refreshChatMood(id);
+      if(delivered&&_missingThought&&!_md.kMain&&!_wxLoginCompletion){
+        wechatRecoverThought(c,replyAccount,replyToken,_appControlMessageIds,note?'':_userText,_routeState.fallback?_repairMd:_md).catch(()=>{});
+      }
+    }
+//@@ private
+//@@ end
     // CALL_EVENT_CONSUME_ONCE_V1: visible delivery consumes the precise event before a later save/sync interruption can replay it.
     if(delivered)featureEventQueueAck(id,replyAccount,note,true);
 //@@ web

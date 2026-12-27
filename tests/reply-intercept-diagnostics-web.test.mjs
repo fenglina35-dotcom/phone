@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import {fnSource} from './_helpers.mjs';
 
 const source=fs.readFileSync(path.join(process.cwd(),'app.js'),'utf8');
 const start=source.indexOf("const ROLE_INTERCEPT_DIAG_SESSION_KEY=");
@@ -301,7 +302,7 @@ async function runOnlineConsumer(raw,opt={}){
     parseMomentCommandLine:()=>null,
     postRoleMoment:()=>false,
     isRefusal:()=>false,
-    setNaturalInnerThought:()=>false,
+    wechatNaturalOn:()=>!!opt.naturalOn,
     moodInnerMonologue:v=>v,
     honestMoodText:(_c,v)=>v,
     adjMood:()=>opt.moodResult===true,
@@ -369,6 +370,7 @@ async function runOnlineConsumer(raw,opt={}){
     diceCompare:false
   };
   vm.createContext(ctx);
+  for(const name of ['naturalInnerThoughtText','rememberValidInnerThought','setNaturalInnerThought','normalizeHiddenThoughtFormats','stripHiddenThoughtTags'])vm.runInContext(fnSource(source,name),ctx);
   vm.runInContext(source.slice(source.indexOf('function normalizeStickerTags('),source.indexOf('\nfunction splitChatBubbles(')),ctx);
   vm.runInContext(`
     ${source.slice(source.indexOf('const _replyHandoffClaims='),source.indexOf('const _roleBackgroundPending='))}
@@ -390,9 +392,11 @@ async function runOnlineConsumer(raw,opt={}){
   const legacyWrong=await runOnlineConsumer('[内心|不能显示的旧模式内心]');
   assert.equal(legacyWrong.result.partial,true,'legacy mode must retain a swallowed natural-mode inner-thought tag for inspection');
   assert.equal(legacyWrong.result.got,false);
-  const naturalWrong=await runOnlineConsumer('[心情|不能显示的旧模式心情]',{naturalOn:true});
-  assert.equal(naturalWrong.result.partial,true,'natural mode must retain a swallowed legacy mood tag for inspection');
-  assert.equal(naturalWrong.result.got,false);
+  const naturalMood=await runOnlineConsumer('[心情|终于等到了]',{naturalOn:true});
+  assert.equal(naturalMood.role.innerThought,'终于等到了','the legacy tag now actually updates the heart message');
+  assert.equal(naturalMood.result.partial,false);
+  assert.equal(naturalMood.result.handled,true);
+  assert.equal(naturalMood.result.got,true);
   const emptyNaturalThought=await runOnlineConsumer('[内心|]',{naturalOn:true});
   assert.equal(emptyNaturalThought.result.partial,true,'an empty mode-correct inner-thought tag did not execute and must remain inspectable');
   assert.equal(emptyNaturalThought.result.handled,false);

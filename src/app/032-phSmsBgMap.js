@@ -301,9 +301,17 @@ function wgCurrentRows(){if(!_wg)return[];const rows=[];if(_wg.desc)rows.push({w
 function wgArchiveRound(){if(!_wg||!_wg.word)return;const rows=wgCurrentRows();if(!rows.length)return;_wg.history=(_wg.history||[]).concat(rows).slice(-160);}
 function startWG(cid){_wg={cid,round:1,score:{me:0,ta:0},phase:'idle',word:'',desc:'',myDesc:'',guesses:[],history:[],t:0,showWord:false};go('wg');wgRound('ai');}
 async function wgRound(who){if(!_wg)return;wgArchiveRound();const c=getC(_wg.cid);_wg.phase='loading';_wg.who=who;_wg.guesses=[];_wg.word='';_wg.desc='';_wg.myDesc='';wgRender();
+//@@ web
+  try{if(who==='ai'){const r=await chatAPI([{role:'system',content:'你在玩"你描述我猜词"。请你选一个常见、好描述的中文词语(2到4个字)，然后用一两句话描述它但绝对不能出现这个词或它包含的任何一个字。严格用格式：词语:::字数:::描述。只输出这一行。'},{role:'user',content:'出一个词来描述'}],gameModelOptions(c,{max:200}));
+//@@ private
   try{if(who==='ai'){const r=await chatAPI([{role:'system',content:'你在玩"你描述我猜词"。请你选一个常见、好描述的中文词语(2到4个字)，然后用一两句话描述它但绝对不能出现这个词或它包含的任何一个字。严格用格式：词语:::字数:::描述。只输出这一行。'},{role:'user',content:'出一个词来描述'}],{max:200});
+//@@ end
     const p=(r||'').split(/:::|：：：/).map(x=>x.trim());_wg.word=p[0]||'苹果';_wg.len=_wg.word.length;_wg.desc=p[2]||p[1]||'一种东西';
+//@@ web
+  }else{const r=await chatAPI([{role:'system',content:'给我一个适合"描述猜词"游戏的常见中文词语(2到4个字)，只输出这个词，别的不要。'},{role:'user',content:'出一个词'}],gameModelOptions(c,{max:30}));_wg.word=(r||'').replace(/[^一-龥A-Za-z]/g,'').slice(0,4)||'西瓜';_wg.len=_wg.word.length;}
+//@@ private
   }else{const r=await chatAPI([{role:'system',content:'给我一个适合"描述猜词"游戏的常见中文词语(2到4个字)，只输出这个词，别的不要。'},{role:'user',content:'出一个词'}],{max:30});_wg.word=(r||'').replace(/[^一-龥A-Za-z]/g,'').slice(0,4)||'西瓜';_wg.len=_wg.word.length;}
+//@@ end
   if(!_wg||cur().p!=='wg')return;
   _wg.phase=who==='ai'?'meGuess':'meDesc';_wg.showWord=false;wgStartTimer(40);wgRender();
   }catch(e){if(_wg)_wg.phase='error';wgRender();}}
@@ -328,7 +336,11 @@ function wgRender(){if(cur().p==='wg')render();}
 function wgInput(){if(!_wg)return;const ta=$('#wg_in');const v=ta.value.trim();if(!v)return;ta.value='';
   if(_wg.phase==='meGuess'){if(v===_wg.word||v.includes(_wg.word)){clearInterval(_wg._tm);_wg.score.me++;toast('猜对了！'+_wg.word);_wg.round++;wgRound('me');}else{_wg.guesses.push({id:uid(),who:'me',text:v});wgRender();}}
   else if(_wg.phase==='meDesc'){wgAIGuess(v);}}
+//@@ web
+async function wgAIGuess(myDesc){if(!_wg)return;_wg.myDesc=myDesc;wgRender();try{const r=await chatAPI([{role:'system',content:'我们在玩猜词，对方描述一个'+_wg.len+'个字的词，你来猜，只回答你猜的那一个词，别的不要。'},{role:'user',content:'描述：'+myDesc}],gameModelOptions(getC(_wg.cid),{max:30}));const g=(r||'').replace(/[^一-龥A-Za-z]/g,'').slice(0,6);_wg.guesses.push({id:uid(),who:'ta',text:g});wgRender();}catch(e){}}
+//@@ private
 async function wgAIGuess(myDesc){if(!_wg)return;_wg.myDesc=myDesc;wgRender();try{const r=await chatAPI([{role:'system',content:'我们在玩猜词，对方描述一个'+_wg.len+'个字的词，你来猜，只回答你猜的那一个词，别的不要。'},{role:'user',content:'描述：'+myDesc}],{max:30});const g=(r||'').replace(/[^一-龥A-Za-z]/g,'').slice(0,6);_wg.guesses.push({id:uid(),who:'ta',text:g});wgRender();}catch(e){}}
+//@@ end
 function wgJudge(ok){if(!_wg)return;clearInterval(_wg._tm);if(ok){_wg.score.ta++;toast('ta猜对啦🎉');}else{toast('那继续描述呗～');wgStartTimer(_wg.t>0?_wg.t:30);return;}_wg.round++;wgRound('ai');}
 function wgToggleWord(){if(!_wg)return;_wg.showWord=!_wg.showWord;wgRender();}
 function wgQuit(){const cid=_wg&&_wg.cid;if(_wg){clearInterval(_wg._tm);wgArchiveRound();gameSetHandoff(cid,'你说我猜',_wg.history||[]);}_wg=null;if(cid&&getC(cid))openChat(cid);else home();}

@@ -74,7 +74,7 @@ test('WeChat hold-to-talk sends playable audio, cancels safely and reviews conve
     const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
     if(url.hostname==='voice-asr-fixture.invalid'&&!url.pathname.endsWith('/chat/completions')){asr.push(route.request().postDataBuffer());return route.fulfill({status:failAsr?503:200,headers,json:failAsr?{error:{message:'fixture unavailable'}}:{text:'这是本机录音测试。'}});}
-    if(url.hostname==='voice-model-fixture.invalid'||url.hostname==='voice-asr-fixture.invalid'&&url.pathname.endsWith('/chat/completions')){model.push(route.request().postDataJSON());return route.fulfill({headers,json:{choices:[{message:{content:'我听清楚这条语音了。'},finish_reason:'stop'}]}});}
+    if(url.hostname==='voice-model-fixture.invalid'||url.hostname==='voice-asr-fixture.invalid'&&url.pathname.endsWith('/chat/completions')){model.push(route.request().postDataJSON());return route.fulfill({headers,json:{choices:[{message:{content:entry==='小手机.html'?'[内心|听清了]\n我听清楚这条语音了。':'我听清楚这条语音了。'},finish_reason:'stop'}]}});}
     return route.fulfill({status:204});
    });
    await page.goto(origin+'/'+entry+'?northPreview=black-home');await page.waitForFunction(()=>window.__northBootReady);

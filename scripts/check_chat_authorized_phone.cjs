@@ -1298,26 +1298,64 @@ try{parent.document.body.dataset.stolen="yes"}catch(e){document.body.dataset.par
    await page.setViewportSize({width:375,height:812});await page.evaluate(()=>{closeModal();openGames();dgOpenSetup(testId);});await inspect('drawing-375');assert.deepEqual(errors,[]);console.log(JSON.stringify({privateApp,gameHubModals:proof.length,isolated:true,pageErrors:errors.length,proof}));await page.close();continue;
   }
   if(process.env.NORTH_GAMEHUB_REFERENCE==='1'){
-   await page.evaluate(()=>{const c=getC(testId);c.name='克劳德先生';c.remark='';const g=__beadTest.fresh(c.id,23,22);g.phase='play';g.target=g.target.map((x,i)=>i===0?'':'#d59cb9');S.me.beadStudio={drafts:{[c.id]:g},works:[]};S.settings.gameUseAux=true;save();openGames();});
+   await page.evaluate(privateApp=>{const c=getC(testId);c.name='测试角色';c.remark='';const g=__beadTest.fresh(c.id,23,22);g.phase='play';g.target=g.target.map((x,i)=>i===0?'':'#d59cb9');S.me.beadStudio={drafts:{[c.id]:g},works:[]};
+    if(privateApp){S.settings.gameUseAux=true;save();openGames();return;}
+    const routes=[0,1,2,3].map(i=>chatRouteCopy({base:'https://fake.invalid/route'+i,key:'fixture',model:'main'+i,aux:{model:'aux'+i}}));
+    Object.assign(S.settings,{chatRoutes:routes,chatRouteActive:3,chat:chatMainCopy(routes[3]),aux:routes[3].aux,gameFollowWechat:false,gameRouteIndex:2,gameUseAux:true});
+    Object.assign(c,{chatRouteIndex:1,model:'aux'});save();openGames();
+   },privateApp);
    await page.waitForFunction(()=>document.querySelector('.gamehub-reference'));
    await page.waitForFunction(()=>{const a=new Image();a.src='assets/game-hub/hero-board.png';return a.complete&&a.naturalWidth>0;});
    await page.evaluate(()=>Promise.all(['assets/game-hub/hero-board.png','assets/game-hub/game-icons.png','assets/game-hub/heart-card.png','assets/game-hub/dice.png'].map(src=>new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>image.naturalWidth>0?resolve():reject(new Error(src));image.onerror=()=>reject(new Error('Missing game asset: '+src));image.src=src;}))));
    const diceProof=await page.locator('.gamehub-icon-tod').evaluate(n=>{const c=getComputedStyle(n);return{image:c.backgroundImage,border:c.borderTopWidth,shadow:c.boxShadow,width:n.getBoundingClientRect().width};});assert(diceProof.image.includes('/dice.png'));assert.equal(diceProof.border,'0px');assert.equal(diceProof.shadow,'none');assert(diceProof.width>=46);
    const prefix=privateApp?'gamehub-private':'gamehub-web';
    const inspect=async()=>page.evaluate(()=>({count:document.querySelectorAll('.gamehub-card').length,headline:document.querySelector('.gamehub-hero h2').textContent,top:document.querySelector('.gamehub-nav .t').textContent,letters:document.querySelector('.gamehub-hero').textContent,overflow:document.querySelector('.gamehub-scroll').scrollWidth>document.querySelector('.gamehub-scroll').clientWidth}));
-   let proof=await inspect();assert.equal(proof.count,13);assert.equal(proof.headline,'游戏大厅');assert.equal(proof.top,'');assert(proof.letters.includes('GAME STUDIO')&&proof.letters.includes('PLAY TOGETHER'));assert.equal(proof.overflow,false);
+   let proof=await inspect();assert.equal(proof.count,privateApp?13:14);assert.equal(await page.locator('.gamehub-card[data-game="gomoku"]').count(),privateApp?0:1);assert.equal(proof.headline,'游戏大厅');assert.equal(proof.top,'');assert(proof.letters.includes('GAME STUDIO')&&proof.letters.includes('PLAY TOGETHER'));assert.equal(proof.overflow,false);
    await page.setViewportSize({width:430,height:1000});await page.screenshot({path:path.join(root,'.codex_tmp/eight-chat/'+prefix+'-full.png'),fullPage:true});if(privateApp)await page.locator('.gamehub-card.featured').screenshot({path:path.join(root,'.codex_tmp/eight-chat/gamehub-private-heart.png')});await page.setViewportSize({width:430,height:900});
-   for(const label of ['双人','剧情','轻松']){await page.getByRole('button',{name:label,exact:true}).click();const count=await page.locator('.gamehub-card').count();assert(count>0&&count<13);}
-   await page.getByRole('button',{name:'全部',exact:true}).click();assert.equal(await page.locator('.gamehub-card').count(),13);
+   for(const label of ['双人','剧情','轻松']){await page.getByRole('button',{name:label,exact:true}).click();const count=await page.locator('.gamehub-card').count();assert(count>0&&count<proof.count);}
+   await page.getByRole('button',{name:'全部',exact:true}).click();assert.equal(await page.locator('.gamehub-card').count(),proof.count);
    await page.getByRole('button',{name:'双人',exact:true}).click();await page.evaluate(()=>{window.hubRandomSaved=Math.random;Math.random=()=>0;});try{await page.locator('.gamehub-random').click();assert((await page.locator('#modal').textContent()).includes('邀请谁一起玩'));}finally{await page.evaluate(()=>{Math.random=hubRandomSaved;closeModal();gameHubFilterSet('all');});}
    assert(await page.locator('.gamehub-multi').evaluateAll(ns=>ns.every(n=>getComputedStyle(n).color==='rgb(53, 35, 47)'&&getComputedStyle(n).borderTopColor==='rgb(231, 179, 204)')));
-   await page.locator('.gamehub-model').click();assert.equal(await page.evaluate(()=>gameModelUseAux()),false);await page.locator('.gamehub-settings').click();assert(await page.locator('#game_hist').count());await page.evaluate(()=>closeModal());
+   if(privateApp){
+    await page.locator('.gamehub-model').click();assert.equal(await page.evaluate(()=>gameModelUseAux()),false);await page.locator('.gamehub-settings').click();assert(await page.locator('#game_hist').count());await page.evaluate(()=>closeModal());
+   }else{
+    assert.equal(await page.locator('.gamehub-nav .gamehub-model').count(),0);
+    const openHubSettings=async()=>{await page.locator('.gamehub-settings').click();await page.locator('#game_hist').waitFor();};
+    const saveHubSettings=async()=>{await page.locator('#modal').getByRole('button',{name:'保存',exact:true}).click();await page.locator('#game_hist').waitFor({state:'hidden'});};
+    const gameProbe=()=>page.evaluate(async()=>{
+     const role=getC(testId),previous=_gs,begin=testCalls.length;
+     _gs={cid:role.id,kind:'quick',title:'快问快答',intro:'检查游戏选路',msgs:[],busy:false,t:100};
+     try{
+      await gsKick();
+      _gs.msgs.push({id:uid(),who:'me',text:'继续'});await gsReply();
+      return testCalls.slice(begin).filter(call=>call.messages.some(m=>String(m.content).includes('检查游戏选路'))).map(call=>call.model);
+     }finally{_gs=previous;}
+    });
+    const wxSettings=()=>page.evaluate(()=>{const s=S.settings,c=getC(testId);return [s.chatRouteActive,s.chat.model,s.aux.model,c.chatRouteIndex,c.model,s.chatRoutes.map(r=>[r.base,r.model,r.aux.model])];});
+    const beforeWechat=await wxSettings();
+    const follow=page.locator('#game_follow'),gameRoute=page.locator('#game_route'),gameModel=page.locator('#game_model');
+    await openHubSettings();assert.equal(await follow.getAttribute('aria-checked'),'false');
+    assert.equal(await gameRoute.inputValue(),'2');assert.equal(await gameModel.inputValue(),'aux');
+    await gameRoute.selectOption('0');await gameModel.selectOption('main');await page.locator('#game_hist').fill('9');
+    await saveHubSettings();assert.deepEqual(await gameProbe(),['main0','main0']);
+    await openHubSettings();assert.equal(await gameRoute.inputValue(),'0');assert.equal(await gameModel.inputValue(),'main');
+    assert.equal(await page.locator('#game_hist').inputValue(),'9');
+    await gameRoute.selectOption('3');await gameModel.selectOption('aux');
+    await page.locator('#modal').getByRole('button',{name:'取消',exact:true}).click();
+    await openHubSettings();assert.equal(await gameRoute.inputValue(),'0');assert.equal(await gameModel.inputValue(),'main');
+    await follow.click();assert.equal(await follow.getAttribute('aria-checked'),'true');
+    await saveHubSettings();assert.deepEqual(await gameProbe(),['aux1','aux1']);
+    await openHubSettings();assert.equal(await follow.getAttribute('aria-checked'),'true');await follow.click();
+    assert.equal(await gameRoute.inputValue(),'0');assert.equal(await gameModel.inputValue(),'main');
+    await gameRoute.selectOption('2');await gameModel.selectOption('aux');await saveHubSettings();
+    assert.deepEqual(await gameProbe(),['aux2','aux2']);assert.deepEqual(await wxSettings(),beforeWechat);
+   }
    await page.locator('.gamehub-card[data-game="drawguess"]').click();assert((await page.locator('#modal').textContent()).includes('邀请谁一起玩'));await page.evaluate(()=>closeModal());
    await page.getByRole('button',{name:'多人',exact:true}).first().click();assert(await page.locator('#modal').isVisible());await page.evaluate(()=>closeModal());
    await page.locator('.gamehub-drafts button').first().click();assert.equal(await page.evaluate(()=>cur().p),'beadstudio');await page.evaluate(()=>openGames());
    await page.getByRole('button',{name:'我的画作',exact:false}).click();assert((await page.locator('#modal').textContent()).includes('我的画作'));await page.evaluate(()=>closeModal());
    const labelsFit=()=>page.evaluate(()=>[...document.querySelectorAll('.gamehub-card')].every(card=>{const title=card.querySelector('.gamehub-card-copy>b'),box=card.getBoundingClientRect(),t=title.getBoundingClientRect();return t.left>=box.left&&t.right<=box.right-10;}));assert(await labelsFit(),'430px title bounds');
-   await page.setViewportSize({width:375,height:812});await page.evaluate(()=>{S.settings.gameUseAux=true;openGames();});await page.waitForTimeout(2100);proof=await inspect();assert.equal(proof.overflow,false);assert(await labelsFit(),'375px title bounds');await page.screenshot({path:path.join(root,'.codex_tmp/eight-chat/'+prefix+'-375.png')});assert.deepEqual(errors,[]);console.log(JSON.stringify({privateApp,gameHubReference:true,entries:13,filters:true,drafts:true,gallery:true,pageErrors:errors.length}));await page.close();continue;
+   await page.setViewportSize({width:375,height:812});await page.evaluate(()=>{S.settings.gameUseAux=true;openGames();});await page.waitForTimeout(2100);proof=await inspect();assert.equal(proof.overflow,false);assert(await labelsFit(),'375px title bounds');await page.screenshot({path:path.join(root,'.codex_tmp/eight-chat/'+prefix+'-375.png')});assert.deepEqual(errors,[]);console.log(JSON.stringify({privateApp,gameHubReference:true,entries:proof.count,gameRoutes:!privateApp,filters:true,drafts:true,gallery:true,pageErrors:errors.length}));await page.close();continue;
   }
   if(process.env.NORTH_SETTINGS_BLUE==='1'){
    await page.evaluate(()=>{S.me.name='North';openSettings();});

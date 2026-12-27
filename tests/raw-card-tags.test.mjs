@@ -69,6 +69,42 @@ test('raw output keeps cards, voice messages and call subtitles separate on the 
    assert.ok(captured.seen.includes(sample.call));assert.equal(captured.busy,false);
   }
   await page.reload();await page.waitForFunction(()=>window.__northBootReady);
+  const repaired=await page.evaluate(async()=>{
+   S.me.locked=false;S.me.active='main';document.getElementById('gate')?.remove();
+   const c=S.contacts[0],id=c.id;
+   Object.assign(S.settings,{showMoodTag:true,voiceFreq:0,replyDelay:0,chat:{base:'https://fake.invalid/v1',key:'fixture',model:'fixture'}});
+   S.couple={cid:id};c.proactive={enabled:false};c.voice={lang:'zh'};c.innerThought='上一句';aiCoreOn=()=>false;
+   let calls=[],answer='',resolve;
+   const old=fetchT;
+   fetchT=async(url,opt)=>{
+    if(!String(url).startsWith('https://fake.invalid/'))return {ok:false};
+    const request=JSON.parse(opt.body);
+    calls.push(request);
+    const content=calls.length===1?answer:await new Promise(r=>resolve=r);
+    return {ok:true,json:async()=>({choices:[{message:{content},finish_reason:'stop'}]})};
+   };
+   async function turn(raw,i){
+    calls=[];answer=raw;resolve=null;
+    pushMsg(id,{role:'user',type:'text',content:'刚去看了花展'+i,id:uid()});openChat(id);
+    const sent=await aiReply(id),last=msgs(id).filter(m=>m.role==='assistant').at(-1);
+    return [sent,calls.length,c.innerThought,document.querySelector('#chatMoodText')?.textContent,last.content];
+   }
+   const rows=[await turn('好看吗？\n【心情｜想一起看】',1),await turn('那下次一起去。\n[内心|我也期待]',2)];
+   rows.push(await turn('几点出发？',3));
+   const prompt=calls[1]?.messages||[],noTools=!calls[1]?.tools;
+   resolve?.('[内心|想早点见面]');await new Promise(r=>setTimeout(r,40));
+   rows.push([c.innerThought,document.querySelector('#chatMoodText')?.textContent,calls.length]);
+   const retry=await turn('我明天有空。',4),late=resolve;
+   rows.push(await turn('[内心|新的一句]\n好，那就明天。',5));
+   late?.('[内心|迟到旧句]');await new Promise(r=>setTimeout(r,40));
+   const final=c.innerThought;
+   fetchT=old;
+   return {rows,retry,final,noTools,small:prompt.length===2&&prompt[1].content.includes('几点出发？')&&prompt[1].content.includes('刚去看了花展3'),length:prompt.reduce((n,r)=>n+r.content.length,0)};
+  });
+  assert.deepEqual(repaired.rows,[[true,1,'想一起看','想一起看','好看吗？'],[true,1,'我也期待','我也期待','那下次一起去。'],[true,2,'我也期待','我也期待','几点出发？'],['想早点见面','想早点见面',2],[true,1,'新的一句','新的一句','好，那就明天。']],label+JSON.stringify(repaired));
+  assert.equal(repaired.retry[1],2);assert.equal(repaired.final,'新的一句');assert(repaired.noTools&&repaired.small);
+  console.log(label,'补心情模拟请求总字数',repaired.length);
+  await page.reload();await page.waitForFunction(()=>window.__northBootReady);
   const extra=await page.evaluate(async()=>{
    S.me.locked=false;S.me.active='main';document.getElementById('gate')?.remove();
    const c=S.contacts[0];c.voice={lang:'zh'};c.proactive={enabled:false};
@@ -79,7 +115,7 @@ test('raw output keeps cards, voice messages and call subtitles separate on the 
    S.couple={cid:c.id};c.spy={granted:true,loc:false};S._spyCount={[c.id]:{date:new Date().toDateString(),n:2}};
    S.me._stepRptDate=new Date().toDateString();const before=msgs(c.id).length;
    let calls=0;
-   fetchT=async url=>{if(!String(url).startsWith('https://fake.invalid/'))return {ok:false};calls++;return {ok:true,json:async()=>({choices:[{message:{content:'我在[语音|晚安|语气:轻快]明天见[通话语气|温柔]'},finish_reason:'stop'}]})};};
+   fetchT=async url=>{if(!String(url).startsWith('https://fake.invalid/'))return {ok:false};calls++;return {ok:true,json:async()=>({choices:[{message:{content:'[内心|想说声晚安]\n我在[语音|晚安|语气:轻快]明天见[通话语气|温柔]'},finish_reason:'stop'}]})};};
    pushMsg(c.id,{role:'user',type:'text',content:'要睡了',id:uid()});openChat(c.id);const sent=await aiReply(c.id);
    return {sent,calls,all:msgs(c.id).slice(before).map(m=>m.type),sms:[sms.type,sms.text,sms.voiceCue,plain.text],reply:msgs(c.id).slice(before).filter(m=>m.role==='assistant').map(m=>[m.type,m.content])};
   });
@@ -90,14 +126,14 @@ test('raw output keeps cards, voice messages and call subtitles separate on the 
   const channels=await page.evaluate(async()=>{
    const c=S.contacts[0],id=c.id;
    const originalFetch=fetchT,originalFreq=S.settings.voiceFreq;
-   let count=0,answer='【声音放得很低，像怕吵醒她。】\n窗户开着吗？\n【他伸手推了推窗。】我来关。';
+   let count=0,answer='[内心|怕吵醒她]\n【声音放得很低，像怕吵醒她。】\n窗户开着吗？\n【他伸手推了推窗。】我来关。';
    fetchT=async url=>{if(!String(url).startsWith('https://fake.invalid/'))return {ok:false};count++;return {ok:true,json:async()=>({choices:[{message:{content:answer},finish_reason:'stop'}]})};};
    S.settings.voiceFreq=0;
    const before=msgs(id).length;
    const plan=wechatNaturalInitiativePlan(c),note=initiativeQueueNote(c,plan,plan.note);
    if(!initiativeNoteActive(note)||!initiativeReplyFresh(c,note))throw Error('主动消息排队条件未满足');
    await aiReply(id,note);
-   answer='【他低下头。】节日快乐。';
+   answer='[内心|今天是节日]\n【他低下头。】节日快乐。';
    await aiReply(id,'[节日心意｜真实事实：今天是模拟节日，主动问好。]');
    const sent=msgs(id).slice(before).filter(m=>m.role==='assistant').map(m=>m.content);
    const o=cohabData(id),saveRows=o.msgs,prior=cohabRoot().enabled,priorId=cohabRoot().cid;

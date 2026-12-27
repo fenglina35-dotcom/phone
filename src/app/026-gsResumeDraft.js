@@ -7,12 +7,20 @@ function gsSystem(){const c=getC(_gs.cid);
   return buildSystem(c,{worldbookScope:'games'})+'\n\n# 现在你在和'+S.me.name+'玩游戏：'+_gs.title+'\n你们在一个【独立的小游戏空间】里玩，这不是日常微信聊天。\n- 用中文，轻松口语，沉浸在游戏里当好玩伴/主持人。\n- 游戏规则：'+_gs.intro+'\n- 系统会带入最近 '+gameContextRounds()+' 个完整回合。出题、提问或推进前必须检查已有游戏记录；已经问过、答过或完成过的内容不要重复，除非'+S.me.name+'明确要求重来。\n- 别发[转账][红包][语音]这类卡片/标签，专心玩。\n- 当'+S.me.name+'说"游戏结束/不玩了/结束/退出"时，温柔地收个尾、道个别即可。';}
 function gsAbsorb(r){if(!_gs)return;splitBubbles(r).forEach(l=>{l=normTag(l);if(LEAKRE.test(l))return;l=l.replace(/\[[^\]]*\]/g,'').trim();if(l)splitActions(l).forEach(p=>{if(p.trim())_gs.msgs.push({id:uid(),who:'ta',text:p.trim()});});});}
 async function gsKick(){if(!_gs)return;const g=_gs;g.busy=true;gsRender();
+//@@ web
+  try{const r=await chatAPI([{role:'system',content:gsSystem()},{role:'user',content:'[游戏开始，请你作为主持人/玩伴先开场。]'}],gameModelOptions(getC(g.cid)));if(_gs!==g)return;gsAbsorb(r);}
+//@@ private
   try{const r=await chatAPI([{role:'system',content:gsSystem()},{role:'user',content:'[游戏开始，请你作为主持人/玩伴先开场。]'}],{aux:true});if(_gs!==g)return;gsAbsorb(r);}
+//@@ end
   catch(e){if(_gs===g)g.msgs.push({id:uid(),who:'ta',text:'（信号好像不太好…再戳我一下？）'});}
   if(_gs===g){g.busy=false;gsSaveDraft(g);}gsRender();}
 async function gsReply(){if(!_gs)return;const g=_gs;g.busy=true;gsRender();
   try{const hist=gameContextRows(g.msgs).map(m=>({role:m.who==='me'?'user':'assistant',content:m.text}));
+//@@ web
+    const r=await chatAPI([{role:'system',content:gsSystem()},...hist],gameModelOptions(getC(g.cid)));if(_gs!==g)return;gsAbsorb(r);}
+//@@ private
     const r=await chatAPI([{role:'system',content:gsSystem()},...hist],{aux:true});if(_gs!==g)return;gsAbsorb(r);}
+//@@ end
   catch(e){if(_gs===g)g.msgs.push({id:uid(),who:'ta',text:'（…信号断了一下，再说一遍？）'});}
   if(_gs===g){g.busy=false;gsSaveDraft(g);}gsRender();}
 function gsSend(){if(!_gs||_gs.busy)return;const ta=$('#gs_in');if(!ta)return;const v=(ta.value||'').trim();if(!v)return;ta.value='';
@@ -72,12 +80,20 @@ async function ucStart(){const sel=[...document.querySelectorAll('[data-uc].on')
   let bi=0;for(let i=0;i<nbots;i++)players.push({id:'bot'+i,name:UC_BOTS[bi++%UC_BOTS.length],avatar:'',isMe:false,bot:true,trait:traits[i%traits.length],alive:true,role:'civ',word:'',desc:'',_said:false,vote:null});
   const N=players.length;
   const ridx=[...Array(N).keys()].sort(()=>Math.random()-.5).slice(0,U);ridx.forEach(i=>players[i].role='undercover');
+//@@ web
+  _uc={cid:chars.length?chars[0].id:'',players,N,U,phase:'loading',round:1,turn:0,order:[],civWord:'',ucWord:'',busy:true,lastOut:null,win:null,_botDescDone:false};
+//@@ private
   _uc={cid,players,N,U,phase:'loading',round:1,turn:0,order:[],civWord:'',ucWord:'',busy:true,lastOut:null,win:null,_botDescDone:false};
+//@@ end
   go('uc');render();
   let pair=null;
   if(cat!=='ai'&&UC_WORDS[cat]){const list=UC_WORDS[cat];pair=list[Math.floor(Math.random()*list.length)];if(window._ucLast===pair.join()&&list.length>1){pair=list[(list.indexOf(pair)+1)%list.length];}window._ucLast=pair.join();if(Math.random()<.5)pair=[pair[1],pair[0]];}
   if(pair){_uc.civWord=pair[0];_uc.ucWord=pair[1];}
+//@@ web
+  else{try{const r=await chatAPI([{role:'system',content:'给一对"谁是卧底"游戏用的词：两个相近但不同的具体名词，能描述也容易混淆。只输出一行，格式：平民词:::卧底词。例如 可乐:::雪碧 或 老虎:::豹子'},{role:'user',content:'出一对词'}],gameModelOptions(chars[0],{max:40}));
+//@@ private
   else{try{const r=await chatAPI([{role:'system',content:'给一对"谁是卧底"游戏用的词：两个相近但不同的具体名词，能描述也容易混淆。只输出一行，格式：平民词:::卧底词。例如 可乐:::雪碧 或 老虎:::豹子'},{role:'user',content:'出一对词'}],{max:40,aux:true});
+//@@ end
     const p=(r||'').split(/:::|：：：/).map(x=>x.trim()).filter(Boolean);_uc.civWord=p[0]||'苹果';_uc.ucWord=p[1]||'梨';}
   catch(e){_uc.civWord='苹果';_uc.ucWord='梨';}}
   if(!_uc)return;_uc.players.forEach(p=>p.word=p.role==='undercover'?_uc.ucWord:_uc.civWord);
@@ -98,14 +114,22 @@ function ucFallbackDesc(){return ['不太好说…','你们先猜猜','跟楼上
 async function ucBotDescs(bots){if(!_uc)return;
   const prev=ucAlive().filter(x=>x._said).map(x=>x.name+'：'+x.desc).join('\n')||'(还没人描述)';
   const lines=bots.map(b=>b.name+'（词：'+b.word+'，性格：'+(b.trait||'普通')+'）').join('\n');
+//@@ web
+  try{const r=await chatAPI([{role:'system',content:'你在主持"谁是卧底"，替下面几个电脑玩家各写一句对"自己词"的描述。规则：每句【不能出现该玩家自己的词或其中的字】，自然像真人；【每个人都要按自己的"性格"用不同的语气和风格说话，别写得千篇一律】；谁的词跟多数人明显不同(可能是卧底)就描述得更含糊别暴露。已有描述：\n'+prev+'\n这几个玩家、各自的词和性格：\n'+lines+'\n严格每行一个、按这个顺序，格式：玩家名:::描述（8到22字，体现各自性格）。只输出这些行，别的不要。'},{role:'user',content:'给出他们的描述'}],gameModelOptions(getC(_uc.cid),{max:400}));
+//@@ private
   try{const r=await chatAPI([{role:'system',content:'你在主持"谁是卧底"，替下面几个电脑玩家各写一句对"自己词"的描述。规则：每句【不能出现该玩家自己的词或其中的字】，自然像真人；【每个人都要按自己的"性格"用不同的语气和风格说话，别写得千篇一律】；谁的词跟多数人明显不同(可能是卧底)就描述得更含糊别暴露。已有描述：\n'+prev+'\n这几个玩家、各自的词和性格：\n'+lines+'\n严格每行一个、按这个顺序，格式：玩家名:::描述（8到22字，体现各自性格）。只输出这些行，别的不要。'},{role:'user',content:'给出他们的描述'}],{max:400,aux:true});
+//@@ end
     const map={};(r||'').split('\n').forEach(line=>{const m=line.split(/:::|：：：/);if(m.length>=2&&m[0].trim())map[m[0].trim()]=m[1].trim();});
     bots.forEach(b=>{b.desc=((map[b.name]||'').replace(/^["「『]+|["」』]+$/g,'').slice(0,40))||ucFallbackDesc();b._said=true;});}
   catch(e){bots.forEach(b=>{b.desc=ucFallbackDesc();b._said=true;});}
   if(!_uc)return;_uc.busy=false;ucStep();}
 async function ucAIDesc(p){if(!_uc)return;const prev=ucAlive().filter(x=>x._said).map(x=>x.name+'：'+x.desc).join('\n')||'(你是第一个说的)';
   const cc=getC(p.id.slice(2));const base=cc?buildSystem(cc)+'\n\n':'';
+//@@ web
+  try{const r=await chatAPI([{role:'system',content:base+'你在玩"谁是卧底"，你拿到的词是「'+p.word+'」。用一句话描述这个词（可以带点你自己的说话风格），【绝不能说出这个词本身或它包含的字】，要自然、像真人。如果你发现自己的词好像和别人描述的对不上，你可能是少数派(卧底)，那就说得更模糊、更含糊地跟着大家，别暴露自己。本轮已有的描述：\n'+prev+'\n只输出你的一句话描述（8到22字，不要引号、不要带名字、不要解释）。'},{role:'user',content:'轮到你描述了'}],gameModelOptions(cc,{max:60}));
+//@@ private
   try{const r=await chatAPI([{role:'system',content:base+'你在玩"谁是卧底"，你拿到的词是「'+p.word+'」。用一句话描述这个词（可以带点你自己的说话风格），【绝不能说出这个词本身或它包含的字】，要自然、像真人。如果你发现自己的词好像和别人描述的对不上，你可能是少数派(卧底)，那就说得更模糊、更含糊地跟着大家，别暴露自己。本轮已有的描述：\n'+prev+'\n只输出你的一句话描述（8到22字，不要引号、不要带名字、不要解释）。'},{role:'user',content:'轮到你描述了'}],{max:60,aux:true});
+//@@ end
     p.desc=(cleanReply(r)||'').replace(/^["「『]+|["」』]+$/g,'').replace(/\n/g,' ').slice(0,40)||'…(想不出词)';}
   catch(e){p.desc='…(没说话)';}
   p._said=true;_uc.turn++;_uc.busy=false;ucStep();}
@@ -116,13 +140,21 @@ async function ucVotePhase(){if(!_uc)return;_uc.phase='vote';_uc.busy=true;_uc.p
   // 角色单独投（带各自人设）
   for(const p of alive){if(p.isMe||p.bot)continue;
     const others=alive.filter(x=>x.id!==p.id);const cc=getC(p.id.slice(2));const base=cc?buildSystem(cc)+'\n\n':'';
+//@@ web
+    try{const r=await chatAPI([{role:'system',content:base+'你在玩"谁是卧底"。你自己的词是「'+p.word+'」。下面是每个人的描述：\n'+summary+'\n请你【独立】判断：谁的描述放到你的词「'+p.word+'」上最不贴切、最不像在说你这个词，谁就最可能是卧底——按你自己的想法投，别管别人怎么想。从这些人里投一个（不能投自己）：'+others.map(x=>x.name).join('、')+'。只回答一个名字，不要解释。'},{role:'user',content:'你投谁？'}],gameModelOptions(cc,{max:20}));
+//@@ private
     try{const r=await chatAPI([{role:'system',content:base+'你在玩"谁是卧底"。你自己的词是「'+p.word+'」。下面是每个人的描述：\n'+summary+'\n请你【独立】判断：谁的描述放到你的词「'+p.word+'」上最不贴切、最不像在说你这个词，谁就最可能是卧底——按你自己的想法投，别管别人怎么想。从这些人里投一个（不能投自己）：'+others.map(x=>x.name).join('、')+'。只回答一个名字，不要解释。'},{role:'user',content:'你投谁？'}],{max:20,aux:true});
+//@@ end
       const nm=(r||'').trim();let t=others.find(x=>nm.includes(x.name));if(!t)t=others[Math.floor(Math.random()*others.length)];p.vote=t?t.id:null;}
     catch(e){p.vote=others.length?others[Math.floor(Math.random()*others.length)].id:null;}}
   // bot 批量投（一次调用）
   const bots=alive.filter(p=>p.bot);
   if(bots.length){
+//@@ web
+    try{const r=await chatAPI([{role:'system',content:'你在主持"谁是卧底"投票。大家的描述：\n'+summary+'\n下面每个电脑玩家有【自己的词】和【性格】，请站在各自的角度【独立】判断：对该玩家来说，谁的描述跟「他自己的词」最不搭、最可疑，就投谁；多疑的更爱投人、迷糊的可能投错、阴阳怪气的可能乱投——按性格来。每个人的词不同，投票很可能【各不相同】，不要全投同一个人（除非极其明显）。不能投自己。玩家、词和性格：\n'+bots.map(b=>b.name+'（词：'+b.word+'，性格：'+(b.trait||'普通')+'）').join('\n')+'\n可投的人：'+alive.map(x=>x.name).join('、')+'。严格每行一个，格式：玩家名:::要投的人名。只输出这些行。'},{role:'user',content:'给出各自的投票'}],gameModelOptions(getC(_uc.cid),{max:200}));
+//@@ private
     try{const r=await chatAPI([{role:'system',content:'你在主持"谁是卧底"投票。大家的描述：\n'+summary+'\n下面每个电脑玩家有【自己的词】和【性格】，请站在各自的角度【独立】判断：对该玩家来说，谁的描述跟「他自己的词」最不搭、最可疑，就投谁；多疑的更爱投人、迷糊的可能投错、阴阳怪气的可能乱投——按性格来。每个人的词不同，投票很可能【各不相同】，不要全投同一个人（除非极其明显）。不能投自己。玩家、词和性格：\n'+bots.map(b=>b.name+'（词：'+b.word+'，性格：'+(b.trait||'普通')+'）').join('\n')+'\n可投的人：'+alive.map(x=>x.name).join('、')+'。严格每行一个，格式：玩家名:::要投的人名。只输出这些行。'},{role:'user',content:'给出各自的投票'}],{max:200,aux:true});
+//@@ end
       const map={};(r||'').split('\n').forEach(line=>{const m=line.split(/:::|：：：/);if(m.length>=2)map[m[0].trim()]=m[1].trim();});
       bots.forEach(b=>{const others=alive.filter(x=>x.id!==b.id);const nm=map[b.name]||'';let t=others.find(x=>nm.includes(x.name));if(!t)t=others[Math.floor(Math.random()*others.length)];b.vote=t?t.id:null;});}
     catch(e){bots.forEach(b=>{const others=alive.filter(x=>x.id!==b.id);b.vote=others.length?others[Math.floor(Math.random()*others.length)].id:null;});}}

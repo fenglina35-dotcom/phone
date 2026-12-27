@@ -71,7 +71,7 @@ test('foreground repair is anomaly-only and never rewrites a normal reply just t
   const ai=functionSource('aiReply');
   assert.match(ai,/if\(wechatReasoningLeak\(content\)\)/);
   assert.match(ai,/const kept=wechatNarrationFiltered\(content,c\);if\(wechatHasDirectVisibleLine\(kept\)\)content=kept/);
-  const missing=ai.split('\n').find(x=>x.includes('if(_naturalOn&&S.settings.showMoodTag!==false&&String(content'));
+  const missing=ai.split('\n').find(x=>x.includes('if(_missingThought){c.innerThoughtMissingAt='));
   assert.match(missing,/c\.innerThoughtMissingAt=Date\.now\(\);save\(\);refreshChatMood\(id\);/);
   assert.doesNotMatch(missing,/await |chatAPI/);
 });

@@ -11,6 +11,14 @@ const app=readFileSync(join(root,'app.js'),'utf8');
 
 function functionSource(name){return fnSource(app,name);}
 
+function loadGameModel(ctx,settings={}){
+  ctx.S={settings:{gameFollowWechat:true,gameUseAux:false,chatRouteActive:0,...settings}};
+  ctx.CHAT_ROUTE_NAMES=['路线一','路线二','路线三','路线四'];
+  for(const name of ['chatMainCopy','chatAuxCopy','chatRouteCopy','chatRoutesInit','gameFollowWechat','gameRouteIndex','gameModelUseAux','gameModelOptions']){
+    vm.runInContext(functionSource(name),ctx);
+  }
+}
+
 test('solo game bubbles from both sides open the same edit/delete menu',()=>{
   assert.match(functionSource('renderGS'),/onclick="gsMsgMenu\('\$\{m\.id\}'\)"/);
   assert.match(functionSource('gsAbsorb'),/id:uid\(\),who:'ta'/);
@@ -155,8 +163,9 @@ test('五子棋：四个方向包含最后一手，长连只亮五颗，边界�
 });
 test('五子棋：角色自行选点，非法坐标等待重试，过时回复作废',async()=>{
  const moves=[],req=[],callbacks=[];
- const g=vm.createContext({AbortController,setTimeout,clearTimeout,getC:()=>({persona:'角色人设'}),actId:()=>'a',cur:()=>({p:'gomoku'}),render(){},gameModelUseAux:()=>false,roleChatRouteIndex:()=>2,
+ const g=vm.createContext({AbortController,setTimeout,clearTimeout,getC:()=>({persona:'角色人设'}),actId:()=>'a',cur:()=>({p:'gomoku'}),render(){},roleChatRouteIndex:()=>2,
   chatAPI:(rows,opt)=>{req.push({rows,opt});return new Promise(r=>callbacks.push(r))},gomokuMove:(i,who)=>moves.push([i,who])});
+ loadGameModel(g);
  for(const n of ['gomokuPosition','gomokuParseMove','gomokuLive','gomokuThink'])vm.runInContext(functionSource(n),g);
  const game=g._gomoku={aid:'a',cid:'r',phase:'play',turn:2,round:1,board:Array(121).fill(0)};
  game.board[60]=1;game.moves=[60];
@@ -176,8 +185,9 @@ test('五子棋：角色自行选点，非法坐标等待重试，过时回复�
 test('五子棋：结算只带人设和本次胜负，旧局回复不能串进新局',async()=>{
  const requests=[],callbacks=[],c={id:'r',persona:'【人设样例】',memory:['不应发送的记忆']};
  const quote={};
- const g=vm.createContext({document:{querySelector:()=>quote},esc:x=>x,getC:()=>c,actId:()=>'a',cur:()=>({p:'gomoku'}),render(){assert.fail('台词不应重绘结算页')},gameModelUseAux:()=>false,roleChatRouteIndex:()=>0,
+ const g=vm.createContext({document:{querySelector:()=>quote},esc:x=>x,getC:()=>c,actId:()=>'a',cur:()=>({p:'gomoku'}),render(){assert.fail('台词不应重绘结算页')},roleChatRouteIndex:()=>0,
   chatAPI:async rows=>{requests.push(rows);return new Promise(r=>callbacks.push(r))}});
+ loadGameModel(g);
  for(const n of ['gomokuQuote','updateGomokuQuote','gomokuScore','gomokuLine','gomokuLive'])vm.runInContext(functionSource(n),g);
  const old=g._gomoku={cid:'r',aid:'a',round:1,wins:[0,1,0],winner:1,phase:'result'};
  const first=g.gomokuLine(old);
@@ -231,13 +241,14 @@ test('五子棋：中途确认退出也按微信事件回复，取消不发送�
 test('五子棋：落子和结算不发送输出上限，微信原有长度和思考预算不变',async()=>{
  const calls=[];
  const g=vm.createContext({AbortController,setTimeout,clearTimeout,URL,document:{querySelector:()=>null},render(){},getC:()=>({persona:'棋友'}),gomokuLive:()=>true,
-  roleChatRouteIndex:()=>1,gameModelUseAux:()=>false,gomokuMove(){},chatAPI:async(rows,opt)=>{calls.push(opt);return 'F6'}});
+  roleChatRouteIndex:()=>3,gomokuMove(){},chatAPI:async(rows,opt)=>{calls.push(opt);return 'F6'}});
+ loadGameModel(g,{gameFollowWechat:false,gameRouteIndex:1,gameUseAux:true});
  for(const n of ['gomokuThink','gomokuPosition','gomokuParseMove','gomokuLine','gomokuScore','updateGomokuQuote','chatCompletionBody'])vm.runInContext(functionSource(n),g);
  const state={phase:'play',turn:2,round:1,moves:[],board:Array(121).fill(0),wins:[0,1,0]};
  await g.gomokuThink(state);await g.gomokuLine({...state,phase:'result',winner:1});
  assert.equal(calls.length,2);
  for(const opt of calls){
-  assert.equal(opt.routeIndex,1);assert.equal(opt.max,undefined);assert.equal(opt.timeout,opt===calls[0]?90000:undefined);
+  assert.equal(opt.routeIndex,1);assert.equal(opt.aux,true);assert.equal(opt.independentRoleModel,true);assert.equal(opt.max,undefined);assert.equal(opt.timeout,opt===calls[0]?90000:undefined);
   for(const maxTokens of [2048,4096,8192]){
    const route={maxTokens,model:'fixture',base:'https://fixture.invalid'};
    const deep={...route,base:'https://api.deepseek.com/v1',model:'deepseek-flash',reasoningEnabled:true,reasoningEffort:'high'};
@@ -313,8 +324,9 @@ test('五子棋超时兜底：攻守、断点、双威胁和边界',()=>{
 test('五子棋：九十秒总时限只落一次，过期回复、鉴权和退出不代下',async()=>{
  let expire,resolve,options;
  const moves=[],ctx=vm.createContext({AbortController,setTimeout(fn,ms){assert.equal(ms,90000);expire=fn;return 1},clearTimeout(){},
-  render(){},getC:()=>({}),roleChatRouteIndex:()=>0,gameModelUseAux:()=>false,gomokuLive:g=>!g.gone,
+  render(){},getC:()=>({}),roleChatRouteIndex:()=>0,gomokuLive:g=>!g.gone,
   gomokuMove:(i,who)=>moves.push([i,who]),chatAPI:(rows,opt)=>{options=opt;return new Promise(r=>resolve=r)}});
+ loadGameModel(ctx);
  for(const n of ['gomokuThink','gomokuPosition','gomokuParseMove','gomokuFallback'])vm.runInContext(functionSource(n),ctx);
  const state=()=>({turn:2,round:1,phase:'play',moves:[0,12,1,17,2,24,3],board:[1,1,1,1,...Array(117).fill(0)]});
  const game=state(),job=ctx.gomokuThink(game);expire();await job;
@@ -329,9 +341,10 @@ test('五子棋：九十秒总时限只落一次，过期回复、鉴权和退�
 
 test('五子棋悔棋只发人设和请求，等待时不重复，获准回到本人落子前，拒绝与过期不改棋谱',async()=>{
  const replies=[],requests=[];
- const ctx=vm.createContext({AbortController,setTimeout,clearTimeout,render(){},gomokuLive:g=>g===ctx._gomoku,gameModelUseAux:()=>true,
-  roleChatRouteIndex:()=>2,getC:()=>({persona:'棋手原人设',memory:['禁止发送']}),gomokuThink(){},
+ const ctx=vm.createContext({AbortController,setTimeout,clearTimeout,render(){},gomokuLive:g=>g===ctx._gomoku,
+  roleChatRouteIndex:()=>0,getC:()=>({persona:'棋手原人设',memory:['禁止发送']}),gomokuThink(){},
   chatAPI:(rows,opt)=>{requests.push({rows,opt});return new Promise(r=>replies.push(r))}});
+ loadGameModel(ctx,{gameFollowWechat:false,gameRouteIndex:2,gameUseAux:true});
  for(const n of ['gomokuUndo','gomokuMove','gomokuFive'])vm.runInContext(functionSource(n),ctx);
  const state=()=>{const b=Array(121).fill(0);b[60]=1;b[61]=2;b[62]=1;b[63]=2;
   return ctx._gomoku={moves:[60,61,62,63],board:b,turn:1,last:63,phase:'play',wins:[0,1,2]}};

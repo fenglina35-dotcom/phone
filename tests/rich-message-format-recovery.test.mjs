@@ -34,8 +34,10 @@ test('malformed inner-thought brackets are normalized locally before any repair 
     assert.equal(ctx.norm(raw),'[内心|周末本来没什么长会，小狗拼完图知道来找我了。]\n开完了。');
     assert.equal(ctx.value(raw),'周末本来没什么长会，小狗拼完图知道来找我了。');
     assert.equal(ctx.value('【内心】有点想她】\n早点回来。'),'有点想她');
-    const missing=source.split('\n').find(x=>x.includes('if(_naturalOn&&S.settings.showMoodTag!==false&&String(content'));
-    assert.doesNotMatch(missing,/await |chatAPI/,'missing mood must not trigger a paid repair');
+    const marker=source===app?'if(_missingThought){c.innerThoughtMissingAt=':'if(_naturalOn&&S.settings.showMoodTag!==false&&String(content';
+    const missing=source.split('\n').find(x=>x.includes(marker));
+    assert.ok(missing,'missing thought must be detected locally');
+    assert.doesNotMatch(missing,/await |chatAPI/,source===app?'local validation must not request or await a model before delivering the reply':'missing mood must not trigger a paid repair');
   }
 });
 

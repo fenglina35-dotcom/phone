@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {fnSource} from './_helpers.mjs';
 
 const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('../小手机.html',import.meta.url),'utf8');
@@ -15,10 +16,14 @@ function runtime(replies=[]){
   const calls=[];
   const sandbox=vm.createContext({console,JSON,Math,Date,String,Array,Number,Object,Set,Map,
     document:{getElementById:()=>null,createElement:()=>({id:'',textContent:''}),head:{appendChild(){}}},
-    S:{me:{name:'我'}},getC:id=>({id,name:'先生',remark:'先生'}),save(){},render(){},toast(){},parseArr:JSON.parse,buildSystem:()=>'',
+    S:{me:{name:'我'},settings:{gameFollowWechat:true,gameUseAux:false,chatRouteActive:0}},
+    CHAT_ROUTE_NAMES:['路线一','路线二','路线三','路线四'],getC:id=>({id,name:'先生',remark:'先生'}),save(){},render(){},toast(){},parseArr:JSON.parse,buildSystem:()=>'',
     __calls:calls,chatAPI:async(messages,opt)=>{calls.push({messages,opt});if(!replies.length)throw new Error('no stub reply');const next=replies.shift();if(next instanceof Error)throw next;return next;},
     heartQuizDummy:true
   });
+  for(const name of ['chatMainCopy','chatAuxCopy','chatRouteCopy','chatRoutesInit','roleChatRouteOwnIndex','roleChatRouteIndex','gameFollowWechat','gameRouteIndex','gameModelUseAux','gameModelOptions']){
+    vm.runInContext(fnSource(app,name),sandbox);
+  }
   vm.runInContext(quiz+'\nthis.__hqTest={bank:HEART_QUIZ_BANK,fallback:heartQuizFallback,textRows:heartQuizTextRows,normalize:heartQuizNormalize,normalizeRows:heartQuizNormalizeRows,generate:heartQuizGenerate,result:heartQuizResult,ending:heartQuizFallbackLine,levels:HEART_QUIZ_LEVELS,intensity:HEART_QUIZ_INTENSITY,total:HEART_QUIZ_TOTAL,calls:this.__calls};',sandbox);
   return sandbox.__hqTest;
 }
@@ -39,7 +44,10 @@ test('game hall exposes Heart Verdict as a dedicated routed game in both runtime
   }
   assert.match(html,/heart-quiz\.js\?v=\d+/);
   assert.match(privateHtml,/heart-quiz\.js\?v=\d+/);
-  assert.equal(privateQuiz,quiz,'web and private App must use the same questionnaire runtime');
+  // The archived private build still passes aux:true directly. Only these two option wrappers differ.
+  const wrappers=/\],gameModelOptions\(c,\{(max:[^{}]*?roleInterceptStage:[^{}]*?)\}\)\);/g;
+  assert.equal([...quiz.matchAll(wrappers)].length,2,'route both the question batches and the final line');
+  assert.equal(privateQuiz,quiz.replace(wrappers,'],{aux:true,$1});'),'all other questionnaire code must still match the archived private build');
 });
 
 test('white and dark preview papers each contain exactly 30 three-option questions',()=>{
@@ -154,7 +162,8 @@ C：你最好承受得住我亲自来
 test('role generation uses small batches and replenishes only rejected rows',async()=>{
   const first=roleRows(0,6);first[5].reactions.pop();
   const replies=[first,roleRows(6,6),roleRows(12,6),roleRows(18,6),roleRows(24,6),roleRows(30,1)].map(JSON.stringify);
-  const hq=runtime(replies),result=await hq.generate({id:'role-1',name:'先生'},{source:'role',mode:'dark',level:2,cid:'role-1'});
+  const hq=runtime(replies),result=await hq.generate({id:'role-1',name:'先生',chatRouteIndex:2,model:'aux'},{source:'role',mode:'dark',level:2,cid:'role-1'});
+  assert.ok(hq.calls.every(({opt})=>opt.independentRoleModel&&opt.routeIndex===2&&opt.aux===true),'initial requests and refills use the role’s WeChat route and slot');
   assert.equal(result.length,30);
   assert.equal(new Set(result.map(row=>row.q)).size,30);
   assert.ok(result.every(row=>row.reactions.length===3));
@@ -169,7 +178,8 @@ test('after regular batches the generator fills every remaining slot one questio
   const replies=[];
   for(let i=0;i<12;i++)replies.push(JSON.stringify(roleRows(i*2,2)));
   for(let i=24;i<30;i++)replies.push(JSON.stringify(roleRows(i,1)));
-  const hq=runtime(replies),result=await hq.generate({id:'role-1',name:'先生'},{source:'role',mode:'dark',level:2,cid:'role-1'});
+  const hq=runtime(replies),result=await hq.generate({id:'role-1',name:'先生',chatRouteIndex:2,model:'aux'},{source:'role',mode:'dark',level:2,cid:'role-1'});
+  assert.ok(hq.calls.every(({opt})=>opt.independentRoleModel&&opt.routeIndex===2&&opt.aux===true),'initial requests and refills use the role’s WeChat route and slot');
   assert.equal(result.length,30);
   assert.equal(hq.calls.length,18);
   assert.ok(hq.calls.slice(0,12).every(call=>call.opt.max===2400&&call.opt.complete===true));

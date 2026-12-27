@@ -87,6 +87,8 @@ const count = (source, marker) => source.split(marker).length - 1;
 // 'web' entry is later synced into the private bundle, move it to 'both' in the
 // same commit that syncs it.
 const PERMANENT_FIXES = [
+  {release:"web v1993",scope:"web",least:1,name:"微信兼容尾部心情并在正文送达后单独补写",marker:"WECHAT_THOUGHT_RECOVERY_V1"},
+  {release:"web v1993",scope:"web",least:1,name:"游戏大厅独立选路与跟随角色微信",marker:"GAME_HUB_ROUTE_V1"},
   {release:"web v1992",scope:"web",least:1,name:"五子棋按人设悔棋",marker:"GOMOKU_UNDO_V1"},
   {release:"web v1992",scope:"web",least:1,name:"五子棋主动认输",marker:"function gomokuResign(g)"},
   {release:"web v1992",scope:"web",least:1,name:"五子棋每手九十秒与超时攻防",marker:"GOMOKU_TIMEOUT_V1"},
