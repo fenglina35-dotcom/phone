@@ -22,11 +22,11 @@ window.WebNeteaseListen = (() => {
     function readAll() { try { const value = JSON.parse(localStorage.getItem(STORE) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch (_) { return {}; } }
     function config(scope = key()) { return readAll()[scope] || { enabled: false, rev: 1, roleId: '', url: '', token: '', cursor: 0 }; }
     function write(value, scope = key()) { if (!scope) throw Error('请先进入小手机网页'); const all = readAll(); all[scope] = value; localStorage.setItem(STORE, JSON.stringify(all)); }
-    function binding(roleId) {
+    function binding(roleId, inspectReset = false) {
         if (!available() || !gateOK()) return null;
         const scope = key(), cfg = config(scope), role = getC(String(roleId || cfg.roleId));
         if (!cfg.enabled || !cfg.verified || cfg.accountReady === false || !role || role.deleted || role.blocked || String(role.id) !== cfg.roleId) return null;
-        if (cfg.sessionId && !cfg.closed && (+cfg.resetAt || 0) !== (+role._memoryResetAt || 0)) return null;
+        if (!inspectReset && cfg.sessionId && !cfg.closed && (+cfg.resetAt || 0) !== (+role._memoryResetAt || 0)) return null;
         return { root: S, scope, account: String(actId()), role, cfg, rev: cfg.rev, resetAt: +role._memoryResetAt || 0 };
     }
     function current(value) { const next = binding(value.role.id); return !!(next && next.root === value.root && next.scope === value.scope && next.account === value.account && next.role === value.role && next.rev === value.rev && next.resetAt === value.resetAt); }
@@ -110,6 +110,72 @@ window.WebNeteaseListen = (() => {
         write(cfg, value.scope);
         paint();
     }
+    // 仅用户手动操作可以跳过旧回执。旧数据绝不经过 adopt 或 apply。
+    async function retireBeforeReset(value, action) {
+        const { cfg, scope, role, resetAt } = value;
+        const previous = Number(cfg.resetAt || 0);
+        const guard = () => {
+            const live = binding(role.id, true);
+            if (!live || live.root !== value.root || live.scope !== scope || live.account !== value.account ||
+                live.role !== role || live.rev !== value.rev || live.resetAt !== resetAt ||
+                live.cfg.sessionId !== cfg.sessionId || Number(live.cfg.resetAt || 0) !== previous)
+                throw Error('陪听信息有变化，请重新核对');
+        };
+        const read = memoryResetAt => call(cfg, 'recover', {accountId:scope, roleId:String(role.id), memoryResetAt});
+        if (revoking) await revoking;
+        guard();
+        let old;
+        try {
+            const latest = await read(resetAt);
+            guard();
+            if (latest.found === true) {
+                validateReceipt(value, latest);
+                adopt(value, latest);
+                return false;
+            }
+            if (latest.found !== false) throw Error('未能确认陪听状态');
+        } catch (error) {
+            if (error.code !== 'session_changed') throw error;
+            guard();
+            old = await read(previous);
+            guard();
+            validateReceipt(value, old);
+            if (!old.found || (cfg.sessionId && old.sessionId !== cfg.sessionId))
+                throw Error('旧陪听编号不一致，已保留原记录');
+        }
+        if (old) {
+            const id = {accountId:scope, roleId:String(role.id), sessionId:old.sessionId};
+            if (!old.closed) {
+                if (!await uiConfirm('角色记忆已重置。结束重置前的陪听？这会退出原房间，保留网易云登录。')) return true;
+                guard();
+                old = await call(cfg, 'stop', id);
+                guard();
+                validateReceipt(value, old);
+                if (!old.closed || old.sessionId !== id.sessionId) throw Error('尚未确认旧陪听结束');
+            }
+            if (old.cursor > (cfg.sessionId ? cfg.ackCursor || 0 : 0)) {
+                if (!await uiConfirm('重置前还有未同步的陪听消息。跳过后，新会话会替换旧记录，无法再同步这些消息。确认跳过？')) return true;
+                guard();
+                const ack = await call(cfg, 'ack', {...id, cursor:old.cursor});
+                guard();
+                if (ack.cursor !== old.cursor) throw Error('旧会话尚未核对完成');
+            }
+        }
+        guard();
+        const next = config(scope);
+        next.closed = true;
+        next.cursor = next.ackCursor = old?.cursor || 0;
+        if (old) next.sessionId = old.sessionId;
+        else delete next.sessionId;
+        delete next.retryUntil;
+        delete next.revocationPending;
+        delete next.pendingStartUntil;
+        next.status = '已保留网易云登录，请点准备陪听开启新会话';
+        write(next, scope);
+        paint();
+        if (action === 'start') await manualAction(action, true);
+        return true;
+    }
     // 只找回本账号、本角色、同一记忆版本的会话。查询失败不等于后台没有会话。
     async function recover(value, timeout) {
         const result = await call(value.cfg, 'recover', {
@@ -186,7 +252,7 @@ window.WebNeteaseListen = (() => {
         const work = (async () => {
             try {
                 let result;
-                if (needsForegroundSync(value.cfg) && !value.cfg.retryUntil) {
+                if (needsForegroundSync(value.cfg) && !value.cfg.retryUntil && (+value.cfg.resetAt || 0) === value.resetAt) {
                     try {
                         result = await call(value.cfg, 'sync', { ...identity(value), after: value.cfg.cursor || 0, clock: clockSettings() }, timeout);
                     } catch (error) {
@@ -236,17 +302,17 @@ window.WebNeteaseListen = (() => {
         await apply(bound, next);
         return next;
     }
-    async function start(roleId) {
+    async function start(roleId, fresh = false) {
         const value = binding(roleId);
         if (!value) throw Error('先在 MCP 工具里连接网易云陪听，并选择这位角色');
         if (starting && current(starting.value)) return starting.promise;
-        const promise = prepare(value);
+        const promise = prepare(value, fresh);
         starting = { value, promise };
         try { return await promise; }
         finally { if (starting?.promise === promise) starting = null; }
     }
-    async function prepare(value) {
-        const old = await sync(value.role.id);
+    async function prepare(value, fresh) {
+        const old = fresh ? null : await sync(value.role.id);
         if (!current(value)) throw Error('账号或角色已改变');
         if (old && !old.closed) return resumeChat(value, old);
         value.cfg = config(value.scope);
@@ -573,7 +639,7 @@ window.WebNeteaseListen = (() => {
             '<p class="hint">iPhone 可用快捷指令报告网易云前台状态。安卓可正常用房间文字聊天，换歌不自动触发点评。</p>' +
             '<button class="btn g" onclick="WebNeteaseListen.openSetupKeys()">手机部署密钥</button>' +
             '<button class="btn imblue" onclick="WebNeteaseListen.saveForm()">保存并验证连接</button><p id="netease-status" class="hint" role="status" style="overflow-wrap:anywhere"></p>' +
-            (cfg.enabled ? '<div class="netease-actions">' + (binding(cfg.roleId) ? '<button class="btn imblue netease-primary" onclick="WebNeteaseListen.manual(\'start\')">准备陪听</button>' : '') + '<button class="btn g" onclick="WebNeteaseListen.accountOpen()">角色登录</button><button class="btn g" onclick="WebNeteaseListen.manual(\'sync\')">同步对话</button><button class="btn g" onclick="WebNeteaseListen.manual(\'end\')">结束一起听</button><button class="btn g" onclick="WebNeteaseListen.disconnect()">断开连接</button></div>' : ''));
+            (cfg.enabled ? '<div class="netease-actions">' + (binding(cfg.roleId, true) ? '<button class="btn imblue netease-primary" onclick="WebNeteaseListen.manual(\'start\')">准备陪听</button>' : '') + '<button class="btn g" onclick="WebNeteaseListen.accountOpen()">角色登录</button><button class="btn g" onclick="WebNeteaseListen.manual(\'sync\')">同步对话</button><button class="btn g" onclick="WebNeteaseListen.manual(\'end\')">结束一起听</button><button class="btn g" onclick="WebNeteaseListen.disconnect()">断开连接</button></div>' : ''));
         paint();
         void refreshTimer();
     }
@@ -900,14 +966,29 @@ window.WebNeteaseListen = (() => {
         }
     }
     /* WEB_NETEASE_MANUAL_START_V1: an explicit button press prepares the same bound role without requesting a model. */
+    let checkingReset = false;
     async function manual(action) {
+        if (checkingReset) return;
+        const value = binding(config().roleId, true);
+        if (value && ['start','sync'].includes(action) && Number.isSafeInteger(value.resetAt) &&
+            value.resetAt > (+value.cfg.resetAt || 0)) {
+            checkingReset = true;
+            try {
+                paint('正在核对重置前的陪听…');
+                if (await retireBeforeReset(value, action)) { paint(); return; }
+            } catch (error) { paint(error.message); return; }
+            finally { checkingReset = false; }
+        }
+        return manualAction(action);
+    }
+    async function manualAction(action, fresh = false) {
         const cfg = config();
         if (action === 'start') {
             if (manualStarting) return;
             manualStarting = true;
             try {
                 paint('正在准备陪听…');
-                const result = await start(cfg.roleId);
+                const result = await start(cfg.roleId, fresh);
                 if (result.paused) { paint(); return; }
                 paint(result.listening?.phase === 'listening' ? '正在网易云陪听' : '准备好了，请在网易云邀请角色账号一起听');
             } catch (error) { paint(error.message); }

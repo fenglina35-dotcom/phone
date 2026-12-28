@@ -176,3 +176,72 @@ test('明确听歌请求绕过配对微信，先准备真实房间再回答，�
         assert.equal(p.app.explicitRequest(content,'other'),false);
     }
 });
+
+async function resetCase({active=false,unsynced=false}={}) {
+    const f=reconnectFixture();
+    await f.start();
+    const s=f.session.session;
+    f.session.upstream.leave=async()=>({ok:true,alreadyOut:true});
+    if(unsynced)f.session.addRow('assistant','重置前的对话','old');
+    if(!active){f.session.finishRoom(s); f.change({closed:true});}
+    f.p.role._memoryResetAt=Date.now()-7*86400000;
+    f.p.rows.length=0;
+    f.calls.length=0;
+    return {...f,s};
+}
+for(const active of [true,false])test('一周前重置记忆，重新准备不导入旧对话 active='+active,async()=>{
+    const {p,s,cfg,session,calls}=await resetCase({active,unsynced:true});
+    await p.app.manual('start');
+    assert.notEqual(session.session.id,s.id);
+    assert.equal(cfg().resetAt,p.role._memoryResetAt);
+    assert.equal(cfg().token,'isolated-phone-token');
+    assert.equal(calls.filter(x=>x==='start').length,1);
+    assert.equal(p.rows.length,0);
+    assert.deepEqual(session.session.snapshot.history,[]);
+    session.addRow('assistant','新对话','new');
+    await p.app.manual('sync');
+    await p.app.manual('sync');
+    assert.deepEqual(p.rows.map(x=>x.content),['新对话']);
+});
+test('先同步后准备，旧会话不回流，普通同步不建房',async()=>{
+    const {p,s,cfg,calls,session}=await resetCase({unsynced:true});
+    await p.app.manual('sync');
+    assert.equal(s.ackCursor,1);assert.equal(p.rows.length,0);
+    assert(!calls.includes('start'));
+    await p.app.manual('start');
+    assert.notEqual(cfg().sessionId,s.id);
+    assert.equal(session.session.snapshot.memoryResetAt,p.role._memoryResetAt);
+});
+
+for (const mode of ['cancel','account','role','id','network','switch','again','ack']) test('重置保护 '+mode,async()=>{
+    const {p,s,cfg,change,calls,session}=await resetCase({unsynced:true});
+    if(mode==='account')s.snapshot.accountId='other';
+    if(mode==='role')s.snapshot.roleId='other';
+    if(mode==='id')change({sessionId:'wrong'});
+    if(mode==='network')p.sandbox.fetch=async()=>{throw Error('offline')};
+    if(mode==='ack'){
+        const fetch=p.sandbox.fetch;
+        p.sandbox.fetch=(url,init)=>url.endsWith('/ack')?Promise.reject(Error('offline')):fetch(url,init);
+    }
+    p.sandbox.uiConfirm=async()=>{
+        if(mode==='switch')p.switchAccount('other');
+        if(mode==='again')p.role._memoryResetAt++;
+        return mode!=='cancel';
+    };
+    await p.app.manual('start');
+    assert.equal(s.ackCursor,0);assert.equal(session.session,s);
+    assert.equal(p.rows.length,0);assert(!calls.includes('start'));assert(!calls.includes('stop'));
+    assert.equal(cfg().token,'isolated-phone-token');
+});
+test('旧场已同步，无需弹窗，连续点击只开一次',async()=>{
+    const {p,calls}=await resetCase();
+    let dialogs=0;p.sandbox.uiConfirm=async()=>{dialogs++;return false};
+    await Promise.all([p.app.manual('start'),p.app.manual('start')]);
+    assert.equal(dialogs,0);assert.equal(calls.filter(a=>a==='start').length,1);
+});
+test('前台自动同步不能导入重置前残留的消息',async()=>{
+    const {p,s,change}=await resetCase({unsynced:true});
+    change({cursor:1,ackCursor:0});
+    await p.app.beforeChat(p.role);
+    assert.equal(s.ackCursor,0);assert.equal(p.rows.length,0);
+});
