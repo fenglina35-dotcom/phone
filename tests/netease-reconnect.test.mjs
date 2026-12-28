@@ -245,3 +245,46 @@ test('前台自动同步不能导入重置前残留的消息',async()=>{
     await p.app.beforeChat(p.role);
     assert.equal(s.ackCursor,0);assert.equal(p.rows.length,0);
 });
+
+for (const mode of ['missing','stale','reset','reset-missing','reset-time']) test('手动结束先核对真实会话 '+mode,async()=>{
+    const f=await resetCase({active:true,unsynced:true});
+    const {p,s,change,calls,cfg}=f;
+    if(!mode.startsWith('reset'))delete p.role._memoryResetAt;
+    if(mode.includes('missing'))change({sessionId:undefined});
+    if(mode==='stale')change({sessionId:'old'});
+    if(mode==='reset-time')s.snapshot.memoryResetAt=p.role._memoryResetAt-100;
+    await p.app.manual('end');
+    assert.equal(s.closed,true);
+    assert.equal(cfg().closed,true);
+    assert.equal(calls.filter(x=>x==='stop').length,1);
+    assert(!calls.includes('start'));
+    if(mode.startsWith('reset')){
+        assert.equal(s.ackCursor,0);
+        assert.equal(p.rows.length,0);
+        await p.app.manual('start');
+        assert.notEqual(cfg().sessionId,s.id);
+        assert.equal(p.rows.length,0);
+    }
+});
+for (const mode of ['cancel','wrongRole','wrongAccount','switch','offline','absent','double']) test('结束保护 '+mode, async()=>{
+    const {p,session,s,change,calls}=await resetCase({active:true,unsynced:true});
+    delete p.role._memoryResetAt;
+    change({sessionId:'missing'});
+    if(mode==='wrongRole')s.snapshot.roleId='other';
+    if(mode==='wrongAccount')s.snapshot.accountId='other';
+    if(mode==='offline')p.sandbox.fetch=async()=>{throw Error('offline')};
+    if(mode==='absent')session.session=null;
+    p.sandbox.uiConfirm=async()=>{if(mode==='switch')p.switchAccount('other');return mode!=='cancel'};
+    await Promise.all([p.app.manual('end'),p.app.manual('end')]);
+    assert.equal(calls.filter(x=>x==='stop').length,mode==='double'?1:0);
+    assert.equal(s.closed,mode==='double');assert(!calls.includes('start'));
+    if(mode!=='double'){assert.equal(p.rows.length,0);assert.equal(s.ackCursor,0)}
+});
+test('重置后本地编号陈旧，经本人确认结束同角色旧场，重新准备',async()=>{
+    const {p,change,cfg,s}=await resetCase({active:true,unsynced:true});
+    change({sessionId:'stale',ackCursor:99});
+    await p.app.manual('end');
+    assert.equal(s.closed,true);assert.equal(cfg().ackCursor,0);
+    await p.app.manual('start');
+    assert.notEqual(cfg().sessionId,s.id);assert.equal(p.rows.length,0);
+});

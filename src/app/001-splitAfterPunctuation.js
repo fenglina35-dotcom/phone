@@ -1,5 +1,5 @@
 //@@ web
-if(window.__NORTH_SHELL_BUILD__!=='1994'){
+if(window.__NORTH_SHELL_BUILD__!=='1995'){
 //@@ private
 if(window.__NORTH_SHELL_BUILD__!=='1951'){
 //@@ end
