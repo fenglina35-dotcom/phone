@@ -2442,28 +2442,43 @@ test('mobile Christmas gift retains an independent index entry and the original 
  assert(!entry.includes('localStorage')&&!entry.includes('app.js')&&!entry.includes('serviceWorker.register'));
 });
 
-test('情侣空间的安卓自建入口只导航到明确的 HTTPS 域名，不复用电脑凭据',async()=>{
+test('安卓微信在情侣空间直接配对，仅把凭据交给自建服务，默认不启用',async()=>{
  const {read}=await import('./_helpers.mjs');
  const {createRequire}=await import('node:module');
  const {chromium}=createRequire(import.meta.url)('playwright');
  const browser=await chromium.launch({args:['--mute-audio']});
  try{
    const p=await browser.newPage({viewport:{width:320,height:700}});
-   await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div id="cou_wxlogin"></div>'}));
+   await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<style>.sw{width:46px;height:26px}</style><div id="cou_wxlogin"></div>'}));
    await p.goto('https://phone.example/');
-   await p.evaluate(()=>Object.assign(window,{S:{couple:{cid:1}},cur:()=>({sub:'remote'}),actId:()=>'main',getC:()=>({id:1})}));
+   await p.evaluate(()=>{
+     window.sent=[];
+     Object.assign(window,{S:{couple:{cid:1}},cur:()=>({sub:'remote'}),actId:()=>'main',cloudId:()=>'test',getC:()=>({id:1})});
+     window.fetch=async(url,o)=>{
+       const v=JSON.parse(o.body).p;
+       sent.push([url,v.action,o.credentials]);
+       return Response.json({status:'PAIRED',gen:1,online:true,enabled:v.action==='on',binding:v.binding})
+     };
+   });
    await p.addScriptTag({content:read('assets/wx-connected.js')});
-   const box=p.locator('#wx-android-entry');
-   assert.equal(await box.count(),1);
-   await box.locator('summary').click();
-   const input=box.locator('input');
-   await input.fill('https://wx.example/');
-   assert.deepEqual(await box.locator('a').evaluateAll(links=>links.map(a=>[a.href,a.rel])),[['https://wx.example/health','noopener noreferrer'],['https://wx.example/','noopener noreferrer']]);
+   const box=p.locator('#wx-v1-controls');
+   assert.match(await box.innerText(),/安卓微信/);
+   assert.doesNotMatch(await box.innerText(),/电脑微信/);
+   await box.locator('[data-wx-pin]').fill('K1-'+'A'.repeat(20));
+   await box.locator('[data-wx-key]').fill('a'.repeat(64));
    for(const value of ['http://wx.example','https://a@wx.example','https://wx.example?secret','https://wx.example/foo','https://phone.example','javascript:alert(1)']){
-     await input.fill(value);
-     assert.equal(await box.locator('a[href]').count(),0);
+     await box.locator('[data-wx-url]').fill(value);
+     await box.locator('[data-wxp=pair]').click();
+     assert.equal(await p.evaluate(()=>sent.length),0);
    }
-   assert.equal(await p.locator('#wx-v1-controls').count(),1);
-   assert.equal(await p.evaluate(()=>JSON.stringify(localStorage).includes('wx.example')),false);
+   await box.locator('[data-wx-url]').fill('https://wx.example/');
+   await box.locator('[data-wxp=pair]').click();
+   await box.locator('[data-wxp=toggle]').waitFor({timeout:3000});
+   assert.equal(await p.evaluate(()=>WxRoleConnection.pairedHere(1)),false);
+   assert.deepEqual(await p.evaluate(()=>sent),[['https://wx.example/rest/v1/rpc/wxpair_v1','pair','omit']]);
+   await box.locator('[data-wxp=toggle]').click();
+   await p.waitForFunction(()=>WxRoleConnection.linked(1),null,{timeout:3000});
+   assert.deepEqual(await p.evaluate(()=>[WxRoleConnection.automatic(1),WxRoleConnection.ledger(1),WxRoleConnection.pairedHere(2)]),[false,false,false]);
+   assert.equal(await p.evaluate(()=>JSON.stringify(S).includes('wx.example')),false);
  }finally{await browser.close()}
 });

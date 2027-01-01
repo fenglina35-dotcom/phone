@@ -36,10 +36,10 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
   });
   page.setDefaultTimeout(5000);
   const group=page.locator('#wx-v1-controls');
-  await group.locator('summary').click();
-  await group.locator('[data-wx-url]').fill('https://demo.one.workers.dev');
+  assert.match(await group.innerText(),/安卓微信/);
+  await group.locator('[data-wx-url]').fill('https://relay.example');
   await group.locator('[data-wx-key]').fill('a'.repeat(64));
-  await group.getByLabel('输入配对码').fill('A'.repeat(20));
+  await group.locator('[data-wx-pin]').fill('K1-'+'A'.repeat(20));
   await group.locator('[data-wxp=pair]').click();
   await group.locator('[data-wxp=toggle]').click();
   await page.waitForFunction(()=>WxRoleConnection.pairedHere(testId),null,{timeout:4000});
@@ -47,7 +47,7 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,decodeUR
   await group.locator('[data-wxp=ledger]').click();
   assert.equal(await page.evaluate(()=>WxRoleConnection.ledger(testId)),true);
   await group.locator('[data-wxp=unlink]').click();
-  await group.getByLabel('输入配对码').waitFor();
+  await group.locator('[data-wx-pin]').waitFor();
   console.log('pair test',await page.evaluate(()=>fixtureRPC));
   await page.evaluate(()=>{openChat(testId)});
 
