@@ -2441,3 +2441,29 @@ test('mobile Christmas gift retains an independent index entry and the original 
  for(const marker of ['CHRISTMAS_PORTRAIT_FRAME_V1',"sceneBack.textContent = '‹'","'返回名字卡片'"])assert(tree.includes(marker),marker);
  assert(!entry.includes('localStorage')&&!entry.includes('app.js')&&!entry.includes('serviceWorker.register'));
 });
+
+test('情侣空间的安卓自建入口只导航到明确的 HTTPS 域名，不复用电脑凭据',async()=>{
+ const {read}=await import('./_helpers.mjs');
+ const {createRequire}=await import('node:module');
+ const {chromium}=createRequire(import.meta.url)('playwright');
+ const browser=await chromium.launch({args:['--mute-audio']});
+ try{
+   const p=await browser.newPage({viewport:{width:320,height:700}});
+   await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div id="cou_wxlogin"></div>'}));
+   await p.goto('https://phone.example/');
+   await p.evaluate(()=>Object.assign(window,{S:{couple:{cid:1}},cur:()=>({sub:'remote'}),actId:()=>'main',getC:()=>({id:1})}));
+   await p.addScriptTag({content:read('assets/wx-connected.js')});
+   const box=p.locator('#wx-android-entry');
+   assert.equal(await box.count(),1);
+   await box.locator('summary').click();
+   const input=box.locator('input');
+   await input.fill('https://wx.example/');
+   assert.deepEqual(await box.locator('a').evaluateAll(links=>links.map(a=>[a.href,a.rel])),[['https://wx.example/health','noopener noreferrer'],['https://wx.example/','noopener noreferrer']]);
+   for(const value of ['http://wx.example','https://a@wx.example','https://wx.example?secret','https://wx.example/foo','https://phone.example','javascript:alert(1)']){
+     await input.fill(value);
+     assert.equal(await box.locator('a[href]').count(),0);
+   }
+   assert.equal(await p.locator('#wx-v1-controls').count(),1);
+   assert.equal(await p.evaluate(()=>JSON.stringify(localStorage).includes('wx.example')),false);
+ }finally{await browser.close()}
+});

@@ -18,7 +18,7 @@ const CORE_FILES=[
   {url:'./cohab-model-diagnostics.js?v='+BUILD,kind:'cohabDiagnostics'},
   {url:'./小手机.html?v='+BUILD+'&r='+HOTFIX,kind:'html'},
   {url:'./license-gate.js?v='+BUILD,kind:'license'},
-  {url:'./assets/wx-connected.js?v='+BUILD,kind:'wxConnected'},
+  {url:'./assets/wx-connected.js?v='+BUILD+'&r=android-entry-1',kind:'wxConnected'},
   {url:'./app.js?v='+BUILD+'&r='+HOTFIX,kind:'app'},
   {url:'./cohab-theater.js?v='+BUILD+'&r=v1274-web-cohab-guests-1',kind:'theater'},
   {url:'./web-hotfix.js?v='+BUILD+'&r=v1995-owner-todo-report-1',kind:'hotfix'},
@@ -193,7 +193,7 @@ function validShellText(kind,text){
     &&text.includes('app.js?v='+BUILD)
     &&text.includes('</style>')
     &&text.includes('</html>');
-  if(kind==='wxConnected')return text.includes('window.WxRoleConnection=Object.freeze')&&text.includes('window.WxDay=Object.freeze')&&text.includes('window.WxLedger=Object.freeze');
+  if(kind==='wxConnected')return text.includes('WX_ANDROID_SELF_HOST_ENTRY_V1')&&text.includes('window.WxRoleConnection=Object.freeze')&&text.includes('window.WxDay=Object.freeze')&&text.includes('window.WxLedger=Object.freeze');
   if(kind==='app')return text.length>1200000
     &&text.includes("const APP_VER='v"+BUILD+' ')
     &&text.includes("window.__NORTH_SHELL_BUILD__!=='"+BUILD+"'")

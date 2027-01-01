@@ -43,9 +43,15 @@ const code = [
   functionSource("chatHistoryWithDateBoundaries")
 ].join("\n");
 
+// 固定本地日历，既验证元旦的“昨天”，也验证隔了多天的跨年标记。
+let clock = new Date(2027, 0, 3, 12).getTime();
+class CalendarDate extends Date {
+  constructor(...args) { super(...(args.length ? args : [clock])); }
+  static now() { return clock; }
+}
 const ctx = {
   console,
-  Date,
+  Date: CalendarDate,
   roleTimeParts: t => {
     const d = new Date(t || Date.now());
     return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
@@ -58,9 +64,14 @@ const ctx = {
 vm.createContext(ctx);
 vm.runInContext(code, ctx);
 
-const lastYear = new Date(new Date().getFullYear() - 1, 11, 31, 23, 59).getTime();
+const lastYear = new Date(2026, 11, 31, 23, 59).getTime();
 assert.match(ctx.chatDateLabel(lastYear), /\d{4}年12月31日/);
 assert.match(ctx.factStamp(lastYear), /\d{4}年12月31日 .*（\d+天前）/);
+
+assert.match(ctx.factStamp(lastYear), /2026年12月31日 .*（3天前）/);
+clock = new Date(2027, 0, 1, 12).getTime();
+assert.match(ctx.factStamp(lastYear), /2026年12月31日 .*（昨天）/);
+assert.match(ctx.chatDateLabel(lastYear), /2026年12月31日/);
 
 const a = new Date(2026, 6, 24, 23, 55).getTime();
 const b = new Date(2026, 6, 25, 0, 5).getTime();
