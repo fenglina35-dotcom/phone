@@ -225,10 +225,39 @@ root.WxPairV1={client,hash};
      notice=({CONFIG:'请核对电脑 02 的项目网址及访问密钥。',BUSY:'这位伴侣已绑定其他电脑，请先解绑。',GONE:'配对码已使用或已失效。',CODE:'请输入完整的 20 位配对码。',OFFLINE:'电脑暂时离线。'})[e.message]||'连接未完成，请检查网络。';
    }finally{busy=false;last=Date.now();draw()}
  }
+ // WX_ANDROID_SELF_HOST_ENTRY_V1 — 仅作导航，凭据由独立站点处理。
+ function androidEntry(){
+   const box=document.createElement('details');
+   box.id='wx-android-entry';
+   box.style.cssText='margin:14px 0;padding:12px 0;border-top:1px solid #8883;font-size:14px';
+   box.innerHTML='<summary style="cursor:pointer;font-weight:600">连接我的安卓 · 内测</summary>'+
+     '<p>只填自己的 HTTPS 域名。配对、授权和任务在自建网页完成，不会同步此处的角色或聊天。</p>'+
+     '<input type="url" autocomplete="off" aria-label="安卓自建网页地址" placeholder="https://你的域名" style="box-sizing:border-box;width:100%;min-width:0;padding:10px;color:inherit;background:#8881;border:1px solid #8884;border-radius:10px;font-size:16px">'+
+     '<p role="status">请勿填写凭据、配对码或密钥。</p>'+
+     '<div hidden><a target="_blank" rel="noopener noreferrer">检查服务</a>　<a target="_blank" rel="noopener noreferrer">打开授权配对页 ↗</a></div>'+
+     '<p style="font-size:12px">先检查服务，看到 ok 为 true 后再去配对。安卓生成的配对码五分钟内有效。隔夜离线仍在观察，自动查岗需要自建网页保持可见。</p>';
+   const input=box.querySelector('input'),links=box.querySelector('div'),status=box.querySelector('[role=status]');
+   const [health,pair]=box.querySelectorAll('a');
+   input.addEventListener('input',()=>{
+     links.hidden=true;
+     for(const a of [health,pair])a.removeAttribute('href');
+     status.textContent='请只填 https:// 加域名，不带端口、路径或密钥。';
+     const value=input.value.trim();
+     if(!/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\/?$/i.test(value))return;
+     const host=new URL(value);
+     if(host.hostname.length>253||host.origin===location.origin)return;
+     status.textContent='请核对这是你的服务器　'+host.hostname;
+     health.href=host.origin+'/health';
+     pair.href=host.origin+'/';
+     links.hidden=false;
+   });
+   return box;
+ }
  function mount(){
    const parent=document.getElementById('cou_wxlogin');
    if(!parent||(parent===ownerNode&&parent.querySelector("#wx-v1-controls"))||cur()?.sub!=='remote')return;
    ownerNode=parent;
+   if(role()&&!parent.querySelector("#wx-android-entry"))parent.appendChild(androidEntry());
    const el=document.createElement('div');el.id='wx-v1-controls';
    parent.appendChild(el);
    el.addEventListener('click',e=>{
