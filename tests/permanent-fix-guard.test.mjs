@@ -2480,5 +2480,18 @@ test('安卓微信在情侣空间直接配对，仅把凭据交给自建服务�
    await p.waitForFunction(()=>WxRoleConnection.linked(1),null,{timeout:3000});
    assert.deepEqual(await p.evaluate(()=>[WxRoleConnection.automatic(1),WxRoleConnection.ledger(1),WxRoleConnection.pairedHere(2)]),[false,false,false]);
    assert.equal(await p.evaluate(()=>JSON.stringify(S).includes('wx.example')),false);
+   // WX_ANDROID_UPGRADE_V1 · 模拟浏览器已有非安卓配对，保留原记录和入口。
+   await p.evaluate(()=>{
+     const k='wx.real.paired.v1',r=JSON.parse(localStorage.getItem(k));
+     delete r.custom;r.on=false;localStorage.setItem(k,JSON.stringify(r));
+     window.oldBinding=localStorage.getItem(k);
+     document.getElementById('cou_wxlogin').replaceWith(Object.assign(document.createElement('div'),{id:'cou_wxlogin'}));
+   });
+   await box.locator('[data-legacy-binding]').waitFor({timeout:3000});
+   assert.match(await box.innerText(),/安卓微信/);
+   assert.equal(await box.locator('[data-wx-pin]').count(),0);
+   assert.equal(await p.evaluate(()=>localStorage.getItem('wx.real.paired.v1')===window.oldBinding),true);
+   assert.ok(REL.web>1995);
+   assert.ok(read('sw.js').includes("text.includes('WX_ANDROID_UPGRADE_V1')"));
  }finally{await browser.close()}
 });

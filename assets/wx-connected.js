@@ -176,7 +176,10 @@ root.WxPairV1={client,hash};
    const title=!r?'未配对':!ready?'已暂停':!state?'连接中':!state.online?'电脑离线':state.enabled?'已连接':state.pc===false?'电脑已暂停':'已配对';
    const icon='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="2" y="4" width="20" height="13.5" rx="3"/><path d="M12 18v3m-4 0h8"/><path fill="currentColor" stroke="none" d="M12 14.7 8.1 11a2.35 2.35 0 0 1 3.9-2.6 2.35 2.35 0 0 1 3.9 2.6z"/></svg>';
    if(!r||isAndroid(r))return drawAndroid(el,r,c,ready,icon,button);
-   el.innerHTML='<div class="wp-title">'+icon+'电脑微信<span class="wp-state '+(ready&&state?.online&&state?.enabled?'online':'')+'">'+title+'</span></div>'+
+   // WX_ANDROID_UPGRADE_V1：旧绑定继续由原服务管理，不迁移凭据。
+   el.innerHTML='<div class="wp-title">'+icon+'安卓微信<span class="wp-state">已有旧配对</span></div>'+
+   '<div class="wp-note" data-legacy-binding>当前浏览器已配对其他设备。继续使用原设备无需操作。只有确定要换到安卓时，才解除下方旧配对。</div>'+
+   '<div class="wp-title" style="margin-top:14px">原设备 · 电脑微信<span class="wp-state '+(ready&&state?.online&&state?.enabled?'online':'')+'">'+title+'</span></div>'+
    (!r&&c?'<details style="font-size:12px;margin-top:9px"><summary>自建中转（可选）</summary><div class="wp-line"><input data-wx-url type="url" autocomplete="off" placeholder="电脑 02 中的项目网址"></div><div class="wp-line"><input data-wx-key type="password" autocomplete="off" placeholder="Publishable key 或 RELAY_KEY"></div></details><div class="wp-line"><input aria-label="输入配对码" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="26" placeholder="输入电脑上的配对码">'+button('pair','配对')+'</div>':'')+
    (ready?'<div class="wp-switch"><span id="wx-v1-label"></span><button type="button" aria-label="允许伴侣操作真实微信" role="switch" aria-checked="'+!!(r.on&&!r.pending)+'" class="sw '+(r.on&&!r.pending?'on':'')+'" data-wxp="toggle" '+(busy||r.pending?'disabled':'')+'></button></div>':'')+
    (ready?'<div class="wp-switch"><span>允许伴侣查看微信记账</span><button type="button" aria-label="允许伴侣查看微信记账" role="switch" aria-checked="'+!!r.ledger+'" class="sw '+(r.ledger?'on':'')+'" data-wxp="ledger"></button></div>':'')+
@@ -184,7 +187,7 @@ root.WxPairV1={client,hash};
    (r?'<div class="wp-footer">'+(ready&&state?.enabled?button('ping','测试连接'):'')+button('unlink','解除配对')+'</div>':'');
    if(ready)window.WxCheckHistory.render(el,r.link);
    if(ready)el.querySelector('#wx-v1-label').textContent='允许 '+name+' 操作真实微信';
-   el.querySelector('.wp-note').textContent=notice||(r?.pending?'等待联网完成关闭或解绑':!c?'请先在主账号连接情侣空间':!r?'请在电脑端生成配对码，5 分钟内有效。':
+   el.querySelector('[role=status]').textContent=notice||(r?.pending?'等待联网完成关闭或解绑':!c?'请先在主账号连接情侣空间':!r?'请在电脑端生成配对码，5 分钟内有效。':
    !ready?'请解除旧配对后再连接。':'开启后，名单、聊天截图会交给角色模型，可真实代发或删除好友。记账另含逐笔明细。关闭可暂停。');
  }
  async function run(op,pin){
