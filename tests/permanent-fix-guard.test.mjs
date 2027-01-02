@@ -118,6 +118,8 @@ const PERMANENT_FIXES = [
   {release:"web v1988",scope:"web",least:1,name:"原样输出区分通话台词与微信语音条",marker:"RAW_VOICE_ENVELOPE_V1"},
   {release:"web v1987",scope:"both",least:1,file:"cohab-theater.js",name:"剧场每位成员独立路线和模型",marker:"THEATER_CAST_ROUTES_V1"},
   {release:"web v1987",scope:"both",least:1,name:"共同生活查看无结果后继续本轮",marker:"COHAB_INSPECTION_CONTINUE_V1"},
+  {release:"web v1997",scope:"web",least:1,file:"index.html",name:"长期未打开可独立更新",marker:"WEB_DIRECT_UPDATE_V1"},
+  {release:"web v1997",scope:"web",least:1,file:"sw.js",name:"弱网逐文件续传",marker:"WEB_RESUME_CORE_V1"},
   {release:"web v1984",scope:"web",least:1,file:"小手机.html",name:"开屏自动更新",marker:"WEB_BOOT_UPDATE_V1"},
   {release:"web v1984",scope:"web",least:1,file:"sw.js",name:"报告核心资源校验进度",marker:"north-update-progress"},
   {release:"web v1983",scope:"web",least:1,file:"小手机.html",name:"薄雪开屏完整八秒",marker:"SNOW_PAW_FULL_V2"},

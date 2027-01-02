@@ -12,7 +12,55 @@ html,body{margin:0;height:100%;background:#111;color:#ddd;font-family:-apple-sys
 <body>
 <div class="box"><div class="ico">📱</div><div class="txt">正在打开最新版 North 小手机…</div><a id="open" href="./小手机.html">如果没有自动打开，请点这里</a></div>
 <script>
-(function(){var target='./小手机.html?v=1996&open='+Date.now();var a=document.getElementById('open');if(a)a.href=target;setTimeout(function(){location.replace(target);},80);})();
+(function(){
+  const target='./小手机.html?v=1997&open='+Date.now();
+  const link=document.getElementById('open');
+  link.href=target;
+  if(new URLSearchParams(location.search).get('update')!=='1'){
+    setTimeout(()=>location.replace(target),80);
+    return;
+  }
+  // WEB_DIRECT_UPDATE_V1 旧入口也能单独打开此页，无需先启动旧程序。
+  const status=document.querySelector('.txt');
+  const build=new URL(target,location.href).searchParams.get('v');
+  let done=false,timer;
+  function stop(message){
+    if(done)return;
+    done=true;
+    clearTimeout(timer);
+    status.textContent=message;
+    link.textContent='重新尝试更新';
+    link.href='./index.html?update=1&t='+Date.now();
+  }
+  link.textContent='先打开小手机';
+  if(!('serviceWorker' in navigator)){
+    status.textContent='当前浏览器无法安装离线更新，请用原来的浏览器打开。';
+    return;
+  }
+  function watch(text){
+    status.textContent=text;
+    clearTimeout(timer);
+    timer=setTimeout(()=>stop('下载暂未完成，已保存的文件可继续使用。'),120000);
+  }
+  const service=navigator.serviceWorker;
+  const ask=()=>service.controller&&service.controller.postMessage({type:'north-version-query'});
+  service.addEventListener('controllerchange',ask);
+  service.addEventListener('message',event=>{
+    const d=event.data||{};
+    if(done||!event.source||new URL(event.source.scriptURL).pathname!==new URL('sw.js',location.href).pathname||!/^\d+$/.test(String(d.build))||Number(d.build)<Number(build))return;
+    if(d.type==='north-update-progress')watch('正在下载 v'+d.build+' · '+d.checked+'/'+d.total);
+    if(d.type==='north-update-failed')stop('下载未完成，请重试。已保存的文件不用重新下载。');
+    if(d.type==='north-update-ready'&&event.source===service.controller){
+      done=true;
+      clearTimeout(timer);
+      location.replace('./小手机.html?north_update='+d.build);
+    }
+  });
+  watch('正在连接更新服务…');
+  ask();
+  service.register('./sw.js?v='+build+'&r=v'+build+'-owner-todo-report-1',{updateViaCache:'none'})
+    .then(ask).catch(()=>stop('未能连接更新服务，请检查网络后重试。'));
+})();
 </script>
 </body>
 </html>

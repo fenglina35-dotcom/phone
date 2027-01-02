@@ -1,6 +1,6 @@
-const BUILD='1996';
-const HOTFIX='v1996-owner-todo-report-1';
-const SHELL_CACHE='north-shell-v1996-owner-todo-report-1';
+const BUILD='1997';
+const HOTFIX='v1997-owner-todo-report-1';
+const SHELL_CACHE='north-shell-v1997-owner-todo-report-1';
 const GLASS_ICON_CACHE='north-glass-icons-v2';
 const GLASS_ICON_PACKS=['black','gray','pink','blue'];
 const GLASS_ICON_KEYS=['browser','calendar','cinema','couple','douyin','dread','food','games','mail','moments','music','offline','phoneapp','roleplay','settings','shop','spy','tale','tasks','travel','wechat','worldbook','x'];
@@ -21,7 +21,7 @@ const CORE_FILES=[
   {url:'./assets/wx-connected.js?v='+BUILD+'&r=android-chat-2',kind:'wxConnected'},
   {url:'./app.js?v='+BUILD+'&r='+HOTFIX,kind:'app'},
   {url:'./cohab-theater.js?v='+BUILD+'&r=v1274-web-cohab-guests-1',kind:'theater'},
-  {url:'./web-hotfix.js?v='+BUILD+'&r=v1996-owner-todo-report-1',kind:'hotfix'},
+  {url:'./web-hotfix.js?v='+BUILD+'&r=v1997-owner-todo-report-1',kind:'hotfix'},
   {url:'./photo-album.js?v='+BUILD,kind:'album'},
   {url:'./role-video.js?v='+BUILD,kind:'roleVideo'},
   {url:'./task-notes.js?v='+BUILD,kind:'tasks'},
@@ -206,7 +206,7 @@ function validShellText(kind,text){
     &&text.includes('theaterRevealActorItems')
     &&!text.includes('cohabReplyCore=async');
   if(kind==='hotfix')return text.length>800
-    &&text.includes("window.__NORTH_WEB_HOTFIX__='v1996-owner-todo-report-1'")
+    &&text.includes("window.__NORTH_WEB_HOTFIX__='v1997-owner-todo-report-1'")
     &&text.includes('reconcileExpiredWxLogin')
     &&text.includes('withBaseImageCheck')
     &&text.includes('isStoredImgRef');
@@ -221,7 +221,10 @@ function validShellText(kind,text){
 }
 async function checkedResponse(request,kind,tries){
   const response=await fetchRetry(request,{cache:'no-store'},tries||1);
-  if(!response||!response.ok)throw new Error('HTTP '+(response&&response.status));
+  return validateShellResponse(response,kind);
+}
+async function validateShellResponse(response,kind){
+  if(!response||!response.ok||response.status===206)throw new Error('HTTP '+(response&&response.status));
   if(kind==='stardewCover'){
     const bytes=new Uint8Array(await response.arrayBuffer());
     if(bytes.length<1000||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw new Error('incomplete '+kind);
@@ -265,20 +268,44 @@ self.addEventListener('install',event=>{
     const cache=await caches.open(SHELL_CACHE);
     // WEB_BOOT_UPDATE_V1 进度按已校验的核心文件计数，只有激活并接管后才可切换。
     const pages=await self.clients.matchAll({type:'window',includeUncontrolled:true}).catch(()=>[]);
-    let checked=0,failed=false;
+    // WEB_RESUME_CORE_V1 只复用本版本已校验的核心资源，失败不影响当前运行的旧版。
+    let checked=0,next=0,failure=null;
     function report(type){
       for(const page of pages)try{page.postMessage({type,build:BUILD,checked,total:CORE_FILES.length})}catch(_){}
     }
+    async function download(item){
+      for(let attempt=0;attempt<3;attempt++){
+        const controller=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),item.kind==='app'?90000:30000);
+        try{
+          const url=item.url+(attempt?'&north_retry='+Date.now():'');
+          const response=await fetch(url,{cache:'no-store',signal:controller.signal});
+          return await validateShellResponse(response,item.kind);
+        }catch(error){
+          if(attempt===2)throw error;
+        }finally{clearTimeout(timer);}
+        await sleep(450*(attempt+1));
+      }
+    }
+    async function fill(){
+      while(next<CORE_FILES.length){
+        const item=CORE_FILES[next++];
+        try{
+          const hit=await cache.match(item.url);
+          if(!hit||!hit.ok||!validShellText(item.kind,await hit.text())){
+            await cache.put(item.url,await download(item));
+          }
+          checked++;
+          report('north-update-progress');
+        }catch(error){failure=error;}
+      }
+    }
     report('north-update-progress');
-    try{
-      const core=await Promise.all(CORE_FILES.map(async item=>{
-        const response=await checkedResponse(item.url,item.kind,3);
-        checked++;
-        if(!failed)report('north-update-progress');
-        return {item,response};
-      }));
-      for(const entry of core)await cache.put(entry.item.url,entry.response);
-    }catch(err){failed=true;report('north-update-failed');throw err;}
+    await Promise.all(Array.from({length:4},fill));
+    if(failure||checked!==CORE_FILES.length){
+      report('north-update-failed');
+      throw failure||new Error('shell cache incomplete');
+    }
     await self.skipWaiting();
   })());
 });
@@ -316,7 +343,7 @@ async function travelImageSave(cache,key,response){
   try{while(true){const next=await reader.read();if(next.done)break;bytes+=next.value.byteLength;if(bytes>TRAVEL_IMAGE_MAX_BYTES){reader.cancel().catch(()=>{});return;}chunks.push(next.value);}}finally{reader.releaseLock();}
   const headers=new Headers(response.headers);headers.delete('content-encoding');headers.set('content-length',String(bytes));
   await cache.put(key,new Response(new Blob(chunks),{status:response.status,headers}));
-  const keys=await cache.keys();let total=0;const sizes=[];for(const old of keys){const r=await cache.match(old);let n=Number(r?.headers.get('content-length'));if(!Number.isFinite(n)||n<=0)n=r?(await r.arrayBuffer()).byteLength:0;sizes.push(n);total+=n;}let count=keys.length;for(let i=0;i<keys.length&&(count>TRAVEL_IMAGE_MAX_FILES||total>TRAVEL_IMAGE_TOTAL_BYTES);i++){await cache.delete(keys[i]);total-=sizes[i];count--;}
+  const keys=await cache.keys();let total=0;const sizes=[];for(const old of keys){const r=await cache.match(old);let n=Number(r?r.headers.get('content-length'):NaN);if(!Number.isFinite(n)||n<=0)n=r?(await r.arrayBuffer()).byteLength:0;sizes.push(n);total+=n;}let count=keys.length;for(let i=0;i<keys.length&&(count>TRAVEL_IMAGE_MAX_FILES||total>TRAVEL_IMAGE_TOTAL_BYTES);i++){await cache.delete(keys[i]);total-=sizes[i];count--;}
 }
 async function travelImageResponse(request,event){
   const url=new URL(request.url),key=new Request(url.origin+url.pathname);let cache;

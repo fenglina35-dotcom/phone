@@ -1,4 +1,4 @@
-if(window.__NORTH_SHELL_BUILD__!=='1996'){
+if(window.__NORTH_SHELL_BUILD__!=='1997'){
   if(typeof window.__northBootFail==='function')window.__northBootFail('页面与脚本版本不一致，请修复页面缓存');
   throw new Error('North shell version mismatch');
 }
@@ -637,7 +637,7 @@ function gateOK(){if(NORTH_PREVIEW)return true;if(!SHARE_GATE)return true;try{
   if(window.NorthLicense&&NorthLicense.session())return true;
   return localStorage.getItem('yibei_unlocked')===String(SHARE_EPOCH);
 }catch(e){return false;}}
-const APP_VER='v1996 · 安卓微信配对与网页更新';
+const APP_VER='v1997 · 弱网更新逐文件续传';
 const VOICE_MAX_CHARS=300;
 const VOICE_MAX_SECONDS=60;
 const VOICE_AUDIO_TTL_MS=24*60*60*1000;
@@ -2886,7 +2886,7 @@ async function northUpdateManualCheck(){if(_northUpdateManualBusy||privateNative
 async function northUpdateInstallNow(){if(_northUpdateManualBusy||!_northUpdatePending)return;_northUpdateManualBusy=true;const button=document.getElementById('north-update-install');if(button)button.disabled=true;try{if(!await saveNowAsync())throw Error('当前数据未确认保存，请稍后重试');northUpdateReload();}catch(e){northUpdateManualStatus(String(e&&e.message||'保存未完成，请稍后重试'),true);if(button)button.disabled=false;}finally{_northUpdateManualBusy=false;}}
 function appServiceWorkerMessage(e){const d=e&&e.data||{};if(d.type==='north-update-ready'){if(_northUpdateManualBusy){const build=String(d.build||'').replace(/\D/g,'');if(northBuildNumber(build)>northBuildNumber(window.__NORTH_SHELL_BUILD__))_northUpdatePending=build;}else northUpdateAvailable(d.build);return;}appRouteFromNotify(d);}
 function registerSW(){if(_swReady)return _swReady;if(NORTH_PREVIEW||!('serviceWorker'in navigator)||location.protocol==='file:')return Promise.resolve(null);
-  const url='sw.js?v=1996&r=v1996-owner-todo-report-1';
+  const url='sw.js?v=1997&r=v1997-owner-todo-report-1';
   if(!_swEventsBound){_swEventsBound=true;navigator.serviceWorker.addEventListener('message',appServiceWorkerMessage);}
   _swReady=navigator.serviceWorker.register(url,{updateViaCache:'none'}).catch(()=>navigator.serviceWorker.register(url)).then(reg=>{const ask=()=>northUpdateCheck(reg);ask();setTimeout(ask,800);const watch=()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='activated')ask();});};reg.addEventListener('updatefound',watch);watch();navigator.serviceWorker.addEventListener('controllerchange',ask);window.addEventListener('pageshow',ask);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask();});setInterval(()=>reg.update().catch(()=>{}),15*60*1000);return reg;}).catch(()=>null);
   return _swReady;}
@@ -21780,7 +21780,7 @@ function wxLoginIntroFallback(c,cid,intent,sentKeys){if(!intent||!intent.intro||
   try{const p=phoneFriendState();(p.friends||[]).forEach(f=>{const id=(''+(f.phone_id||f.id)).toUpperCase();const arr=pfMsgList(p.messages,id);items.push({type:'pf',id,name:pfFriendDisplayName(f),score:arr.length?(arr[arr.length-1].time||0):0});});}catch(_){}
   items.sort((a,b)=>b.score-a.score);let n=[...sentKeys].filter(k=>k.indexOf('role:')===0||k.indexOf('pf:')===0).length;items.some(it=>{if(n>=max)return true;const key=it.type+':'+it.id;if(sentKeys.has(key))return false;if(wxLoginRepeatTarget(c,it.type,it.id,it.name)){sentKeys.add(key);return false;}const say=wxLoginIntroLine(c,it.type,it.name),actor=wxLoginSelfName(c);if(it.type==='role'){msgs(it.id).push({role:'user',type:'text',content:say,time:Date.now(),id:uid(),_wxlogin:true,_wxloginBy:cid,_wxloginByName:actor});const tc=getC(it.id);if(tc&&!tc.blocked)scheduleReply(it.id);}else if(it.type==='pf'){sendPhoneFriendBody(it.id,say,{silent:true});}wxLoginRecordAction(c,'send',it.name,say);sentKeys.add(key);S.wxLogin.did=S.wxLogin.did||[];S.wxLogin.did.push('你借用'+S.me.name+'账号向「'+it.name+'」介绍了自己');n++;return n>=max;});}
 function wxLoginCompletionChannel(cid,opt){opt=opt&&typeof opt==='object'?opt:{};if(opt.channel==='cohab'||opt.channel==='online')return opt.channel;const c=getC(cid),latest=c&&typeof roleLatestUserChannel==='function'?roleLatestUserChannel(c,'online'):'online';return latest==='cohab'?'cohab':'online';}
-function wxRealLoginEnabled(cid){return !!window.WxRoleConnection?.pairedHere?.(cid);}
+function wxRealLoginEnabled(cid){return !!(window.WxRoleConnection&&window.WxRoleConnection.pairedHere&&window.WxRoleConnection.pairedHere(cid));}
 function wxDoLogin(cid){if(wxRealLoginEnabled(cid)||wxLoginActive())return;const c=getC(cid),opt=arguments[1]&&typeof arguments[1]==='object'?arguments[1]:{};if(!c)return;
   if(remoteControlActive())return;const channel=wxLoginCompletionChannel(cid,opt),laneToken=rolePhoneInspectionAcquire(channel,cid,'登录微信');if(!laneToken)return;
   const now=Date.now(),until=now+60000,previousSaw=c.wxLoginHistory&&c.wxLoginHistory[0]&&c.wxLoginHistory[0].saw||'';S.wxLogin={by:cid,sessionId:uid(),startedAt:now,until,processing:true,processingUntil:until+45000,did:[],actions:[],deferredNotes:[],previousSaw,channel,laneToken};save();wxLoginStartTimer();
@@ -22279,9 +22279,9 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
     const _routeIndex=roleChatRouteIndex(c),_md={allowWechatThought:true,roleReplyLanguageGuard:true,routeIndex:_routeIndex,aux:c.model==='aux',complete:true,unfilteredOutput:_rawOutput,roleInterceptAudit:_replyAudit,roleInterceptStage:'微信回复候选',roleVoiceFormatRepair:true,roleVoiceRequested:_voiceRequired},_repairMd=Object.assign({},_md,{aux:c.model==='aux'||wechatAuxConfigured(_routeIndex),roleInterceptStage:'微信纠正候选'}),_routeState={fallback:false};// 正常回复走当前角色自己的路线；主模型失败/跳出角色时才用同一路线的副模型重试一次
     _md.wechatThoughtOff=_repairMd.wechatThoughtOff=S.settings.showMoodTag===false;
     _md.diagnosticFeatureKey='wechat';_repairMd.diagnosticFeatureKey='wechat';_md.reasoningCapture=_reasoningCapture;_repairMd.reasoningCapture=_reasoningCapture;
-    const _wxChat=!note&&!_neteaseListenTurn&&!_roleSongPlan&&window.WxRoleConnection?.pairedHere(id)&&_lu?.type==='text'&&!_lu.quote&&!_lu._call;
+    const _wxChat=!note&&!_neteaseListenTurn&&!_roleSongPlan&&window.WxRoleConnection&&window.WxRoleConnection.pairedHere(id)&&_lu&&_lu.type==='text'&&!_lu.quote&&!_lu._call;
     const _wxScope=_wxChat?WxRoleConnection.scope():null;
-    if(_wxChat&&!window.wxLoginSignal?.bill(_lu.content))_pin.content+=window.wxLoginSignal?.prompt(c,false)||'';
+    if(_wxChat&&!(window.wxLoginSignal&&window.wxLoginSignal.bill(_lu.content)))_pin.content+=(window.wxLoginSignal&&window.wxLoginSignal.prompt(c,false))||'';
     const _wxDeliver=async(_wx,claimed=false)=>{
          try{
            if((!claimed&&!await replyHandoffClaimLocal(_handoffTurn))||!_wx.current())return false;
@@ -22318,14 +22318,14 @@ async function aiReply(id,note,replyToken,replyAccount,replyIntent,replyOptions)
            if(_ledgerHandled)window.WxReturn.finish(_wxLocalTurn,_relaySaved===true);else await window.WxDay.rendered(_wxLocalTurn,_rows,_shown);
            return true;
          }finally{
-           if(typingEl?.isConnected)typingEl.remove();
+           if(typingEl&&typingEl.isConnected)typingEl.remove();
          }
     };
     const _wx=!note&&!_neteaseListenTurn&&!_roleSongPlan&&window.WxRoleConnection&&window.WxRoleConnection.pairedHere(id)?await window.wxPairedTurn(c,_lu,replyToken):null;
     if(_wx)return await _wxDeliver(_wx);
     if(!note)_md.mcpContext=MCPTools.chatContext(id,()=>!replyStale(id,replyToken,replyAccount)&&actId()===replyAccount,_lu);
     let content;try{content=await wechatPrimaryReply([{role:'system',content:_sys},...hist,_pin],_md,_routeState,c);}catch(e){if(e&&e.mcpNoRetry)throw e;if(_roleSongPlan){content=roleSongAttachPlan('',id,_roleSongPlan);toast('开场回复暂不可用，先发送已完成演唱');}else{if(!_naturalOn||_routeState.fallback)throw e;_routeState.fallback=true;wechatModelRouteNotice(c,_repairMd.aux);content=await chatAPI([{role:'system',content:_stableSys},...hist,_pin],_repairMd);}}const _rawPrimaryCandidate=String(content==null?'':content);content=_rawOutput?modelUnfilteredText(content):roleVisibleEnvelopeText(content);if(!await replyHandoffClaimLocal(_handoffTurn)){if(typingEl&&typingEl.isConnected)typingEl.remove();return false;}if((replyStale(id,replyToken,replyAccount)||(typeof rolePreciseTimeNoteValid==='function'&&!rolePreciseTimeNoteValid(note,id)))||actId()!==replyAccount)return false;
-    if(_wxChat&&window.wxLoginSignal?.tag(content)){
+    if(_wxChat&&(window.wxLoginSignal&&window.wxLoginSignal.tag(content))){
       content=wxLoginSignal.strip(content);
       if(wxLoginSignal.bill(_lu.content))return false;
       if(_wxScope!==WxRoleConnection.scope()||!WxRoleConnection.pairedHere(id))return false;
@@ -23664,8 +23664,8 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     cf+=callSpyRecentPrompt(c.id)+lifeNoteModelPrompt(c,typeof promptCompact==='function'&&promptCompact('notebook'));
     /* 共同生活语音模式：生成提示时这一段先不算进微信/电话跨渠道记录（会被标成“视频通话”），它已经在共同生活历史里 */const _cvRestore=(_call.cohab&&typeof CohabVoice!=='undefined'&&CohabVoice.hideSession)?CohabVoice.hideSession(c,sess):null;
     cf+=roleSongPrompt(c,_luc&&msgToText(_luc),'call',_roleSongPlan);
-    const _callQuery=(sysNote||'')+'\n'+hist.slice(-6).map(x=>x.content||'').join('\n'),_callMemory=selectRelevantMemory(c,_callQuery,5),sys=((_call.cohab&&typeof CohabVoice!=='undefined')?CohabVoice.system(c,_callQuery)+cf:buildSystem(c,{natural:wechatNaturalOn(),query:_callQuery,promptChannel:video?'video':'voice',selectiveMemory:true,memoryItems:_callMemory.items})+memoryRetrievalPrompt(c,_callMemory)+cf)+(!_videoVision&&!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion&&!_call.cohab?window.wxLoginSignal?.prompt(c,true)||'':'');
-    const _wxCallScope=window.WxRoleConnection?.pairedHere(c.id)?WxRoleConnection.scope():null;
+    const _callQuery=(sysNote||'')+'\n'+hist.slice(-6).map(x=>x.content||'').join('\n'),_callMemory=selectRelevantMemory(c,_callQuery,5),sys=((_call.cohab&&typeof CohabVoice!=='undefined')?CohabVoice.system(c,_callQuery)+cf:buildSystem(c,{natural:wechatNaturalOn(),query:_callQuery,promptChannel:video?'video':'voice',selectiveMemory:true,memoryItems:_callMemory.items})+memoryRetrievalPrompt(c,_callMemory)+cf)+(!_videoVision&&!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion&&!_call.cohab?(window.wxLoginSignal&&window.wxLoginSignal.prompt(c,true))||'':'');
+    const _wxCallScope=window.WxRoleConnection&&window.WxRoleConnection.pairedHere(c.id)?WxRoleConnection.scope():null;
     const _md=Object.assign({diagnosticRoleId:c.id,diagnosticChannel:'call',callDiagnosticTurn:_callDiag,roleReplyLanguageGuard:true,...(_call&&_call.cohab&&typeof cohabVoiceModelOpt==='function'?cohabVoiceModelOpt(c):{routeIndex:roleChatRouteIndex(c),aux:c.model==='aux'}),complete:true,max:callReplyBudget(c),unfilteredOutput:_rawOutput},_callOpts),_videoVisionTurn=sysNote||('[视频通话当前画面]\n'+_videoVisionScene);let _activeCallMd=_md;const _callChat=(messages,routeMd)=>{const rows=messages.slice();if(_videoVisionAutomatic){const last=rows[rows.length-1];if(last&&last.role==='user')rows[rows.length-1]={role:'user',content:String(last.content||'')+'\n\n'+_videoVisionTurn};else rows.push({role:'user',content:_videoVisionTurn});}return Promise.resolve(callChatWithRetry(rows,routeMd||_activeCallMd,c)).then(t=>typeof t==='string'&&typeof roleStripReasoningBlocks==='function'?roleStripReasoningBlocks(t):t);};/* REASONING_TAGS_V2：通话（语音、视频）模型回的思考块不当台词 */
     const _ordinaryCallContinuity=!_videoVision&&!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion?roleReplyContinuityPin(c,Date.now(),_call.cohab?{channel:'cohab'}:undefined):'';
     const _initialCallMessages=_videoVisionAutomatic?[{role:'system',content:sys},{role:'system',content:personaPin(c)}]:[{role:'system',content:sys},...hist,{role:'system',content:personaPin(c)+_ordinaryCallContinuity+(_call.cohab||_videoVision||_screenShareEvent||_connectionEvent||_inspectionCompletion?'':roleGrudgeJailPin(c))}];if(_cvRestore)_cvRestore();
@@ -23709,7 +23709,7 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     const _callSmartHomeDraft=content,_callSmartHomeFinal=await smartHomeRoleFinalize(content,c,(_luc&&msgToText(_luc))||'',prompt=>_rawOutput?Promise.resolve(content):_callChat([{role:'system',content:sys},...hist,{role:'assistant',content:_callSmartHomeDraft},{role:'user',content:prompt},{role:'system',content:personaPin(c)}]));if(!_call||_call.session!==sess)return;content=_rawOutput?smartHomeRoleStripTags(content):_callSmartHomeFinal.content;
     // 通话里他想登录微信或申请远控：先说完并挂断，确认电话结束后才继续（在标签被抹掉前先记下来）
     const wantRealWx=!!(_wxCallScope&&!_videoVision&&!_screenShareEvent&&!_connectionEvent&&!_inspectionCompletion&&!_call.cohab&&
-      _call.session===sess&&!window.wxLoginSignal?.bill(_luc?._cs===sess?_luc.content:'')&&_wxCallScope===WxRoleConnection.scope()&&window.wxLoginSignal?.tag(content)&&WxRoleConnection.pairedHere(c.id));
+      _call.session===sess&&!(window.wxLoginSignal&&window.wxLoginSignal.bill(_luc&&_luc._cs===sess?_luc.content:''))&&_wxCallScope===WxRoleConnection.scope()&&(window.wxLoginSignal&&window.wxLoginSignal.tag(content))&&WxRoleConnection.pairedHere(c.id));
     if(wantRealWx)content=wxLoginSignal.strip(content);
     const wantWxLogin=!!(S.couple&&S.couple.cid===_call.id&&S.couple.wxLoginAuth&&!wxRealLoginEnabled(_call.id)&&!wxLoginActive()&&/[\[【]\s*登录微信\s*[\]】]/.test(content));
     const wantRemoteControl=!!(remoteControlAllowed(_call.id)&&!remoteControlActive()&&/[\[【]\s*(?:申请)?远程操控(?:手机)?\s*[\]】]/.test(content));
@@ -23798,11 +23798,11 @@ async function callAI(sysNote,opts){if(!_call)return;const _rawOutput=typeof mod
     if(_callJailTags.length&&_call&&_call.session===sess&&!_callStateStale()){const spoken=msgs(c.id).filter(m=>!_callJailBefore.has(m.id)&&m.role==='assistant'&&m.type==='text'&&m._cs===sess).map(m=>m.content||'').join('\n');if(roleJailAnnounced(spoken,c)&&await persistWechatMessagesNow()){if(!_call||_call.session!==sess||_callStateStale())return;applyControlTags(_callJailTags.join('\n'),c,c.id,_statedPwd,'',undefined,spoken,true);}}
     if(_screenShareResumeDecision&&_call&&_call.session===sess&&callScreenShareOn())callScreenAutonomyApply(_screenShareResumeDecision);
     if(wantRealWx){
-      const activeCall=_call,account=actId(),input=_luc?._cs===sess?_luc:null;
+      const activeCall=_call,account=actId(),input=_luc&&_luc._cs===sess?_luc:null;
       setTimeout(()=>{
         if(!_call||_call!==activeCall||_call.session!==sess||_call.id!==c.id||actId()!==account||
           _wxCallScope!==WxRoleConnection.scope()||!WxRoleConnection.pairedHere(c.id)||getC(c.id)!==c)return;
-        if(input&&msgs(c.id).findLast(x=>x.role==='user'&&x._cs===sess)?.id!==input.id)return;
+        if(input&&(msgs(c.id).slice().reverse().find(x=>x.role==='user'&&x._cs===sess)||{}).id!==input.id)return;
         const end=hangupCall(true,'wxlogin');
         if(end&&!_call)void wxLoginSignal.afterCall(c,end,input,_wxCallScope,account);
       },900);

@@ -19,7 +19,7 @@ assert.equal(context.validShellText('album',ai),true,'complete ai-account.js mus
 assert.equal(context.validShellText('html',html.slice(0,50000)),false,'truncated HTML must fail');
 assert.equal(context.validShellText('app',app.slice(0,900000)),false,'truncated app.js must fail');
 assert.equal(context.validShellText('album',ai.slice(0,100)),false,'truncated ai-account.js must fail');
-assert.match(sw,/Promise\.all\(CORE_FILES\.map[\s\S]*checkedResponse\(item\.url,item\.kind,3\)/);
+assert.match(sw,/await cache\.put\(item\.url,await download\(item\)\)/);
 assert.match(sw,/currentCore\(cache,'html'\)/);
 assert.match(sw,/currentCore\(cache,'app'\)/);
 assert.match(sw,/const GLASS_ICON_CACHE='north-glass-icons-v2'/);
@@ -69,3 +69,36 @@ artOffline=false;artDenied=true;{let response;nextArt.events.fetch({request:new 
 artStores.clear();artWrong=true;await nextArt.ctx.warmPageArt();assert.equal(artStores.size,0,'incomplete/old bytes must never be pinned under a current content hash');
 let oldArtClaimed=false;nextArt.events.fetch({request:new Request('https://phone.example/phone/assets/roleplay-studio/theatre-card.png?art=outdated'),respondWith:()=>oldArtClaimed=true});assert.equal(oldArtClaimed,false,'an unknown content revision must not get a newer cached image');
 console.log('page art preload, original bytes, durable offline cache, shell update, quota and corruption checks passed');
+
+// 用发布文件模拟安装中断，跨安装只补缺失文件。
+{
+ const entries=new Map(),events={},calls=new Map();
+ let active=0,peak=0,activated=0,broken=true;
+ const ctx=vm.createContext({
+  self:{addEventListener:(k,f)=>events[k]=f,clients:{matchAll:async()=>[]},skipWaiting:async()=>activated++},
+  caches:{open:async()=>({match:async k=>entries.get(k)?.clone(),put:async(k,r)=>entries.set(k,r)})},
+  fetch:async url=>{
+   const name=url.split('?')[0],n=(calls.get(name)||0)+1;
+   calls.set(name,n);peak=Math.max(peak,++active);
+   await new Promise(r=>setImmediate(r));active--;
+   if(name==='./web-hotfix.js'&&broken)return new Response('truncated');
+   if(name==='./commerce-ui.js'&&n===1)return new Response('busy',{status:503});
+   if(name==='./license-gate.js'&&n===1)return {ok:true,text:async()=>{throw Error('reset')}};
+   return new Response(fs.readFileSync(name));
+  },Response,AbortController,setTimeout,clearTimeout
+ });
+ vm.runInContext(sw,ctx);
+ const install=()=>new Promise((resolve,reject)=>events.install({waitUntil:p=>p.then(resolve,reject)}));
+ const total=vm.runInContext('CORE_FILES.length',ctx);
+ await assert.rejects(install());
+ assert.equal(activated,0);
+ assert.equal(entries.size,total-1,'已通过校验的核心文件应保留');
+ assert.ok(peak<=4);
+ broken=false;
+ await install();
+ assert.equal(entries.size,total);
+ assert.equal(activated,1);
+ assert.equal(calls.get('./app.js'),1);
+ assert.equal(calls.get('./commerce-ui.js'),2);
+ assert.equal(calls.get('./license-gate.js'),2);
+}

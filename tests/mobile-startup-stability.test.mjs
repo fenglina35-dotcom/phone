@@ -157,6 +157,7 @@ test('雪地猫爪等壁纸解码再交出首屏，异常时保留修复入口',
    await page.reload();
    assert.equal(await page.locator('#northSnowBoot').count(),0);
    assert.ok(await page.locator('.bootbtn').count());
+   assert.equal(await page.getByText('继续下载完整版本',{exact:true}).getAttribute('href'),'./index.html?update=1');
    assert.deepEqual(errors,[]);
    await page.close();
   }

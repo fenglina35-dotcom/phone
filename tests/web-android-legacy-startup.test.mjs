@@ -36,11 +36,11 @@ test('legacy punctuation helper preserves the existing output boundaries',()=>{
 test('an Android IndexedDB open that never settles fails within the bounded startup window',async()=>{
   let timerMs=0;
   const context=vm.createContext({
-    IMG_DB_VERSION:2,_idbOpenFailure:'',indexedDB:{open:()=>({error:null})},
+    IMG_DB_VERSION:2,NORTH_RESCUE_SLOT:'',_idbOpenFailure:'',indexedDB:{open:()=>({error:null})},
     setTimeout:fn=>{timerMs=7000;queueMicrotask(fn);return 1;},clearTimeout:()=>{},
     Promise,Error,String,Object,Array,queueMicrotask,
   });
-  vm.runInContext(functionSource('imgDB'),context);
+  vm.runInContext(functionSource('northArchiveName')+functionSource('imgDB'),context);
   await assert.rejects(context.imgDB(),/IndexedDB open timeout/);
   assert.equal(timerMs,7000);
   assert.match(context._idbOpenFailure,/timeout/);
